@@ -1,0 +1,62 @@
+{
+  "attributes": {
+    "color": "#9880ff"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#b8f080"
+  },
+  "commands": {
+    "color": "#ffc84a"
+  },
+  "comments": {
+    "color": "#507868"
+  },
+  "highlight": {
+    "color": "#ffc84a",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#6dff6d",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#162016"
+  },
+  "keywords": {
+    "color": "#6dff6d"
+  },
+  "lineHighlight": {
+    "color": "#0a180a80"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Near-black with deep forest green tint. Bioluminescent bright green keywords glow like fungi, firefly amber commands, ghost orchid pink values, aqua bioluminescence variables. Standing in the forest at midnight.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#ffe080"
+  },
+  "selection": {
+    "color": "#0c200c",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#7dba90"
+  },
+  "text": {
+    "color": "#c8dcba"
+  },
+  "types": {
+    "color": "#a0ffd4"
+  },
+  "values": {
+    "color": "#ff8fb8"
+  },
+  "variables": {
+    "color": "#4ad4b8"
+  }
+}

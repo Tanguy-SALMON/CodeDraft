@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Moosroom mark (adapted from CLogo.svg): curved rounded "C" + dot-matrix.
+     Foreground only (transparent); icon background lives in icon.json.
+     Source geometry centered (bbox 175,250 .. 1120,900 -> center 647.5,575). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <g transform="translate(512,512) scale(0.81) translate(-647.5,-575)" fill="#1b1b20">
+    <!-- chunky rounded C (round-capped thick arc stroke) -->
+    <path d="M 477.5 347.5
+             L 407.5 347.5
+             A 135 135 0 0 0 272.5 482.5
+             L 272.5 667.5
+             A 135 135 0 0 0 407.5 802.5
+             L 477.5 802.5"
+          fill="none" stroke="#1b1b20" stroke-width="195"
+          stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- dot matrix -->
+    <rect x="625" y="258" width="130" height="130" rx="40"/>
+    <rect x="815" y="258" width="130" height="130" rx="40"/>
+    <rect x="625" y="505" width="130" height="130" rx="40"/>
+    <rect x="815" y="505" width="130" height="130" rx="40"/>
+    <rect x="1010" y="515" width="110" height="110" rx="34"/>
+    <rect x="625" y="752" width="130" height="130" rx="40"/>
+    <rect x="815" y="752" width="130" height="130" rx="40"/>
+  </g>
+</svg>

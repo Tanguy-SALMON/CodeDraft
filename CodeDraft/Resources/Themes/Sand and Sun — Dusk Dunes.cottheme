@@ -1,0 +1,65 @@
+{
+  "attributes": {
+    "color": "#e07850"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#f8e050"
+  },
+  "commands": {
+    "color": "#e88820"
+  },
+  "comments": {
+    "color": "#685848"
+  },
+  "highlight": {
+    "color": "#ff4878",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#f0c030",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#280e18"
+  },
+  "keywords": {
+    "color": "#f0c030"
+  },
+  "lineHighlight": {
+    "color": "#28101880"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "The hour the sun touches the dunes and bleeds orange into violet. Deep-gold keywords, dusk-pink types, ember numbers, sage strings, twilight-purple values. Warm, transient, heartbreaking.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#e05858"
+  },
+  "selection": {
+    "color": "#2a1020",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#9ab870"
+  },
+  "text": {
+    "color": "#e0c8a8"
+  },
+  "types": {
+    "color": "#d06890"
+  },
+  "values": {
+    "color": "#b878d8"
+  },
+  "variables": {
+    "color": "#c8a060"
+  },
+  "accentColor": {
+    "color": "#EAB82C"
+  }
+}

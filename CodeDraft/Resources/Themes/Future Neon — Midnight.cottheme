@@ -1,0 +1,62 @@
+{
+  "attributes": {
+    "color": "#7b7bff"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#ff5a2d"
+  },
+  "commands": {
+    "color": "#ff8c00"
+  },
+  "comments": {
+    "color": "#525575"
+  },
+  "highlight": {
+    "color": "#ff2b96",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#00d4ff",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#2a2a3d"
+  },
+  "keywords": {
+    "color": "#00d4ff"
+  },
+  "lineHighlight": {
+    "color": "#10101f80"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Pure black background, maximum neon saturation. Every syntax token glows with a distinct electric color — cyan, hot pink, acid green, neon yellow. Cyberpunk at 3am.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#ffe000"
+  },
+  "selection": {
+    "color": "#0e0e2880",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#39d353"
+  },
+  "text": {
+    "color": "#e8e8f4"
+  },
+  "types": {
+    "color": "#ff2b96"
+  },
+  "values": {
+    "color": "#d050ff"
+  },
+  "variables": {
+    "color": "#00ffcb"
+  }
+}

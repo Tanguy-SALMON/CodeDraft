@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+
+# Xcode
+[Bb]uild
+xcuserdata/
+*.xccheckout
+*.xcscmblueprint
+default.profraw
+
+# Swift Package Manager
+.build
+.swiftpm
+Packages/*/Package.resolved
+
+# Local build output (from build_app.sh)
+/CodeDraft.app
+
+# Claude Code local state
+.claude/

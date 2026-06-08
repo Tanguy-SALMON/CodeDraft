@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+#
+# Build CodeDraft.app — wraps xcodebuild, ad-hoc signs the result,
+# and launches the app automatically.
+#
+# Usage:
+#   ./build_app.sh                  # Release build, auto-launch
+#   ./build_app.sh --debug          # Debug build, auto-launch
+#   ./build_app.sh --no-launch      # Release build, do NOT auto-launch
+#   ./build_app.sh --install        # build, copy into /Applications, launch from there
+#   ./build_app.sh --debug --no-launch
+#
+# Output:
+#   ./CodeDraft.app   — ready to run or drag to /Applications
+#
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+# ----- flags ------------------------------------------------------------------
+CONFIG="Release"
+NO_LAUNCH=false
+INSTALL=false
+
+for arg in "$@"; do
+    case "$arg" in
+        --debug)     CONFIG="Debug" ;;
+        --no-launch) NO_LAUNCH=true ;;
+        --install)   INSTALL=true ;;
+        -h|--help)
+            grep '^#' "$0" | sed 's/^# \{0,1\}//'
+            exit 0
+            ;;
+        *) echo "Unknown argument: $arg (use --help)"; exit 1 ;;
+    esac
+done
+
+# ----- config -----------------------------------------------------------------
+SCHEME="CotEditor"
+PROJECT="CodeDraft.xcodeproj"
+APP_NAME="CodeDraft"
+APP_BUNDLE="${APP_NAME}.app"
+ENTITLEMENTS="CodeDraft/CodeDraft-AdHoc.entitlements"
+BUILD_DIR="$(pwd)/build"
+COMMIT_HASH=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+
+# Kill any running instance before building
+echo "==> ensuring no old ${APP_NAME} is running..."
+pkill -9 "${APP_NAME}" 2>/dev/null || true
+
+# Kill any stale build processes that would otherwise lock the build database.
+# Overlapping xcodebuild runs collide on build.db and force full clean rebuilds —
+# this guard keeps incremental builds fast by ensuring only one build at a time.
+if pgrep -x xcodebuild >/dev/null 2>&1; then
+    echo "==> killing stale xcodebuild/XCBBuildService to avoid build.db lock"
+    pkill -9 -x xcodebuild 2>/dev/null || true
+    pkill -9 -f XCBBuildService 2>/dev/null || true
+    sleep 1
+fi
+
+# ----- 0. regenerate the app-icon foreground from its SVG source --------------
+# Keeps the compiled logo in sync with PRP/assets/Mushroom.svg on every build.
+ICON_SVG="PRP/assets/Mushroom.svg"
+ICON_PNG="CodeDraft/Resources/AppIcon.icon/Assets/Mushroom.png"
+if command -v rsvg-convert >/dev/null 2>&1 && [[ -f "${ICON_SVG}" ]]; then
+    echo "==> regenerating app icon from ${ICON_SVG}"
+    rsvg-convert -w 1024 -h 1024 "${ICON_SVG}" -o "${ICON_PNG}"
+else
+    echo "==> skipping icon regen (rsvg-convert missing or SVG absent) — using existing Mushroom.png"
+fi
+
+# ----- 1. build via xcodebuild ------------------------------------------------
+echo "==> xcodebuild -scheme ${SCHEME} -configuration ${CONFIG} (commit: ${COMMIT_HASH})"
+
+xcodebuild \
+    -project "${PROJECT}" \
+    -scheme "${SCHEME}" \
+    -configuration "${CONFIG}" \
+    -destination 'platform=macOS,arch=arm64' \
+    -derivedDataPath "${BUILD_DIR}" \
+    -skipPackagePluginValidation \
+    -skipMacroValidation \
+    ONLY_ACTIVE_ARCH=YES \
+    COMPILER_INDEX_STORE_ENABLE=NO \
+    build \
+    2> >(grep -v -E "DVTCoreSimulator|CoreSimulator|iOSSimulator|SimServiceContext|DVTErrorPresenter|Domain:|Failure Reason:|Recovery Suggestion:|^--$" >&2) \
+    | grep -E "^(Build|error:|warning:|CompileSwift|Ld |note:)" || true
+
+PRODUCTS_DIR="${BUILD_DIR}/Build/Products/${CONFIG}"
+BUILT_APP="${PRODUCTS_DIR}/${APP_BUNDLE}"
+
+if [[ ! -d "${BUILT_APP}" ]]; then
+    echo "ERROR: expected app bundle at ${BUILT_APP}"
+    echo "Did the build fail? Re-run without grep to see full output."
+    exit 1
+fi
+
+# ----- 2. copy bundle to project root -----------------------------------------
+echo "==> copying ${APP_BUNDLE} to project root"
+rm -rf "${APP_BUNDLE}"
+cp -R "${BUILT_APP}" "${APP_BUNDLE}"
+
+# ----- 3. ad-hoc sign with entitlements ---------------------------------------
+echo "==> ad-hoc codesign"
+if [[ -f "${ENTITLEMENTS}" ]]; then
+    codesign --force --deep --sign - \
+        --entitlements "${ENTITLEMENTS}" \
+        "${APP_BUNDLE}" >/dev/null 2>&1 || {
+        echo "WARNING: codesign with entitlements failed; retrying without."
+        codesign --force --deep --sign - "${APP_BUNDLE}" >/dev/null 2>&1 || true
+    }
+else
+    codesign --force --deep --sign - "${APP_BUNDLE}" >/dev/null 2>&1 || true
+fi
+
+# ----- 4. hide .app extension in Finder ---------------------------------------
+echo "==> hiding .app extension in Finder"
+osascript -e "tell application \"Finder\" to set extension hidden of (POSIX file \"${PWD}/${APP_BUNDLE}\" as alias) to true" \
+    >/dev/null 2>&1 || true
+
+# ----- 5. keep this version of the app in Documents/CodeDraft-builds/ ---------
+# Retain every build as a runnable .app copy (uncompressed cp -R, ~1-2s — no
+# DMG/zip compression). Each version is timestamped + tagged with its commit.
+BUILDS_DIR="${HOME}/Documents/CodeDraft-builds"
+mkdir -p "${BUILDS_DIR}"
+BUILD_STAMP="$(date +%Y%m%d-%H%M%S)"
+VERSIONED_APP="${BUILDS_DIR}/${APP_NAME}-${COMMIT_HASH}-${BUILD_STAMP}.app"
+echo "==> keeping this version: ${VERSIONED_APP##*/}"
+cp -R "${APP_BUNDLE}" "${VERSIONED_APP}"
+
+# ----- 6. install into /Applications (if --install) ---------------------------
+LAUNCH_PATH="${APP_BUNDLE}"
+if [[ "${INSTALL}" == "true" ]]; then
+    DEST="/Applications/${APP_BUNDLE}"
+    echo "==> installing to ${DEST}"
+    rm -rf "${DEST}" 2>/dev/null || true
+    if ditto "${APP_BUNDLE}" "${DEST}" 2>/dev/null; then
+        # strip quarantine so it opens without a Gatekeeper prompt
+        xattr -dr com.apple.quarantine "${DEST}" 2>/dev/null || true
+        LAUNCH_PATH="${DEST}"
+        echo "    installed to /Applications"
+    else
+        echo "    ERROR: cannot write to /Applications — run manually:"
+        echo "           sudo ditto \"${PWD}/${APP_BUNDLE}\" \"${DEST}\""
+    fi
+fi
+
+# ----- 7. launch (unless --no-launch) -----------------------------------------
+if [[ "${NO_LAUNCH}" != "true" ]]; then
+    echo "==> launching ${LAUNCH_PATH}"
+    sleep 0.3
+    open "${LAUNCH_PATH}"
+fi
+
+# ----- 8. report --------------------------------------------------------------
+SIZE=$(du -sh "${APP_BUNDLE}" | awk '{print $1}')
+echo
+echo "==> built ${APP_BUNDLE} (${CONFIG}, ${SIZE}, commit: ${COMMIT_HASH})"
+echo
+echo "Install:    ./build_app.sh --install    (or: ditto ${APP_BUNDLE} /Applications/)"
+echo "Clean:      rm -rf build/ ${APP_BUNDLE}"
+echo

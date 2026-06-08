@@ -1,0 +1,62 @@
+{
+  "attributes": {
+    "color": "#a679ff"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#ff5e7a"
+  },
+  "commands": {
+    "color": "#ff9940"
+  },
+  "comments": {
+    "color": "#605080"
+  },
+  "highlight": {
+    "color": "#01cdfe",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#ff6ece",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#2c1c40"
+  },
+  "keywords": {
+    "color": "#ff6ece"
+  },
+  "lineHighlight": {
+    "color": "#18103080"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Deep retrowave purple-black with 80s synthwave palette — hot pink keywords, laser cyan types, acid lime strings, violet values. Drive at night on the Outrun highway.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#ffff00"
+  },
+  "selection": {
+    "color": "#201040",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#ccff00"
+  },
+  "text": {
+    "color": "#e0d0ff"
+  },
+  "types": {
+    "color": "#01cdfe"
+  },
+  "values": {
+    "color": "#b967ff"
+  },
+  "variables": {
+    "color": "#05ffa1"
+  }
+}

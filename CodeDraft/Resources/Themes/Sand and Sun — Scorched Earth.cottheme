@@ -1,0 +1,65 @@
+{
+  "attributes": {
+    "color": "#b07840"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#ffe060"
+  },
+  "commands": {
+    "color": "#f0a020"
+  },
+  "comments": {
+    "color": "#706050"
+  },
+  "highlight": {
+    "color": "#ff8c00",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#f5d020",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#281808"
+  },
+  "keywords": {
+    "color": "#f5d020"
+  },
+  "lineHighlight": {
+    "color": "#28180880"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Relentless desert noon — white-yellow sun bleaches everything. Solar keywords, iron-oxide types, sandstone strings, rust numbers. Dry, merciless, alive with heat.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#e85830"
+  },
+  "selection": {
+    "color": "#2c1c08",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#c4925a"
+  },
+  "text": {
+    "color": "#e8d8b0"
+  },
+  "types": {
+    "color": "#e07830"
+  },
+  "values": {
+    "color": "#d4603a"
+  },
+  "variables": {
+    "color": "#c8b878"
+  },
+  "accentColor": {
+    "color": "#F0C020"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "attributes": {
+    "color": "#6878d0"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#98da98"
+  },
+  "commands": {
+    "color": "#ffb547"
+  },
+  "comments": {
+    "color": "#506858"
+  },
+  "highlight": {
+    "color": "#ffd060",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#3dde90",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#141c14"
+  },
+  "keywords": {
+    "color": "#3dde90"
+  },
+  "lineHighlight": {
+    "color": "#0a141080"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Near-black with blue-green organic tint. Deep forest floor after rain — vivid emerald keywords, teal crystal types, amber sap commands, spore purple values, cornflower deep attributes. Ancient and alive.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#ffd060"
+  },
+  "selection": {
+    "color": "#0c1c12",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#78c48a"
+  },
+  "text": {
+    "color": "#b8ccb8"
+  },
+  "types": {
+    "color": "#5dffd8"
+  },
+  "values": {
+    "color": "#cc88f0"
+  },
+  "variables": {
+    "color": "#70c4be"
+  }
+}

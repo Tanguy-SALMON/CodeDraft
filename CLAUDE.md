@@ -1,0 +1,113 @@
+# CotEditor — Personal Fork
+
+This is a personal fork of [CotEditor](https://github.com/coteditor/CotEditor), a plain-text editor for macOS. The fork adds features and removes things that don't fit personal use. All changes live on feature branches off `main`.
+
+Don't talk to much, tell ony the important thing.
+Report in bullet point, one line each. Bold key concept.
+
+---
+
+## Building
+
+```bash
+./build_app.sh --debug --no-launch   # fast debug build, no launch
+./build_app.sh --debug               # debug build + auto-launch
+./build_app.sh --no-launch           # optimized release build
+./build_app.sh                       # release build + auto-launch
+```
+
+Output: `./CodeDraft.app` (project root), full products in `./build/`.
+
+Clean: `rm -rf build/ CodeDraft.app`
+
+**First-time setup:** if SwiftLint fails on first clone, delete the stale package cache:
+```bash
+rm -rf ~/Library/Caches/org.swift.swiftpm/artifacts/https___github_com_realm_SwiftLint*
+xcodebuild -project CodeDraft.xcodeproj -scheme CotEditor -resolvePackageDependencies
+```
+See `PRP/0.PRP-Build-Setup.md` for the full breakdown.
+
+---
+
+## Project Layout
+
+```
+CodeDraft/             — main app target
+  Sources/
+    Application/       — AppDelegate, app lifecycle
+    Document/          — Document.swift (NSDocument subclass, core of the editor)
+    Models/            — data models (settings, syntax, etc.)
+    Panels/            — floating panels (Quick Actions, Find, etc.)
+    Views/             — SwiftUI + AppKit views
+  Resources/
+    AppIcon.icon/      — layered app icon (SVGs + PNGs)
+    Assets.xcassets/   — colors, icons, image assets
+Packages/
+  EditorCore/          — text engine (string utils, line endings, encoding)
+  MacUI/               — reusable macOS UI components (shortcut views, etc.)
+  Syntax/              — syntax definitions and highlighting engine
+Tests/                 — unit tests
+UI Tests/              — UI automation tests
+PRP/                   — feature planning documents (see below)
+```
+
+---
+
+## PRP System
+
+Each planned or in-progress feature has a PRP (Product Requirements Proposal) in `PRP/`. PRPs are numbered from 0. They lead with the user experience, then the system-level changes, then step-by-step implementation instructions written for an engineer or AI assistant.
+
+**To implement a PRP:** read it top-to-bottom, follow the steps, then run the test scenarios at the bottom.
+
+**PRP index:**
+
+| # | Feature | Status |
+|---|---------|--------|
+| 0 | Build setup — first compile fixes | Done |
+| 1 | Silent Close — auto-archive drafts on close, no modal | Planned |
+| 2 | Draft Search Panel — ⌘⇧K Spotlight panel | Planned |
+| 3 | Editor Grid — graph-paper visual grid | Planned |
+| 4 | Feature Cleanup — remove low-value menu items | Planned |
+| 5 | Performance — faster opens, smoother typing | Planned |
+| 6 | Logo Color Change — app icon background color | Planned |
+| 7 | Themes — remove ALL 13 stock themes, ship 9 immersive dark variants | Done |
+| 8 | Drop to Open — dropping a file opens it instead of pasting its path | Planned |
+| 9 | Logo Mushroom — replace pen with a Picasso-style cubist mushroom | Done |
+| 10 | Inline Find & Replace — VS Code-style bar, ⌘R | Planned |
+| 11 | Smart Binary Open — detect any binary, extract, open as project | Planned |
+| 12 | Favorite Files — pin files to status bar menu, one-click open, ⌘⇧B | Done |
+| 13 | Keyboard Shortcuts — audit, fix conflicts, define desired final state | Done |
+| 14 | VS Code-style Find/Replace Widget — match count, toggles, collapsible replace | Planned |
+| 15 | Office Document Extraction — docx/xlsx/pptx/odf/pdf → readable text/CSV | Done |
+
+---
+
+## Branch Conventions
+
+Pattern: `feat/<PRP-number>-<short-slug>`
+
+Examples:
+- `feat/1-silent-close`
+- `feat/3-editor-grid`
+- `feat/5-performance`
+
+---
+
+## Key Files to Know
+
+| File | Why it matters |
+|------|---------------|
+| `CodeDraft/Sources/Document/Document.swift` | NSDocument subclass — controls open/close/save lifecycle |
+| `CodeDraft/Sources/Application/AppDelegate.swift` | App entry point — menu actions, window controllers |
+| `CodeDraft/Sources/Views/EditorTextView.swift` | The text view — typing, layout, rendering |
+| `CodeDraft/Sources/Models/SyntaxController.swift` | Drives syntax highlighting |
+| `CodeDraft/Storyboards/Base.lproj/Main.storyboard` | Menu bar, window layout, IBActions |
+| `build_app.sh` | CLI build script (wraps xcodebuild, ad-hoc signs, optionally launches) |
+
+---
+
+## Notes
+
+- Minimum deployment target: macOS 26.0 (set in project build settings)
+- Code signing: ad-hoc (`-`) for local builds — no developer account needed
+- SwiftLint is active at build time via `SwiftLintPlugins` package; `-skipPackagePluginValidation` is set in `build_app.sh` to allow CLI builds without interactive trust prompts
