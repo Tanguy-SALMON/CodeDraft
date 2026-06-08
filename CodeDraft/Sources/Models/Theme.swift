@@ -127,8 +127,14 @@ struct Theme: Equatable, Sendable {
     
     /// The selection color to use.
     var selectionColor: NSColor {
-        
-        self.selection.color(systemColor: .selectedTextBackgroundColor, forDark: self.isDarkTheme)
+
+        // When the theme relies on the (faint) system selection, tint the selection with the
+        // theme accent instead so the highlighted text stays clearly visible on dark themes.
+        if self.selection.usesSystemSetting {
+            return self.effectiveAccentColor.withAlphaComponent(0.35)
+        }
+
+        return self.selection.color(systemColor: .selectedTextBackgroundColor, forDark: self.isDarkTheme)
     }
     
     

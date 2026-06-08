@@ -40,16 +40,16 @@ import TextFind
 import ValueRange
 
 final class EditorTextViewController: NSViewController, NSServicesMenuRequestor, NSTextViewDelegate {
-    
+
     // MARK: Public Properties
-    
+
     @ViewLoading private(set) var textView: EditorTextView
-    
-    
+
+
     // MARK: Private Properties
-    
+
     private let document: Document
-    
+
     @ViewLoading private var lineNumberView: LineNumberView
 
     private let findBarModel = FindBarModel()
@@ -58,27 +58,27 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
 
     private var documentObservers: [Task<Void, Never>] = []
     private var observers: Set<AnyCancellable> = []
-    
-    
+
+
     // MARK: Lifecycle
-    
+
     init(document: Document) {
-        
+
         self.document = document
-        
+
         super.init(nibName: nil, bundle: nil)
-        
+
         // set identifier for state restoration
         self.identifier = NSUserInterfaceItemIdentifier("EditorTextViewController")
     }
-    
-    
+
+
     required init?(coder: NSCoder) {
-        
+
         fatalError("init(coder:) has not been implemented")
     }
-    
-    
+
+
     isolated deinit {
         self.documentObservers.forEach { $0.cancel() }
         self.findResultObserver = nil
@@ -88,41 +88,41 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             let textStorage = self.textView.textStorage,
             let layoutManager = self.textView.layoutManager
         else { return assertionFailure() }
-        
+
         textStorage.removeLayoutManager(layoutManager)
     }
-    
-    
+
+
     override func loadView() {
-        
+
         let textView = EditorTextView(
             textStorage: self.document.textStorage,
             lineEndingScanner: self.document.lineEndingScanner
         )
         textView.delegate = self
         textView.accessibilityHelpProvider = { [weak self] in self?.editorAccessibilityHelp }
-        
+
         let scrollView = BidiScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.documentView = textView
         scrollView.identifier = NSUserInterfaceItemIdentifier("EditorScrollView")
-        
+
         let lineNumberView = LineNumberView(textView: textView)
-        
+
         let stackView = NSStackView(views: [lineNumberView, scrollView])
         stackView.spacing = 0
         stackView.distribution = .fill
-        
+
         self.view = stackView
         self.lineNumberView = lineNumberView
         self.textView = textView
     }
-    
-    
+
+
     override func viewDidLoad() {
-        
+
         super.viewDidLoad()
-        
+
         let defaults = UserDefaults.standard
         self.observers = [
             // apply user settings to the text view
@@ -130,7 +130,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 .assign(to: \.lineHeight, on: self.textView),
             defaults.publisher(for: .tabWidth, initial: true)
                 .assign(to: \.tabWidth, on: self.textView),
-            
+
             defaults.publisher(for: .autoExpandTab, initial: true)
                 .assign(to: \.isAutomaticTabExpansionEnabled, on: self.textView),
             defaults.publisher(for: .autoIndent, initial: true)
@@ -141,7 +141,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 .assign(to: \.indentsWithTabKey, on: self.textView),
             defaults.publisher(for: .autoTrimsTrailingWhitespace, initial: true)
                 .assign(to: \.isAutomaticWhitespaceTrimmingEnabled, on: self.textView),
-            
+
             Publishers.MergeMany(Invisible.allCases.map(\.visibilityDefaultKey).uniqued.map { defaults.publisher(for: $0) })
                 .merge(with: Just(true))  // initial setting
                 .map { _ in defaults.shownInvisible }
@@ -152,12 +152,12 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 .assign(to: \.isHangingIndentEnabled, on: self.textView),
             defaults.publisher(for: .hangingIndentWidth, initial: true)
                 .assign(to: \.hangingIndentWidth, on: self.textView),
-            
+
             defaults.publisher(for: .insertsCommentDelimitersAfterIndent, initial: true)
                 .assign(to: \.commentsOutAfterIndent, on: self.textView),
             defaults.publisher(for: .appendsCommentSpacer, initial: true)
                 .assign(to: \.appendsCommentSpacer, on: self.textView),
-            
+
             defaults.publisher(for: .pageGuideColumn, initial: true)
                 .assign(to: \.pageGuideColumn, on: self.textView),
             defaults.publisher(for: .showsEditorGrid, initial: true)
@@ -173,7 +173,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 .assign(to: \.highlightsSelectionInstance, on: self.textView),
             defaults.publisher(for: .selectionInstanceHighlightDelay, initial: true)
                 .assign(to: \.selectionInstanceHighlightDelay, on: self.textView),
-            
+
             // observe text orientation for line number view
             self.textView.publisher(for: \.layoutOrientation, options: .initial)
                 .sink { [weak self] orientation in
@@ -184,7 +184,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                     }
                     self?.lineNumberView.orientation = orientation
                 },
-            
+
             // let accessory views' position follow the writing direction
             self.textView.publisher(for: \.baseWritingDirection, options: .initial)
                 .removeDuplicates()
@@ -195,7 +195,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                     self?.lineNumberView.layoutDirection = direction
                 },
         ]
-        
+
         // wire inline find bar
         self.textView.findBarRequestHandler = { [weak self] showReplace in
             self?.showFindBar(focusReplace: showReplace)
@@ -205,7 +205,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
         self.textView.applySyntax(self.document.syntaxController.syntax)
         self.textView.lineEnding = self.document.lineEnding
         self.textView.applyMode(ModeManager.shared.setting(for: self.document.mode))
-        
+
         // observe document setting changes
         self.documentObservers = [
             Task { [textView, document] in
@@ -226,15 +226,15 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             },
         ]
     }
-    
-    
+
+
     override func encodeRestorableState(with coder: NSCoder, backgroundQueue queue: OperationQueue) {
-        
+
         super.encodeRestorableState(with: coder, backgroundQueue: queue)
-        
+
     }
-    
-    
+
+
     // MARK: Find Bar
 
     func showFindBar(focusReplace: Bool) {
@@ -254,14 +254,16 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             })
             let hosting = NSHostingView(rootView: AnyView(barView))
             hosting.translatesAutoresizingMaskIntoConstraints = false
-            scrollView.addSubview(hosting)
-            // Pin below the window's title bar/toolbar (content layout guide) so the bar's input
-            // fields aren't hidden under the chrome; fall back to the scroll view's safe area.
-            let topAnchor = (scrollView.window?.contentLayoutGuide as? NSLayoutGuide)?.topAnchor
-                ?? scrollView.safeAreaLayoutGuide.topAnchor
+            self.view.addSubview(hosting)
+            // The window uses a full-size content view, so `self.view` extends *under* the
+            // transparent title bar. Anchor the bar's top to the window's content layout guide,
+            // which excludes the title bar, so it never overlaps the traffic lights / title.
+            let topAnchor = (self.view.window?.contentLayoutGuide as? NSLayoutGuide)?.topAnchor
+                ?? self.view.safeAreaLayoutGuide.topAnchor
             NSLayoutConstraint.activate([
                 hosting.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-                hosting.trailingAnchor.constraint(equalTo: scrollView.safeAreaLayoutGuide.trailingAnchor, constant: -8),
+                hosting.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+                hosting.leadingAnchor.constraint(greaterThanOrEqualTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
             ])
             self.findBarHostingView = hosting
 
@@ -276,15 +278,19 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             }
         }
 
-        // Auto-enable "Find in Selection" when opening with a multi-line selection
-        if !focusReplace {
-            let selectedRange = textView.selectedRange()
-            if selectedRange.length > 0 {
-                let text = textView.string as NSString
-                let selectedText = text.substring(with: selectedRange)
-                if selectedText.contains("\n") {
+        // Seed the find bar from the current selection.
+        let selectedRange = textView.selectedRange()
+        if selectedRange.length > 0 {
+            let selectedText = (textView.string as NSString).substring(with: selectedRange)
+            if selectedText.contains("\n") {
+                // multi-line selection → scope the search to the selection (find only)
+                if !focusReplace {
                     UserDefaults.standard[.findInSelection] = true
                 }
+            } else {
+                // single-line selection → use it as the search query
+                TextFinderSettings.shared.findString = selectedText
+                TextFinderSettings.shared.usesRegularExpression = false
             }
         }
 
@@ -292,13 +298,18 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
         self.findBarModel.focusedField = focusReplace ? .replace : .find
         self.findBarModel.isVisible = true
         self.findBarHostingView?.isHidden = false
+
+        // Refresh the match count for the seeded query.
+        if !TextFinderSettings.shared.findString.isEmpty {
+            textView.textFinder.incrementalSearch()
+        }
     }
 
 
     // MARK: View Controller
 
     override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?) -> Any? {
-        
+
         // accept continuity camera
         //   - Take Photo: .jpeg, .tiff
         //   - Scan Documents: .pdf, .tiff
@@ -306,15 +317,15 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
         if let returnType, NSImage.imageTypes.contains(returnType.rawValue), self.textView.isEditable {
             return (returnType != .png) ? self : nil
         }
-        
+
         return super.validRequestor(forSendType: sendType, returnType: returnType)
     }
-    
-    
+
+
     // MARK: Services Menu Requestor
-    
+
     nonisolated func readSelection(from pboard: NSPasteboard) -> Bool {
-        
+
         // scan from continuity camera
         if pboard.canReadItem(withDataConformingToTypes: NSImage.imageTypes),
            let image = NSImage(pasteboard: pboard)
@@ -322,30 +333,30 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             Task { @MainActor in
                 self.popoverLiveText(image: image)
             }
-            
+
             return true
         }
-        
+
         return false
     }
-    
-    
+
+
     // MARK: Text View Delegate
-    
+
     func undoManager(for view: NSTextView) -> UndoManager? {
-        
+
         self.document.undoManager
     }
-    
-    
+
+
     func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
-        
+
         if textView.undoManager?.isUndoing == true { return true }  // = undo
-        
+
         guard let textView = textView as? EditorTextView else { return true }
-        
+
         if textView.isApprovedTextChange { return true }
-        
+
         // standardize line endings to the document line ending
         if let replacementString,  // = only attributes changed
            replacementString.lineEndingRanges().contains(where: { $0.value != textView.lineEnding })
@@ -353,13 +364,13 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             return !textView.replace(with: replacementString.replacingLineEndings(with: textView.lineEnding),
                                      range: affectedCharRange, selectedRange: nil)
         }
-        
+
         return true
     }
-    
-    
+
+
     func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
-        
+
         // add "Inspect Character" menu item if single character is selected
         if self.textView.selectsSingleCharacter == true {
             menu.insertItem(.init(title: String(localized: "Inspect Character", table: "MainMenu"),
@@ -367,83 +378,83 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                                   action: #selector(showSelectionInfo)),
                             at: 1)
         }
-        
+
         return menu
     }
-    
-    
+
+
     func textViewDidChangeSelection(_ notification: Notification) {
-        
+
         guard
             let textView = notification.object as? NSTextView,
             !textView.hasMarkedText()
         else { return }
-        
+
         self.document.updateSelectedRanges(textView.selectedRanges.map(\.rangeValue))
     }
-    
-    
+
+
     // MARK: Action Messages
-    
+
     /// Shows the Go To sheet.
     @IBAction func gotoLocation(_ sender: Any?) {
-        
+
         let textView = self.textView
         let string = textView.string
         let lineNumber = string.lineNumber(at: textView.selectedRange.location)
         let lineCount = (string as NSString).substring(with: textView.selectedRange).numberOfLines
         let lineRange = FuzzyRange(location: lineNumber, length: lineCount)
-        
+
         self.view.window?.beginSheet {
             GoToLineView(lineRange: lineRange) { lineRange in
                 guard let range = textView.string.rangeForLine(in: lineRange) else { return false }
-                
+
                 textView.select(range: range)
-                
+
                 return true
             }
             .scenePadding()
         }
     }
-    
-    
+
+
     /// Shows the character information by popover.
     @IBAction func showSelectionInfo(_ sender: Any?) {
-        
+
         guard
             self.textView.selectsSingleCharacter,
             let character = self.textView.selectedString.first
         else { return assertionFailure() }
-        
+
         let view = NSHostingView(rootView: CharacterInspectorView(character).padding(14))
         view.frame.size = view.intrinsicContentSize
         let popoverController = DetachablePopoverViewController()
         popoverController.view = view
-        
+
         let textView = self.textView
         let positioningRect = textView.boundingRect(for: textView.selectedRange)?.insetBy(dx: -4, dy: -4) ?? .zero
-        
+
         textView.scrollRangeToVisible(textView.selectedRange)
         textView.showFindIndicator(for: textView.selectedRange)
         self.present(popoverController, asPopoverRelativeTo: positioningRect, of: textView, preferredEdge: .minY, behavior: .semitransient)
     }
-    
-    
+
+
     // MARK: Public Methods
-    
+
     /// The visibility of the line number view.
     var showsLineNumber: Bool {
-        
+
         get { self.lineNumberView.isHidden == false }
         set { self.lineNumberView.isHidden = !newValue }
     }
-    
-    
+
+
     // MARK: Private Methods
-    
+
     /// The accessibility help text for the editor text view.
     private var editorAccessibilityHelp: String? {
-        
+
         let counter = self.document.counter
         let components = CountType.allCases
             .filter { counter.statusBarRequirements.contains($0.counterTypes) }
@@ -451,16 +462,16 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 counter.result.formattedValue(type: type, forAccessibility: true)
                     .map { "\(type.label): \($0)" }
             }
-        
+
         return components.isEmpty ? nil : components.joined(separator: ", ")
     }
-    
-    
+
+
     /// Shows a popover indicating the given image and live text detection.
     ///
     /// - Parameter image: The image to scan text.
     private func popoverLiveText(image: NSImage) {
-        
+
         let textView = self.textView
         let rootView = LiveTextInsertionView(image: image) { [weak textView] string in
             guard let textView else { return }
@@ -468,21 +479,21 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
         }
         let viewController = NSHostingController(rootView: rootView)
         viewController.sizingOptions = .preferredContentSize
-        
+
         let positioningRect = textView.boundingRect(for: textView.selectedRange)?.insetBy(dx: -1, dy: -1) ?? .zero
-        
+
         textView.scrollRangeToVisible(textView.selectedRange)
         self.present(viewController, asPopoverRelativeTo: positioningRect, of: textView, preferredEdge: .maxY, behavior: .transient)
     }
-    
-    
+
+
 }
 
 
 extension EditorTextViewController: NSUserInterfaceValidations {
-    
+
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        
+
         switch item.action {
             case #selector(showSelectionInfo):
                 return self.textView.selectsSingleCharacter == true
@@ -498,7 +509,7 @@ extension EditorTextViewController: NSUserInterfaceValidations {
 
 
 extension EditorTextViewController: EditorTextView.Delegate {
-    
+
     /// Opens dropped files as documents, or inserts text for clippings / matching file-drop snippets.
     ///
     /// - Parameter urls: The file URLs of dropped files.
@@ -562,12 +573,12 @@ extension EditorTextViewController: EditorTextView.Delegate {
 
 
 extension EditorTextViewController: NSFontChanging {
-    
+
     // MARK: Font Changing Methods
-    
+
     /// Restricts items in the font panel toolbar.
     func validModesForFontPanel(_ fontPanel: NSFontPanel) -> NSFontPanel.ModeMask {
-        
+
         [.collection, .face, .size]
     }
 }
@@ -576,12 +587,12 @@ extension EditorTextViewController: NSFontChanging {
 // MARK: Extensions
 
 private extension EditorTextView {
-    
+
     /// Applies the given syntax settings.
     ///
     /// - Parameter syntax: The syntax to apply.
     func applySyntax(_ syntax: Syntax) {
-        
+
         self.commentDelimiters = syntax.commentDelimiters
         self.indentTokens = syntax.indentation.blockDelimiters.compactMap {
             IndentToken(begin: $0.begin, end: $0.end, ignoreCase: $0.ignoreCase)
@@ -589,27 +600,27 @@ private extension EditorTextView {
         self.quoteDelimiters = syntax.stringDelimiters + syntax.characterDelimiters
         self.syntaxCompletionWords = syntax.completionWords
     }
-    
-    
+
+
     /// Updates the settings for the given mode.
     ///
     /// - Parameter mode: The mode options to apply.
     func applyMode(_ mode: ModeOptions) {
-        
+
         self.defaultFontType = mode.fontType
         self.setFont(type: mode.fontType)
-        
+
         self.smartInsertDeleteEnabled = mode.smartInsertDelete
         self.isAutomaticDashSubstitutionEnabled = mode.automaticDashSubstitution
         self.isAutomaticQuoteSubstitutionEnabled = mode.automaticQuoteSubstitution
         self.isAutomaticTextReplacementEnabled = mode.automaticTextReplacement
         self.isAutomaticPeriodSubstitutionEnabled = mode.automaticPeriodSubstitution
         self.isAutomaticSymbolBalancingEnabled = mode.automaticSymbolBalancing
-        
+
         self.isContinuousSpellCheckingEnabled = mode.continuousSpellChecking
         self.isGrammarCheckingEnabled = mode.grammarChecking
         self.isAutomaticSpellingCorrectionEnabled = mode.automaticSpellingCorrection
-        
+
         self.completionWordTypes = mode.completionWordTypes
         self.isAutomaticCompletionEnabled = mode.automaticCompletion && !mode.completionWordTypes.isEmpty
     }
@@ -619,9 +630,9 @@ private extension EditorTextView {
 // MARK: -
 
 private extension MultiCursorEditing {
-    
+
     var selectsSingleCharacter: Bool {
-        
+
         !self.hasMultipleInsertions && self.selectedString.compareCount(with: 1) == .equal
     }
 }
