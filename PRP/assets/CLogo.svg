@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1332 1180" width="1332" height="1180" role="img" aria-label="C with dot-matrix logo">
+  <defs>
+    <!-- holographic pastel background -->
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0"    stop-color="#d8dcf1"/>
+      <stop offset="0.35" stop-color="#dde9f3"/>
+      <stop offset="0.62" stop-color="#e3edf3"/>
+      <stop offset="1"    stop-color="#ecd9ec"/>
+    </linearGradient>
+    <radialGradient id="glowLav" cx="0.12" cy="0.10" r="0.55">
+      <stop offset="0" stop-color="#dad7f2" stop-opacity="0.80"/>
+      <stop offset="1" stop-color="#dad7f2" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowBlue" cx="0.34" cy="0.46" r="0.55">
+      <stop offset="0" stop-color="#cfe6f5" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#cfe6f5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowPink" cx="0.84" cy="0.86" r="0.55">
+      <stop offset="0" stop-color="#efd6ec" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#efd6ec" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- background -->
+  <rect width="1332" height="1180" fill="url(#bg)"/>
+  <rect width="1332" height="1180" fill="url(#glowLav)"/>
+  <rect width="1332" height="1180" fill="url(#glowBlue)"/>
+  <rect width="1332" height="1180" fill="url(#glowPink)"/>
+
+  <!-- foreground -->
+  <g fill="#1b1b20">
+    <!-- chunky rounded C (round-capped thick stroke) -->
+    <path d="M 477.5 347.5
+             L 407.5 347.5
+             A 135 135 0 0 0 272.5 482.5
+             L 272.5 667.5
+             A 135 135 0 0 0 407.5 802.5
+             L 477.5 802.5"
+          fill="none" stroke="#1b1b20" stroke-width="195"
+          stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- dot matrix -->
+    <!-- top row -->
+    <rect x="625" y="258" width="130" height="130" rx="40"/>
+    <rect x="815" y="258" width="130" height="130" rx="40"/>
+    <!-- middle row (+ smaller trailing square) -->
+    <rect x="625" y="505" width="130" height="130" rx="40"/>
+    <rect x="815" y="505" width="130" height="130" rx="40"/>
+    <rect x="1010" y="515" width="110" height="110" rx="34"/>
+    <!-- bottom row -->
+    <rect x="625" y="752" width="130" height="130" rx="40"/>
+    <rect x="815" y="752" width="130" height="130" rx="40"/>
+  </g>
+</svg>

@@ -1,0 +1,62 @@
+{
+  "attributes": {
+    "color": "#f86060"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#6898f8"
+  },
+  "commands": {
+    "color": "#f8b860"
+  },
+  "comments": {
+    "color": "#4A7888"
+  },
+  "highlight": {
+    "color": "#d060f8",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#5dd8a8",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#182434"
+  },
+  "keywords": {
+    "color": "#5dd8a8"
+  },
+  "lineHighlight": {
+    "color": "#0a182880"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Deep arctic-night slate. Aurora borealis palette — teal keywords, violet types, gold commands, ice-blue strings, rose numbers, jade values. Cold celestial light dancing in the dark sky.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#f86898"
+  },
+  "selection": {
+    "color": "#0e1e30",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#58d8f8"
+  },
+  "text": {
+    "color": "#e4f2f8"
+  },
+  "types": {
+    "color": "#d060f8"
+  },
+  "values": {
+    "color": "#8cf868"
+  },
+  "variables": {
+    "color": "#f0e068"
+  }
+}

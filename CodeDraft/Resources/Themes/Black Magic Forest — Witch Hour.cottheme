@@ -1,0 +1,62 @@
+{
+  "attributes": {
+    "color": "#8098ff"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#fff060"
+  },
+  "commands": {
+    "color": "#ffcc44"
+  },
+  "comments": {
+    "color": "#60587A"
+  },
+  "highlight": {
+    "color": "#cc66ff",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#94ff60",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#18143a"
+  },
+  "keywords": {
+    "color": "#94ff60"
+  },
+  "lineHighlight": {
+    "color": "#110a2880"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Near-black with deep violet tint like midnight sky through branches. Witch-green keywords, conjure-blue types, spell-candle gold commands, witch violet values. Arcane and unknowable.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#ff9cc0"
+  },
+  "selection": {
+    "color": "#170e38",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#a8ff80"
+  },
+  "text": {
+    "color": "#d8cce8"
+  },
+  "types": {
+    "color": "#60e8ff"
+  },
+  "values": {
+    "color": "#cc66ff"
+  },
+  "variables": {
+    "color": "#64ffc8"
+  }
+}

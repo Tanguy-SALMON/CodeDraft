@@ -1,0 +1,62 @@
+{
+  "attributes": {
+    "color": "#ff99cc"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#ff5555"
+  },
+  "commands": {
+    "color": "#f0e030"
+  },
+  "comments": {
+    "color": "#4C4880"
+  },
+  "highlight": {
+    "color": "#f0e030",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#ff66b3",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#28285c"
+  },
+  "keywords": {
+    "color": "#ff66b3"
+  },
+  "lineHighlight": {
+    "color": "#0c0c2e80"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Deep pure indigo-black. Each syntax element is a different hue from the color wheel — keywords=pink (300°), types=orange (30°), commands=yellow (60°), strings=green (120°), numbers=cyan (180°), values=violet (270°). The full spectrum in one file.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#30d8f0"
+  },
+  "selection": {
+    "color": "#10103a",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#50e878"
+  },
+  "text": {
+    "color": "#f4f0ff"
+  },
+  "types": {
+    "color": "#ff8833"
+  },
+  "values": {
+    "color": "#9966ff"
+  },
+  "variables": {
+    "color": "#66aaff"
+  }
+}

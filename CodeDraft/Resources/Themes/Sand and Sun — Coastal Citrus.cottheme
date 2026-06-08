@@ -1,0 +1,65 @@
+{
+  "attributes": {
+    "color": "#e06898"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#f8f060"
+  },
+  "commands": {
+    "color": "#d0b030"
+  },
+  "comments": {
+    "color": "#585E50"
+  },
+  "highlight": {
+    "color": "#00d8d0",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#e8d040",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#101c18"
+  },
+  "keywords": {
+    "color": "#e8d040"
+  },
+  "lineHighlight": {
+    "color": "#10201880"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Whitewashed walls, lemon trees, turquoise water. Citrus-yellow keywords, Aegean-teal types, blood-orange numbers, fig-leaf strings, bougainvillea attributes. Mediterranean noon in a dark room.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#f07840"
+  },
+  "selection": {
+    "color": "#102818",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#70d890"
+  },
+  "text": {
+    "color": "#dce8d8"
+  },
+  "types": {
+    "color": "#40c8d0"
+  },
+  "values": {
+    "color": "#8090e8"
+  },
+  "variables": {
+    "color": "#a8c870"
+  },
+  "accentColor": {
+    "color": "#E2CC2A"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "attributes": {
+    "color": "#7ba8ff"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#ffec52"
+  },
+  "commands": {
+    "color": "#ffbc3d"
+  },
+  "comments": {
+    "color": "#506080"
+  },
+  "highlight": {
+    "color": "#ff5ab8",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#41c9ff",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#1e2240"
+  },
+  "keywords": {
+    "color": "#41c9ff"
+  },
+  "lineHighlight": {
+    "color": "#12162880"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Deep midnight navy background with neon city lights — ice blue, vivid pink, amber, coral, teal. The softer sibling of Midnight, built for long sessions.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#ff7b52"
+  },
+  "selection": {
+    "color": "#151930",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#63f57a"
+  },
+  "text": {
+    "color": "#b8c8e8"
+  },
+  "types": {
+    "color": "#ff5ab8"
+  },
+  "values": {
+    "color": "#c86fff"
+  },
+  "variables": {
+    "color": "#29efd0"
+  }
+}

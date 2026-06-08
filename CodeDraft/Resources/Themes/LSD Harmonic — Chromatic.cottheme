@@ -1,0 +1,62 @@
+{
+  "attributes": {
+    "color": "#6848ff"
+  },
+  "background": {
+    "color": "#202020"
+  },
+  "characters": {
+    "color": "#ffc828"
+  },
+  "commands": {
+    "color": "#f0e040"
+  },
+  "comments": {
+    "color": "#5C4A70"
+  },
+  "highlight": {
+    "color": "#f0e040",
+    "usesSystemSetting": false
+  },
+  "insertionPoint": {
+    "color": "#ff5088",
+    "usesSystemSetting": false
+  },
+  "invisibles": {
+    "color": "#2c1c3c"
+  },
+  "keywords": {
+    "color": "#ff5088"
+  },
+  "lineHighlight": {
+    "color": "#180a2080"
+  },
+  "metadata": {
+    "author": "CotEditor Fork",
+    "description": "Deep wine-black with warm dark tint. Vivid saturated spectrum — coral-pink keywords, rich orange types, sharp yellow commands, electric mint strings, sky-cyan numbers, deep electric purple values. Every hue vivid and intentional.",
+    "distributionURL": "",
+    "license": "Creative Commons Attribution 4.0 International"
+  },
+  "numbers": {
+    "color": "#28d8ff"
+  },
+  "selection": {
+    "color": "#1e0c28",
+    "usesSystemSetting": false
+  },
+  "strings": {
+    "color": "#48ff80"
+  },
+  "text": {
+    "color": "#f8f2ff"
+  },
+  "types": {
+    "color": "#ff9828"
+  },
+  "values": {
+    "color": "#c038ff"
+  },
+  "variables": {
+    "color": "#ff7848"
+  }
+}
