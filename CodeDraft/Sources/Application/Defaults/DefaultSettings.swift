@@ -135,6 +135,8 @@ struct DefaultSettings {
             .findRegexIsMultiline: true,
             .findRegexUsesUnicodeBoundaries: false,
             .findRegexUnescapesReplacementString: true,
+            .findPreservesCase: false,
+            .findInterpretsEscapes: false,
             .folderFindUsesRegularExpression: false,
             .folderFindIgnoresCase: false,
             .folderFindIncludesHiddenFiles: false,

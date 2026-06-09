@@ -56,6 +56,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
     private let findBarModel = FindBarModel()
     private var findBarHostingView: NSHostingView<AnyView>?
     private var findResultObserver: NotificationCenter.ObservationToken?
+    private var replaceAllObserver: NotificationCenter.ObservationToken?
 
     private var documentObservers: [Task<Void, Never>] = []
     private var observers: Set<AnyCancellable> = []
@@ -83,6 +84,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
     isolated deinit {
         self.documentObservers.forEach { $0.cancel() }
         self.findResultObserver = nil
+        self.replaceAllObserver = nil
 
         // detach layoutManager safely
         guard
@@ -262,6 +264,9 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             }, onClose: { [weak self] in
                 self?.findBarHostingView?.isHidden = true
                 self?.textView.window?.makeFirstResponder(self?.textView)
+                // Clear incremental-search highlights when the bar closes.
+                self?.textView.textFinder.performAction(.unhighlight)
+                self?.textView.updateRoundedSearchBackgroundColor(.clear, ranges: [])
             })
             let hosting = NSHostingView(rootView: AnyView(barView))
             hosting.translatesAutoresizingMaskIntoConstraints = false
@@ -281,7 +286,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             ])
             self.findBarHostingView = hosting
 
-            // Subscribe to find results to update the bar's match count
+            // Subscribe to find results to update the bar's match count.
             let textViewID = ObjectIdentifier(textView)
             self.findResultObserver = NotificationCenter.default.addObserver(for: TextFinder.DidFindMessage.self) { [weak self] message in
                 guard message.clientIdentifier == textViewID else { return }
@@ -289,6 +294,12 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 guard result.action == .find else { return }
                 self?.findBarModel.matchCount = result.count
                 self?.findBarModel.currentMatchIndex = result.currentMatchIndex
+            }
+
+            // Subscribe to replace-all completions to show the transient "Replaced N" toast.
+            self.replaceAllObserver = NotificationCenter.default.addObserver(for: TextFinder.DidReplaceAllMessage.self) { [weak self] message in
+                guard message.clientIdentifier == textViewID else { return }
+                self?.findBarModel.replaceAllCount = message.count
             }
         }
 

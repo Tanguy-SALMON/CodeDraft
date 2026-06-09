@@ -25,6 +25,7 @@
 
 import AppKit
 import SwiftUI
+import Defaults
 import LineEnding
 import StringUtils
 import TextFind
@@ -92,12 +93,21 @@ struct FindMatchesCache {
     
     
     struct DidFindAllMessage: NotificationCenter.MainActorMessage {
-        
+
         typealias Subject = TextFinder
-        
+
         var findString: String = ""
         var matches: [FindAllMatch] = []
         weak var client: NSTextView?
+    }
+
+
+    struct DidReplaceAllMessage: NotificationCenter.MainActorMessage {
+
+        typealias Subject = TextFinder
+
+        var count: Int
+        var clientIdentifier: ObjectIdentifier
     }
     
     
@@ -511,15 +521,34 @@ struct FindMatchesCache {
     }
     
     
-    /// Returns the find string normalized to the given text view's line endings.
+    /// Returns the find string normalized to the given text view's line endings,
+    /// optionally with escape sequences unescaped (literal mode only).
     ///
     /// - Parameter client: The text view whose line endings are used for normalization.
     /// - Returns: The normalized find string.
     private func findString(for client: NSTextView) -> String {
-        
+
         let lineEnding = (client as? EditorTextView)?.lineEnding ?? .lf
-        
-        return self.settings.findString.replacingLineEndings(with: lineEnding)
+        var string = self.settings.findString
+
+        // Unescape escape sequences in literal mode only (regex handles its own escaping).
+        if UserDefaults.standard[.findInterpretsEscapes] && !UserDefaults.standard[.findUsesRegularExpression] {
+            string = string.unescapingSearchEscapes
+        }
+
+        return string.replacingLineEndings(with: lineEnding)
+    }
+
+
+    /// Returns the replacement string, optionally with escape sequences unescaped
+    /// (literal mode only — regex replacement unescaping is handled by TextFind itself).
+    private var effectiveReplacementString: String {
+
+        let raw = self.settings.replacementString
+        guard UserDefaults.standard[.findInterpretsEscapes] && !UserDefaults.standard[.findUsesRegularExpression] else {
+            return raw
+        }
+        return raw.unescapingSearchEscapes
     }
     
     
@@ -567,7 +596,11 @@ struct FindMatchesCache {
         // found feedback
         if let result {
             client.select(range: result.range)
-            client.showFindIndicator(for: result.range)
+            if let editor = client as? EditorTextView {
+                editor.pulseFindMatch(in: result.range)  // themed, muted bounce-pulse
+            } else {
+                client.showFindIndicator(for: result.range)
+            }
             
             if result.wrapped {
                 client.enclosingScrollView?.superview?.showHUD(symbol: .wrap(flipped: !forward))
@@ -603,23 +636,24 @@ struct FindMatchesCache {
     ///
     /// - Returns: `true` if replacement succeeded; otherwise, `false`.
     @discardableResult private func replaceSelected() -> Bool {
-        
+
         guard let (textFind, client) = self.prepareTextFind() else { return false }
-        
-        let replacementString = self.settings.replacementString
-        
-        guard let result = textFind.replace(with: replacementString) else { return false }
-        
+
+        let replacementString = self.effectiveReplacementString
+        let preservesCase = UserDefaults.standard[.findPreservesCase]
+
+        guard let result = textFind.replace(with: replacementString, preservesCase: preservesCase) else { return false }
+
         // apply replacement to text view
         let didReplace = client.replace(with: result.value, range: result.range,
                                         selectedRange: NSRange(location: result.range.location,
                                                                length: result.value.length),
                                         actionName: String(localized: "Replace", table: "TextFind"))
-        
+
         if didReplace {
             self.invalidateFindMatchesCache()
         }
-        
+
         return didReplace
     }
     
@@ -718,40 +752,41 @@ struct FindMatchesCache {
     
     /// Replaces all matched strings and applies the result to views.
     private func replaceAll() async {
-        
+
         guard let (textFind, client) = self.prepareTextFind() else { return }
-        
+
         client.isEditable = false
         defer { client.isEditable = true }
-        
-        let replacementString = self.settings.replacementString
-        
+
+        let replacementString = self.effectiveReplacementString
+        let preservesCase = UserDefaults.standard[.findPreservesCase]
+
         let progress = FindProgress(scope: textFind.scopeRange)
         let task = Task.detached(priority: .userInitiated) {
-            textFind.replaceAll(with: replacementString) { range, count, stop in
+            textFind.replaceAll(with: replacementString, preservesCase: preservesCase) { range, count, stop in
                 guard progress.state != .cancelled else {
                     stop = true
                     return
                 }
-                
+
                 progress.updateCompletedUnit(to: range.upperBound)
                 progress.incrementCount(by: count)
             }
         }
-        
+
         // present progress view
         client.window?.beginSheet {
             FindProgressView(String(localized: "Replace All", table: "TextFind"), progress: progress, action: .replace)
                 .scenePadding()
         }
-        
+
         // perform
         let (replacementItems, selectedRanges) = await task.value
-        
+
         client.isEditable = true
-        
+
         guard progress.state != .cancelled else { return }
-        
+
         if !replacementItems.isEmpty {
             // apply found strings to the text view
             client.replace(with: replacementItems.map(\.value), ranges: replacementItems.map(\.range), selectedRanges: selectedRanges,
@@ -760,10 +795,16 @@ struct FindMatchesCache {
         } else {
             NSSound.beep()
         }
-        
+
         progress.finish()
-        
-        self.notify(FindResult(action: .replace, count: progress.count), for: client)
+
+        let replaceCount = progress.count
+        self.notify(FindResult(action: .replace, count: replaceCount), for: client)
+
+        // Notify the bar so it can show a transient "Replaced N" label without a modal.
+        let identifier = ObjectIdentifier(client)
+        NotificationCenter.default.post(DidReplaceAllMessage(count: replaceCount, clientIdentifier: identifier), subject: self)
+
         self.settings.noteReplaceHistory()
     }
     

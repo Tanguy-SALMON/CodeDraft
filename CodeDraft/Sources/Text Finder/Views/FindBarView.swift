@@ -33,6 +33,9 @@ import Defaults
     var focusedField: FindBarView.Field? = nil
     var matchCount: Int? = nil
     var currentMatchIndex: Int? = nil
+
+    /// Set to the replace-all count by the host; cleared after the toast fades.
+    var replaceAllCount: Int? = nil
 }
 
 
@@ -51,19 +54,24 @@ struct FindBarView: View {
     @AppStorage(.findIgnoresCase) private var ignoresCase: Bool
     @AppStorage(.findMatchesFullWord) private var matchesFullWord: Bool
     @AppStorage(.findInSelection) private var findInSelection: Bool
+    @AppStorage(.findPreservesCase) private var preservesCase: Bool
+    @AppStorage(.findInterpretsEscapes) private var interpretsEscapes: Bool
     @AppStorage(.theme) private var themeName: String
 
     @FocusState private var focusedField: Field?
 
     @State private var pressedButton: String? = nil
+    @State private var showFindHistory: Bool = false
+    @State private var showReplaceHistory: Bool = false
+    @State private var showRegexHelp: Bool = false
+    @State private var showReplaceToast: Bool = false
+    @State private var replaceToastCount: Int = 0
 
 
     // MARK: - Computed helpers
 
     private var hasQuery: Bool { !settings.findString.isEmpty }
 
-    /// The active theme's accent color, so the active-toggle background matches the theme
-    /// (not the macOS system accent).
     private var themeAccent: Color {
         let theme = (try? ThemeManager.shared.setting(name: self.themeName)) ?? Theme()
         return Color(nsColor: theme.effectiveAccentColor)
@@ -76,6 +84,19 @@ struct FindBarView: View {
         if count == 0 { return "No results" }
         if let idx = model.currentMatchIndex { return "\(idx) of \(count)" }
         return "\(count) found"
+    }
+
+    private var findHistory: [String] {
+        Array(UserDefaults.standard[.findHistory].reversed())
+    }
+
+    private var replaceHistory: [String] {
+        Array(UserDefaults.standard[.replaceHistory].reversed())
+    }
+
+    private var replaceAllTitle: String {
+        if let count = model.matchCount, count > 0 { return "All (\(count))" }
+        return "All"
     }
 
 
@@ -103,7 +124,6 @@ struct FindBarView: View {
             Divider()
                 .opacity(0.3)
 
-            // Right content — find row + optional replace row
             VStack(alignment: .leading, spacing: 0) {
                 findRow
 
@@ -150,6 +170,22 @@ struct FindBarView: View {
         .onChange(of: ignoresCase) { onIncrementalSearch?() }
         .onChange(of: matchesFullWord) { onIncrementalSearch?() }
         .onChange(of: findInSelection) { onIncrementalSearch?() }
+        .onChange(of: interpretsEscapes) { onIncrementalSearch?() }
+        .onChange(of: model.replaceAllCount) { _, count in
+            guard let count else { return }
+            replaceToastCount = count
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                showReplaceToast = true
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.5))
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    showReplaceToast = false
+                }
+                try? await Task.sleep(for: .seconds(0.35))
+                model.replaceAllCount = nil
+            }
+        }
         .themeAccentTint()
     }
 
@@ -159,15 +195,43 @@ struct FindBarView: View {
     private var findRow: some View {
 
         HStack(spacing: 2) {
-            TextField("Find", text: $settings.findString)
-                .font(.system(size: 13))
-                .textFieldStyle(.plain)
-                .focused($focusedField, equals: .find)
-                .onSubmit { onAction(.nextMatch) }
-                .padding(.horizontal, 8)
-                .frame(minWidth: 0)
 
-            // Match Case toggle (inverted: ignoresCase → !matchCase)
+            // Find field + history affordance
+            ZStack(alignment: .trailing) {
+                TextField("Find", text: $settings.findString)
+                    .font(.system(size: 13))
+                    .textFieldStyle(.plain)
+                    .focused($focusedField, equals: .find)
+                    .onSubmit { onAction(.nextMatch) }
+                    .padding(.horizontal, 8)
+                    .padding(.trailing, findHistory.isEmpty ? 0 : 16)
+                    .frame(minWidth: 0)
+                    .onKeyPress(.downArrow) {
+                        guard settings.findString.isEmpty, !findHistory.isEmpty else { return .ignored }
+                        showFindHistory = true
+                        return .handled
+                    }
+
+                if !findHistory.isEmpty {
+                    historyChevron(isPresented: $showFindHistory)
+                        .popover(isPresented: $showFindHistory, arrowEdge: .bottom) {
+                            historyMenu(
+                                items: findHistory,
+                                onClear: {
+                                    UserDefaults.standard[.findHistory] = []
+                                    showFindHistory = false
+                                },
+                                onSelect: { item in
+                                    settings.findString = item
+                                    showFindHistory = false
+                                    onIncrementalSearch?()
+                                }
+                            )
+                        }
+                }
+            }
+
+            // Match Case toggle
             iconToggle(
                 isOn: Binding(get: { !ignoresCase }, set: { ignoresCase = !$0 }),
                 help: "Match Case (⌥⌘C)"
@@ -181,23 +245,63 @@ struct FindBarView: View {
             ) { Image(systemName: "textformat.abc.dottedunderline").font(.system(size: 11)) }
             .keyboardShortcut("w", modifiers: [.option, .command])
 
-            // Regex toggle — ".*" text label
+            // Regex toggle
             iconToggle(
                 isOn: $usesRegex,
                 help: "Use Regular Expression (⌥⌘R)"
             ) { Text(".*").font(.system(size: 11, weight: .medium, design: .monospaced)) }
             .keyboardShortcut("r", modifiers: [.option, .command])
 
-            // Match count display
-            if let text = countText {
-                Text(text)
-                    .font(.system(size: 11))
-                    .foregroundStyle(hasNoResults ? Color.red : Color.secondary)
-                    .fixedSize()
-                    .padding(.horizontal, 4)
-                    .transition(.opacity)
-                    .animation(.easeInOut(duration: 0.15), value: countText)
+            // Interpret Escapes toggle — hidden in regex mode (regex owns its own escaping)
+            if !usesRegex {
+                iconToggle(
+                    isOn: $interpretsEscapes,
+                    help: "Interpret Escape Sequences \\n \\t \\r (⌥⌘E)"
+                ) { Text("\\n").font(.system(size: 10, weight: .medium, design: .monospaced)) }
+                .keyboardShortcut("e", modifiers: [.option, .command])
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
+
+            // Regex quick-reference — shown only when regex is on
+            if usesRegex {
+                Button {
+                    withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                        showRegexHelp.toggle()
+                    }
+                } label: {
+                    Text("?")
+                        .font(.system(size: 11, weight: .medium))
+                        .frame(width: 22, height: 22)
+                        .foregroundStyle(showRegexHelp ? themeAccent : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Regex Reference")
+                .popover(isPresented: $showRegexHelp, arrowEdge: .bottom) {
+                    regexReferenceView
+                }
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
+
+            // Count / Replace-All toast
+            Group {
+                if showReplaceToast {
+                    Text("Replaced \(replaceToastCount)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(themeAccent)
+                        .fixedSize()
+                        .padding(.horizontal, 4)
+                        .transition(.scale(scale: 0.9, anchor: .center).combined(with: .opacity))
+                } else if let text = countText {
+                    Text(text)
+                        .font(.system(size: 11))
+                        .foregroundStyle(hasNoResults ? Color.red : Color.secondary)
+                        .fixedSize()
+                        .padding(.horizontal, 4)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.spring(response: 0.22, dampingFraction: 0.82), value: showReplaceToast)
+            .animation(.easeInOut(duration: 0.15), value: countText)
 
             Divider().frame(height: 14).opacity(0.4)
 
@@ -217,6 +321,7 @@ struct FindBarView: View {
         }
         .padding(.vertical, 5)
         .padding(.trailing, 4)
+        .animation(.spring(response: 0.22, dampingFraction: 0.82), value: usesRegex)
     }
 
 
@@ -225,19 +330,53 @@ struct FindBarView: View {
     private var replaceRow: some View {
 
         HStack(spacing: 2) {
-            TextField("Replace", text: $settings.replacementString)
-                .font(.system(size: 13))
-                .textFieldStyle(.plain)
-                .focused($focusedField, equals: .replace)
-                .onSubmit { onAction(.replaceAndFind) }
-                .padding(.horizontal, 8)
-                .frame(minWidth: 0)
+
+            // Replace field + history affordance
+            ZStack(alignment: .trailing) {
+                TextField("Replace", text: $settings.replacementString)
+                    .font(.system(size: 13))
+                    .textFieldStyle(.plain)
+                    .focused($focusedField, equals: .replace)
+                    .onSubmit { onAction(.replaceAndFind) }
+                    .padding(.horizontal, 8)
+                    .padding(.trailing, replaceHistory.isEmpty ? 0 : 16)
+                    .frame(minWidth: 0)
+                    .onKeyPress(.downArrow) {
+                        guard settings.replacementString.isEmpty, !replaceHistory.isEmpty else { return .ignored }
+                        showReplaceHistory = true
+                        return .handled
+                    }
+
+                if !replaceHistory.isEmpty {
+                    historyChevron(isPresented: $showReplaceHistory)
+                        .popover(isPresented: $showReplaceHistory, arrowEdge: .bottom) {
+                            historyMenu(
+                                items: replaceHistory,
+                                onClear: {
+                                    UserDefaults.standard[.replaceHistory] = []
+                                    showReplaceHistory = false
+                                },
+                                onSelect: { item in
+                                    settings.replacementString = item
+                                    showReplaceHistory = false
+                                }
+                            )
+                        }
+                }
+            }
+
+            // Preserve Case toggle — always visible in replace row
+            iconToggle(
+                isOn: $preservesCase,
+                help: "Preserve Case (⌥⌘P)"
+            ) { Image(systemName: "textformat.alt").font(.system(size: 11)) }
+            .keyboardShortcut("p", modifiers: [.option, .command])
 
             replaceButton("Replace", identifier: "replace", help: "Replace Current Match (↩)") {
                 onAction(.replace)
             }
 
-            replaceButton("All", identifier: "all", help: "Replace All (⌘↩)") {
+            replaceButton(replaceAllTitle, identifier: "all", help: "Replace All (⌘↩)") {
                 onAction(.replaceAll)
             }
             .keyboardShortcut(.return, modifiers: .command)
@@ -304,10 +443,136 @@ struct FindBarView: View {
     }
 
 
+    /// Subtle ▾ chevron shown at the trailing edge of a field when history is available.
+    @ViewBuilder
+    private func historyChevron(isPresented: Binding<Bool>) -> some View {
+
+        Button {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                isPresented.wrappedValue.toggle()
+            }
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(isPresented.wrappedValue ? themeAccent : Color.secondary.opacity(0.6))
+                .frame(width: 16, height: 16)
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 2)
+        .animation(.spring(response: 0.22, dampingFraction: 0.82), value: isPresented.wrappedValue)
+        .help("Show Recent Searches")
+    }
+
+
+    /// Compact popover list of recent strings.
+    @ViewBuilder
+    private func historyMenu(
+        items: [String],
+        onClear: @escaping () -> Void,
+        onSelect: @escaping (String) -> Void
+    ) -> some View {
+
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(items.prefix(12)), id: \.self) { item in
+                Button {
+                    onSelect(item)
+                } label: {
+                    Text(item)
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverHighlight(cornerRadius: 4, color: themeAccent.opacity(0.15))
+            }
+
+            Divider().padding(.vertical, 4)
+
+            Button {
+                onClear()
+            } label: {
+                Text("Clear Recent")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .hoverHighlight(cornerRadius: 4, color: Color.red.opacity(0.12))
+        }
+        .padding(.vertical, 4)
+        .frame(minWidth: 200, maxWidth: 300)
+    }
+
+
+    /// Compact regex cheat-sheet shown when regex mode is active.
+    private var regexReferenceView: some View {
+
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Regex Reference")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.secondary)
+                .padding(.bottom, 2)
+
+            regexRow("\\d \\w \\s .", "digit, word, space, any char")
+            regexRow("^ $", "start / end of line")
+            regexRow("* + ? {n}", "0+, 1+, 0–1, exact count")
+            regexRow("(…)", "capturing group")
+            regexRow("$1 $2", "back-reference in replacement")
+            regexRow("(?i)", "inline case-insensitive flag")
+        }
+        .padding(12)
+        .frame(minWidth: 230)
+    }
+
+    @ViewBuilder
+    private func regexRow(_ pattern: String, _ description: String) -> some View {
+        HStack(spacing: 8) {
+            Text(pattern)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(themeAccent)
+                .frame(width: 82, alignment: .leading)
+            Text(description)
+                .font(.system(size: 11))
+                .foregroundStyle(Color.secondary)
+        }
+    }
+
+
     // MARK: - Actions
 
     private func closeBar() {
         model.isVisible = false
         onClose?()
+    }
+}
+
+
+// MARK: - Hover-highlight helper
+
+private struct HoverHighlightModifier: ViewModifier {
+
+    var cornerRadius: CGFloat
+    var color: Color
+
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(isHovered ? color : Color.clear, in: RoundedRectangle(cornerRadius: cornerRadius))
+            .onHover { isHovered = $0 }
+            .animation(.easeInOut(duration: 0.1), value: isHovered)
+    }
+}
+
+private extension View {
+
+    func hoverHighlight(cornerRadius: CGFloat = 4, color: Color = Color.primary.opacity(0.08)) -> some View {
+        modifier(HoverHighlightModifier(cornerRadius: cornerRadius, color: color))
     }
 }
