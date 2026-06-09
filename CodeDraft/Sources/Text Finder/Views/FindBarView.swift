@@ -51,6 +51,7 @@ struct FindBarView: View {
     @AppStorage(.findIgnoresCase) private var ignoresCase: Bool
     @AppStorage(.findMatchesFullWord) private var matchesFullWord: Bool
     @AppStorage(.findInSelection) private var findInSelection: Bool
+    @AppStorage(.theme) private var themeName: String
 
     @FocusState private var focusedField: Field?
 
@@ -60,6 +61,13 @@ struct FindBarView: View {
     // MARK: - Computed helpers
 
     private var hasQuery: Bool { !settings.findString.isEmpty }
+
+    /// The active theme's accent color, so the active-toggle background matches the theme
+    /// (not the macOS system accent).
+    private var themeAccent: Color {
+        let theme = (try? ThemeManager.shared.setting(name: self.themeName)) ?? Theme()
+        return Color(nsColor: theme.effectiveAccentColor)
+    }
 
     private var hasNoResults: Bool { hasQuery && (model.matchCount ?? 1) == 0 }
 
@@ -249,7 +257,7 @@ struct FindBarView: View {
             .buttonStyle(.plain)
             .frame(width: 22, height: 22)
             .background(
-                isOn.wrappedValue ? Color.accentColor.opacity(0.25) : Color.clear,
+                isOn.wrappedValue ? themeAccent.opacity(0.25) : Color.clear,
                 in: RoundedRectangle(cornerRadius: 3)
             )
             .animation(.easeInOut(duration: 0.1), value: isOn.wrappedValue)

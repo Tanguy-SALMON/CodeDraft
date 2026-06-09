@@ -271,9 +271,12 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             // which excludes the title bar, so it never overlaps the traffic lights / title.
             let topAnchor = (self.view.window?.contentLayoutGuide as? NSLayoutGuide)?.topAnchor
                 ?? self.view.safeAreaLayoutGuide.topAnchor
+            // Anchor the bar's trailing to the text area (scrollView), not the whole view —
+            // self.view is the [lineNumber | scrollView | minimap] stack, so anchoring to the
+            // view's trailing would place the bar over the minimap on the right edge.
             NSLayoutConstraint.activate([
                 hosting.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-                hosting.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+                hosting.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor, constant: -20),
                 hosting.leadingAnchor.constraint(greaterThanOrEqualTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
             ])
             self.findBarHostingView = hosting
