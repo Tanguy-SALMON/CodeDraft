@@ -3,6 +3,14 @@
 > Done: PRP #12 (Favorites in status bar), PRP #13 (keyboard shortcuts),
 > PRP #15 (office/Adobe readable extraction) — implemented; see BACKLOG-DONE.md.
 
+## Paste-to-draft — auto-detect language, save to a drafts folder, runner-ready
+When the user pastes a snippet of code into a new/empty document, automatically:
+1. **Detect the language** from the pasted content (shebang, syntax heuristics, or tree-sitter) and set the syntax + file extension accordingly (e.g. Python → `.py`, bash → `.sh`).
+2. **Save the draft to a dedicated drafts folder** on disk (e.g. `~/.local/share/codedraft/drafts/` or `~/Library/Application Support/CodeDraft/drafts/`) with a sensible auto-name, instead of leaving it untitled in memory.
+3. **Make it runner-ready** — since it's now a real file on disk with a known language, the toolbar Runner can run it immediately (pick the right runner by extension).
+
+Goal: paste code → it's instantly a named, saved, syntax-highlighted, runnable draft with zero clicks.
+
 ## Repack button — recompress extracted documents
 After opening a PDF/Office file via decompression (PRP #11 Smart Binary Open, PRP #15 Office Extraction), the user edits the readable text. Add a **Repack** button/action that recompresses the edited content back into the original container format (docx/xlsx/pptx/pdf/zip) and saves it. Must preserve the original archive structure and only swap the edited parts.
 
