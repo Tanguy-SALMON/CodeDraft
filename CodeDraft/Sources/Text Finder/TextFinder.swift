@@ -549,9 +549,10 @@ struct FindMatchesCache {
             currentMatchIndex = nil
         }
         
-        // mark all matches
+        // mark all matches with a rounded, theme-accent background block
         if isIncremental {
-            client.updateBackgroundColor(.unemphasizedSelectedTextBackgroundColor, ranges: matches)
+            let matchColor = (client as? EditorTextView)?.searchMatchHighlightColor ?? .unemphasizedSelectedTextBackgroundColor
+            client.updateRoundedSearchBackgroundColor(matchColor, ranges: matches)
             
             // unmark either when the client view resigned the key window or when the Find panel closed
             self.highlightObservationTask?.cancel()

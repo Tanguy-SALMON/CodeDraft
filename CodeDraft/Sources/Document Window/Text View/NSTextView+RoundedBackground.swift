@@ -26,8 +26,11 @@
 import AppKit
 
 extension NSAttributedString.Key {
-    
+
     static let roundedBackgroundColor = NSAttributedString.Key("roundedBackgroundColor")
+    /// Rounded background used to mark text-finder search matches (kept separate from
+    /// `.roundedBackgroundColor` so search and instance highlighting don't clobber each other).
+    static let roundedSearchBackgroundColor = NSAttributedString.Key("roundedSearchBackgroundColor")
 }
 
 
@@ -47,13 +50,15 @@ extension NSTextView {
         guard let layoutManager = self.layoutManager else { return }
         
         var coloredPaths: [NSColor: [NSBezierPath]] = [:]
-        layoutManager.enumerateTemporaryAttribute(.roundedBackgroundColor, type: NSColor.self, in: dirtyRange) { color, range, _ in
-            let paths = self.roundedRectPaths(for: range)
-                .filter { $0.bounds.intersects(dirtyRect) }
-            
-            guard !paths.isEmpty else { return }
-            
-            coloredPaths[color, default: []] += paths
+        for key in [NSAttributedString.Key.roundedBackgroundColor, .roundedSearchBackgroundColor] {
+            layoutManager.enumerateTemporaryAttribute(key, type: NSColor.self, in: dirtyRange) { color, range, _ in
+                let paths = self.roundedRectPaths(for: range)
+                    .filter { $0.bounds.intersects(dirtyRect) }
+
+                guard !paths.isEmpty else { return }
+
+                coloredPaths[color, default: []] += paths
+            }
         }
         
         guard !coloredPaths.isEmpty else { return }

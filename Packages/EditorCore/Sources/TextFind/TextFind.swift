@@ -217,27 +217,40 @@ public struct TextFind: Equatable, Sendable {
     ///
     /// - Parameters:
     ///   - replacementString: The string with which to replace.
+    ///   - preservesCase: When `true`, the replacement is morphed to match the case shape
+    ///     (all-lower / ALL-UPPER / Capitalized) of each matched string. Defaults to `false`.
     /// - Returns: The struct of a string to replace with and a range to replace if found. Otherwise, nil.
-    public func replace(with replacementString: String) -> ReplacementItem? {
-        
+    public func replace(with replacementString: String, preservesCase: Bool = false) -> ReplacementItem? {
+
         let string = self.string
         let selectedRange = self.selectedRanges.first!
-        
+
         switch self.mode {
             case .textual(let options, _):
                 let matchedRange = (string as NSString).range(of: self.findString, options: options, range: selectedRange)
                 guard matchedRange.location != NSNotFound else { return nil }
                 guard self.checkFullWord(in: matchedRange) else { return nil }
-                
-                return ReplacementItem(value: replacementString, range: matchedRange)
-                
+
+                let value: String
+                if preservesCase {
+                    let matchedString = (string as NSString).substring(with: matchedRange)
+                    value = replacementString.applyingCaseShape(matchedString.caseShape)
+                } else {
+                    value = replacementString
+                }
+                return ReplacementItem(value: value, range: matchedRange)
+
             case .regularExpression:
                 let regex = self.regex!
                 guard let match = regex.firstMatch(in: string, options: [.withTransparentBounds, .withoutAnchoringBounds], range: selectedRange) else { return nil }
-                
+
                 let template = self.replacementString(from: replacementString)
-                let replacedString = regex.replacementString(for: match, in: string, offset: 0, template: template)
-                
+                var replacedString = regex.replacementString(for: match, in: string, offset: 0, template: template)
+
+                if preservesCase {
+                    let matchedString = (string as NSString).substring(with: match.range)
+                    replacedString = replacedString.applyingCaseShape(matchedString.caseShape)
+                }
                 return ReplacementItem(value: replacedString, range: match.range)
         }
     }
@@ -269,57 +282,67 @@ public struct TextFind: Equatable, Sendable {
     ///
     /// - Parameters:
     ///   - replacementString: The string with which to replace.
+    ///   - preservesCase: When `true`, each replacement is morphed to match the case shape
+    ///     (all-lower / ALL-UPPER / Capitalized) of the corresponding matched string.
+    ///     Defaults to `false`.
     ///   - block: The block notifying the replacement progress.
     ///   - range: The matched range.
     ///   - stop: The `block` can set the value to true to stop further processing.
     /// - Returns:
     ///   - replacementItems: ReplacementItem per selectedRange.
     ///   - selectedRanges: New selections for textView only if the replacement is performed within selection. Otherwise, `nil`.
-    public func replaceAll(with replacementString: String, using block: @escaping (_ range: NSRange, _ count: Int, _ stop: inout Bool) -> Void) -> (replacementItems: [ReplacementItem], selectedRanges: [NSRange]?) {
-        
-        let replacementString = self.replacementString(from: replacementString)
+    public func replaceAll(with replacementString: String, preservesCase: Bool = false, using block: @escaping (_ range: NSRange, _ count: Int, _ stop: inout Bool) -> Void) -> (replacementItems: [ReplacementItem], selectedRanges: [NSRange]?) {
+
+        let replacementTemplate = self.replacementString(from: replacementString)
         var replacementItems: [ReplacementItem] = []
         var selectedRanges: [NSRange] = []
         var locationOffset = 0
-        
+
         for scopeRange in self.scopeRanges {
             let scopeString = NSMutableString(string: (self.string as NSString).substring(with: scopeRange))
             var ioStop = false
-            
+
             // replace string
             switch self.mode {
-                case .textual(options: let options, fullWord: let fullWord) where !fullWord:
-                    // replace at once for performance
-                    let count = scopeString.replaceOccurrences(of: self.findString, with: replacementString, options: options, range: scopeString.range)
+                case .textual(options: let options, fullWord: let fullWord) where !fullWord && !preservesCase:
+                    // replace at once for performance (only when case-preserving is off)
+                    let count = scopeString.replaceOccurrences(of: self.findString, with: replacementTemplate, options: options, range: scopeString.range)
                     block(scopeRange, count, &ioStop)
-                    
+
                 default:
                     var offset = 0
                     self.enumerateMatches(in: scopeRange) { matchedRange, match, stop in
-                        let replacedString: String = if let match, let regex = match.regularExpression {
-                            regex.replacementString(for: match, in: self.string, offset: 0, template: replacementString)
+                        // Expand capture-group references for regex matches.
+                        var replacedString: String = if let match, let regex = match.regularExpression {
+                            regex.replacementString(for: match, in: self.string, offset: 0, template: replacementTemplate)
                         } else {
-                            replacementString
+                            replacementTemplate
                         }
-                        
+
+                        // Morph replacement casing to match the source match.
+                        if preservesCase {
+                            let matchedString = (self.string as NSString).substring(with: matchedRange)
+                            replacedString = replacedString.applyingCaseShape(matchedString.caseShape)
+                        }
+
                         let localRange = matchedRange.shifted(by: -scopeRange.location - offset)
                         scopeString.replaceCharacters(in: localRange, with: replacedString)
                         offset += matchedRange.length - replacedString.length
-                        
+
                         block(matchedRange, 1, &ioStop)
                         stop = ioStop
                     }
             }
-            
+
             guard !ioStop else { break }
-            
+
             // append only when actually modified
             // -> Use literal comparison to detect normalization-equivalent scalar changes.
             let originalString = (self.string as NSString).substring(with: scopeRange)
             if scopeString.compare(originalString, options: .literal) != .orderedSame {
                 replacementItems.append(ReplacementItem(value: scopeString.copy() as! String, range: scopeRange))
             }
-            
+
             // build selectedRange
             if self.inSelection {
                 let location = scopeRange.location + locationOffset
@@ -327,9 +350,9 @@ public struct TextFind: Equatable, Sendable {
                 locationOffset += scopeString.length - scopeRange.length
             }
         }
-        
+
         selectedRanges.unique()
-        
+
         return (replacementItems, self.inSelection ? selectedRanges : nil)
     }
     

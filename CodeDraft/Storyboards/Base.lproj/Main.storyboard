@@ -277,6 +277,18 @@ CA
                                                             <action selector="splitSelectionByLines:" target="Ady-hI-5gd" id="Wj0-pS-FPH"/>
                                                         </connections>
                                                     </menuItem>
+                                                    <menuItem isSeparatorItem="YES" id="PRP19-occ-sep"/>
+                                                    <menuItem title="Select Next Occurrence" secondaryImage="plus.rectangle.on.rectangle" catalog="system" keyEquivalent="d" id="PRP19-select-next-occ">
+                                                        <connections>
+                                                            <action selector="selectNextOccurrence:" target="Ady-hI-5gd" id="PRP19-select-next-occ-action"/>
+                                                        </connections>
+                                                    </menuItem>
+                                                    <menuItem title="Select All Occurrences" secondaryImage="rectangle.stack" catalog="system" keyEquivalent="l" id="PRP19-select-all-occ">
+                                                        <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
+                                                        <connections>
+                                                            <action selector="selectAllOccurrences:" target="Ady-hI-5gd" id="PRP19-select-all-occ-action"/>
+                                                        </connections>
+                                                    </menuItem>
                                                 </items>
                                             </menu>
                                         </menuItem>
@@ -925,6 +937,7 @@ Gw
                                                     </menuItem>
                                                     <menuItem isSeparatorItem="YES" id="Dpo-h5-IyY"/>
                                                     <menuItem title="Duplicate Line" secondaryImage="plus.square.on.square" catalog="system" keyEquivalent="d" id="m48-5E-yia">
+                                                        <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
                                                         <connections>
                                                             <action selector="duplicateLine:" target="Ady-hI-5gd" id="LDu-DF-GdX"/>
                                                         </connections>
