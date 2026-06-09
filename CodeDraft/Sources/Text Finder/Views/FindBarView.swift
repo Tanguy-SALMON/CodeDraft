@@ -161,26 +161,23 @@ struct FindBarView: View {
 
             // Match Case toggle (inverted: ignoresCase → !matchCase)
             iconToggle(
-                image: Image(systemName: "textformat"),
                 isOn: Binding(get: { !ignoresCase }, set: { ignoresCase = !$0 }),
                 help: "Match Case (⌥⌘C)"
-            )
+            ) { Image(systemName: "textformat").font(.system(size: 11)) }
             .keyboardShortcut("c", modifiers: [.option, .command])
 
             // Whole Word toggle
             iconToggle(
-                image: Image(systemName: "textformat.abc.dottedunderline"),
                 isOn: $matchesFullWord,
                 help: "Match Whole Word (⌥⌘W)"
-            )
+            ) { Image(systemName: "textformat.abc.dottedunderline").font(.system(size: 11)) }
             .keyboardShortcut("w", modifiers: [.option, .command])
 
             // Regex toggle — ".*" text label
-            iconToggleText(
-                label: Text(".*").font(.system(size: 11, weight: .medium, design: .monospaced)),
+            iconToggle(
                 isOn: $usesRegex,
                 help: "Use Regular Expression (⌥⌘R)"
-            )
+            ) { Text(".*").font(.system(size: 11, weight: .medium, design: .monospaced)) }
             .keyboardShortcut("r", modifiers: [.option, .command])
 
             // Match count display
@@ -203,10 +200,9 @@ struct FindBarView: View {
 
             // Find in Selection toggle
             iconToggle(
-                image: Image(systemName: "text.line.first.and.arrowtriangle.forward"),
                 isOn: $findInSelection,
                 help: "Find in Selection (⌥⌘L)"
-            )
+            ) { Image(systemName: "text.line.first.and.arrowtriangle.forward").font(.system(size: 11)) }
             .keyboardShortcut("l", modifiers: [.option, .command])
 
             iconButton("xmark", help: "Close (Esc)") { closeBar() }
@@ -246,39 +242,18 @@ struct FindBarView: View {
     // MARK: - Sub-views
 
     @ViewBuilder
-    private func iconToggle(image: Image, isOn: Binding<Bool>, help: String) -> some View {
+    private func iconToggle(isOn: Binding<Bool>, help: String, @ViewBuilder label: () -> some View) -> some View {
 
-        Toggle(isOn: isOn) {
-            image
-                .font(.system(size: 11))
-        }
-        .toggleStyle(.button)
-        .buttonStyle(.plain)
-        .frame(width: 22, height: 22)
-        .background(
-            isOn.wrappedValue ? Color.accentColor.opacity(0.25) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 3)
-        )
-        .animation(.easeInOut(duration: 0.1), value: isOn.wrappedValue)
-        .help(help)
-    }
-
-
-    @ViewBuilder
-    private func iconToggleText(label: Text, isOn: Binding<Bool>, help: String) -> some View {
-
-        Toggle(isOn: isOn) {
-            label
-        }
-        .toggleStyle(.button)
-        .buttonStyle(.plain)
-        .frame(width: 22, height: 22)
-        .background(
-            isOn.wrappedValue ? Color.accentColor.opacity(0.25) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 3)
-        )
-        .animation(.easeInOut(duration: 0.1), value: isOn.wrappedValue)
-        .help(help)
+        Toggle(isOn: isOn, label: label)
+            .toggleStyle(.button)
+            .buttonStyle(.plain)
+            .frame(width: 22, height: 22)
+            .background(
+                isOn.wrappedValue ? Color.accentColor.opacity(0.25) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 3)
+            )
+            .animation(.easeInOut(duration: 0.1), value: isOn.wrappedValue)
+            .help(help)
     }
 
 
