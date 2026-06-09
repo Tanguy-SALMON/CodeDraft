@@ -709,13 +709,6 @@ Gw
                                                 </items>
                                             </menu>
                                         </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="hFL-Ed-JMj"/>
-                                        <menuItem title="Show Navigation Bar" secondaryImage="inset.filled.topthird.rectangle" catalog="system" id="681">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleNavigationBar:" target="Ady-hI-5gd" id="iX7-bD-yP3"/>
-                                            </connections>
-                                        </menuItem>
                                         <menuItem title="Show Line Numbers" secondaryImage="inset.filled.leadingthird.rectangle" catalog="system" id="323">
                                             <modifierMask key="keyEquivalentModifierMask"/>
                                             <connections>
@@ -1107,26 +1100,6 @@ Gw
                                                 <action selector="performTextFinderAction:" target="Ady-hI-5gd" id="Ifa-Ul-lRg"/>
                                             </connections>
                                         </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="Z9B-Wz-WiE"/>
-                                        <menuItem title="Open Outline Menu" secondaryImage="filemenu.and.selection" catalog="system" keyEquivalent="o" id="PmT-ho-UU7">
-                                            <modifierMask key="keyEquivalentModifierMask" shift="YES" command="YES"/>
-                                            <connections>
-                                                <action selector="openOutlineMenu:" target="Ady-hI-5gd" id="oKV-sL-8gF"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Select Previous Outline Item" secondaryImage="text.line.magnify" catalog="system" keyEquivalent="" id="9Lf-39-x5S">
-                                            <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
-                                            <connections>
-                                                <action selector="selectPrevItemOfOutlineMenu:" target="Ady-hI-5gd" id="Gpf-2R-OQq"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Select Next Outline Item" keyEquivalent="" id="PWZ-Om-OhX">
-                                            <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
-                                            <connections>
-                                                <action selector="selectNextItemOfOutlineMenu:" target="Ady-hI-5gd" id="Izc-Ci-voj"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="4p1-Xh-XxQ"/>
                                         <menuItem title="Focus Editor" keyEquivalent="l" id="PRP13-focus-editor">
                                             <connections>
                                                 <action selector="focusEditor:" target="Ady-hI-5gd" id="PRP13-focus-editor-action"/>
