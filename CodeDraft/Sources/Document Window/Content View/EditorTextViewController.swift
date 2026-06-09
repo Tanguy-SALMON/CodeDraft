@@ -57,6 +57,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
     private var findBarHostingView: NSHostingView<AnyView>?
     private var findResultObserver: NotificationCenter.ObservationToken?
     private var replaceAllObserver: NotificationCenter.ObservationToken?
+    private var allDocsCountObserver: NotificationCenter.ObservationToken?
 
     private var documentObservers: [Task<Void, Never>] = []
     private var observers: Set<AnyCancellable> = []
@@ -85,6 +86,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
         self.documentObservers.forEach { $0.cancel() }
         self.findResultObserver = nil
         self.replaceAllObserver = nil
+        self.allDocsCountObserver = nil
 
         // detach layoutManager safely
         guard
@@ -300,6 +302,13 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             self.replaceAllObserver = NotificationCenter.default.addObserver(for: TextFinder.DidReplaceAllMessage.self) { [weak self] message in
                 guard message.clientIdentifier == textViewID else { return }
                 self?.findBarModel.replaceAllCount = message.count
+            }
+
+            // Subscribe to all-documents aggregated match counts.
+            self.allDocsCountObserver = NotificationCenter.default.addObserver(for: TextFinder.DidAggregateAllDocsCountMessage.self) { [weak self] message in
+                guard message.clientIdentifier == textViewID else { return }
+                self?.findBarModel.allDocsMatchCount = message.totalCount
+                self?.findBarModel.allDocsFileCount = message.fileCount
             }
         }
 

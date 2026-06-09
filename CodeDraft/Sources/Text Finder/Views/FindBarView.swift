@@ -36,6 +36,13 @@ import Defaults
 
     /// Set to the replace-all count by the host; cleared after the toast fades.
     var replaceAllCount: Int? = nil
+
+    // MARK: All-documents scope
+
+    /// Total matches across all open documents (nil when scope is "This Document").
+    var allDocsMatchCount: Int? = nil
+    /// Number of files that contain at least one match (nil when scope is "This Document").
+    var allDocsFileCount: Int? = nil
 }
 
 
@@ -56,6 +63,7 @@ struct FindBarView: View {
     @AppStorage(.findInSelection) private var findInSelection: Bool
     @AppStorage(.findPreservesCase) private var preservesCase: Bool
     @AppStorage(.findInterpretsEscapes) private var interpretsEscapes: Bool
+    @AppStorage(.findInAllDocuments) private var findInAllDocuments: Bool
     @AppStorage(.theme) private var themeName: String
 
     @FocusState private var focusedField: Field?
@@ -66,6 +74,7 @@ struct FindBarView: View {
     @State private var showRegexHelp: Bool = false
     @State private var showReplaceToast: Bool = false
     @State private var replaceToastCount: Int = 0
+    @State private var toastTask: Task<Void, Never>?
 
 
     // MARK: - Computed helpers
@@ -77,10 +86,24 @@ struct FindBarView: View {
         return Color(nsColor: theme.effectiveAccentColor)
     }
 
-    private var hasNoResults: Bool { hasQuery && (model.matchCount ?? 1) == 0 }
+    private var hasNoResults: Bool {
+        guard hasQuery else { return false }
+        if findInAllDocuments {
+            return (model.allDocsMatchCount ?? 1) == 0
+        }
+        return (model.matchCount ?? 1) == 0
+    }
 
     private var countText: String? {
-        guard hasQuery, let count = model.matchCount else { return nil }
+        guard hasQuery else { return nil }
+        if findInAllDocuments {
+            guard let total = model.allDocsMatchCount else { return nil }
+            if total == 0 { return "No results" }
+            let files = model.allDocsFileCount ?? 0
+            let fileWord = files == 1 ? "file" : "files"
+            return "\(total) in \(files) \(fileWord)"
+        }
+        guard let count = model.matchCount else { return nil }
         if count == 0 { return "No results" }
         if let idx = model.currentMatchIndex { return "\(idx) of \(count)" }
         return "\(count) found"
@@ -163,13 +186,35 @@ struct FindBarView: View {
             if newValue.isEmpty {
                 model.matchCount = nil
                 model.currentMatchIndex = nil
+                model.allDocsMatchCount = nil
+                model.allDocsFileCount = nil
             }
             onIncrementalSearch?()
         }
         .onChange(of: usesRegex) { onIncrementalSearch?() }
         .onChange(of: ignoresCase) { onIncrementalSearch?() }
         .onChange(of: matchesFullWord) { onIncrementalSearch?() }
-        .onChange(of: findInSelection) { onIncrementalSearch?() }
+        .onChange(of: findInSelection) { _, newValue in
+            // Mutual exclusivity: "find in selection" and "all documents" are incompatible.
+            if newValue && findInAllDocuments {
+                findInAllDocuments = false
+                model.allDocsMatchCount = nil
+                model.allDocsFileCount = nil
+            }
+            onIncrementalSearch?()
+        }
+        .onChange(of: findInAllDocuments) { _, newValue in
+            // Mutual exclusivity: turning on all-docs clears the in-selection flag.
+            if newValue && findInSelection {
+                findInSelection = false
+            }
+            if !newValue {
+                // Returning to single-doc scope — clear aggregated counts.
+                model.allDocsMatchCount = nil
+                model.allDocsFileCount = nil
+            }
+            onIncrementalSearch?()
+        }
         .onChange(of: interpretsEscapes) { onIncrementalSearch?() }
         .onChange(of: model.replaceAllCount) { _, count in
             guard let count else { return }
@@ -177,12 +222,17 @@ struct FindBarView: View {
             withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
                 showReplaceToast = true
             }
-            Task { @MainActor in
+            // Restart the dismiss timer; cancel any in-flight one so rapid Replace-All
+            // presses don't race two toasts to clear.
+            toastTask?.cancel()
+            toastTask = Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
                 withAnimation(.easeInOut(duration: 0.3)) {
                     showReplaceToast = false
                 }
                 try? await Task.sleep(for: .seconds(0.35))
+                guard !Task.isCancelled else { return }
                 model.replaceAllCount = nil
             }
         }
@@ -317,6 +367,9 @@ struct FindBarView: View {
             ) { Image(systemName: "text.line.first.and.arrowtriangle.forward").font(.system(size: 11)) }
             .keyboardShortcut("l", modifiers: [.option, .command])
 
+            // All Open Documents scope toggle
+            scopeToggle
+
             iconButton("xmark", help: "Close (Esc)") { closeBar() }
         }
         .padding(.vertical, 5)
@@ -387,6 +440,32 @@ struct FindBarView: View {
 
 
     // MARK: - Sub-views
+
+    /// A compact two-state toggle that switches between "This Document" and "All Open Documents".
+    /// It uses the same `iconToggle` visual language — accent background when active, plain otherwise.
+    @ViewBuilder
+    private var scopeToggle: some View {
+
+        Button {
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+                findInAllDocuments.toggle()
+            }
+        } label: {
+            Image(systemName: findInAllDocuments ? "doc.on.doc.fill" : "doc.on.doc")
+                .font(.system(size: 11))
+                .frame(width: 22, height: 22)
+                .background(
+                    findInAllDocuments ? themeAccent.opacity(0.25) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 3)
+                )
+                .animation(.easeInOut(duration: 0.1), value: findInAllDocuments)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.plain)
+        .help(findInAllDocuments ? "Searching All Open Documents — click to limit to This Document" : "Search All Open Documents (⌥⌘A)")
+        .keyboardShortcut("a", modifiers: [.option, .command])
+    }
+
 
     @ViewBuilder
     private func iconToggle(isOn: Binding<Bool>, help: String, @ViewBuilder label: () -> some View) -> some View {
@@ -547,6 +626,8 @@ struct FindBarView: View {
     // MARK: - Actions
 
     private func closeBar() {
+        toastTask?.cancel()
+        showReplaceToast = false
         model.isVisible = false
         onClose?()
     }

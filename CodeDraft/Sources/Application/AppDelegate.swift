@@ -724,7 +724,10 @@ extension Logger {
     /// Prepares the main menu.
     private func prepareMainMenu() {
 
-        assert(NSApp.mainMenu != nil)
+        // Don't crash the launch if the main menu somehow failed to load — degrade gracefully.
+        guard NSApp.mainMenu != nil else {
+            return Logger.app.error("Main menu is not loaded; skipping menu preparation.")
+        }
 
         guard self.menuUpdateObservers.isEmpty else { return assertionFailure() }
 
@@ -740,7 +743,11 @@ extension Logger {
 
         self.syntaxesMenu?.delegate = self
 
-        self.updateEncodingMenu(self.encodingsMenu!)
+        if let encodingsMenu = self.encodingsMenu {
+            self.updateEncodingMenu(encodingsMenu)
+        } else {
+            Logger.app.error("Encodings menu outlet is not connected.")
+        }
 
         self.lineEndingsMenu?.items = LineEnding.allCases.map { lineEnding in
             let item = NSMenuItem()
@@ -787,7 +794,11 @@ extension Logger {
 
         ]
 
-        SnippetManager.shared.menu = self.snippetMenu!
+        if let snippetMenu = self.snippetMenu {
+            SnippetManager.shared.menu = snippetMenu
+        } else {
+            Logger.app.error("Snippet menu outlet is not connected.")
+        }
 
         // build Unicode normalization menu items
         self.normalizationMenu?.items = (UnicodeNormalizationForm.standardForms + [nil] +

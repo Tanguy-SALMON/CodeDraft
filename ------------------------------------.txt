@@ -1,0 +1,245 @@
+-------------------------------------
+Translated Report (Full Report Below)
+-------------------------------------
+Process:             CodeDraft [6553]
+Path:                /Users/USER/*/CodeDraft.app/Contents/MacOS/CodeDraft
+Identifier:          com.codedraft.CodeDraft
+Version:             7.1.0-alpha (830)
+Code Type:           ARM-64 (Native)
+Role:                Foreground
+Parent Process:      launchd [1]
+Coalition:           com.codedraft.CodeDraft [32113]
+User ID:             504
+
+Date/Time:           2026-06-09 21:38:05.8512 +0700
+Launch Time:         2026-06-09 21:38:03.4761 +0700
+Hardware Model:      Mac14,2
+OS Version:          macOS 26.3.1 (25D771280a)
+Release Type:        User
+
+Crash Reporter Key:  D4941F3A-8121-AE5A-802F-5739CF947F56
+Incident Identifier: 776F283A-7439-4B60-BDB9-0216A77BA3F5
+
+Sleep/Wake UUID:       F3A8CEC6-2068-40B7-AF92-6657241135D4
+
+Time Awake Since Boot: 260000 seconds
+Time Since Wake:       7573 seconds
+
+System Integrity Protection: enabled
+
+Triggered by Thread: 0, Dispatch Queue: com.apple.main-thread
+
+Exception Type:    EXC_BREAKPOINT (SIGTRAP)
+Exception Codes:   0x0000000000000001, 0x000000010253c77c
+
+Termination Reason:  Namespace SIGNAL, Code 5, Trace/BPT trap: 5
+Terminating Process: exc handler [6553]
+
+
+Thread 0 Crashed::  Dispatch queue: com.apple.main-thread
+0   CodeDraft                     	       0x10253c77c 0x102530000 + 51068
+1   CodeDraft                     	       0x10253bb28 AppDelegate.applicationWillFinishLaunching(_:) + 1540 (AppDelegate.swift:150)
+2   CodeDraft                     	       0x10253dbec @objc AppDelegate.applicationWillFinishLaunching(_:) + 116
+3   CoreFoundation                	       0x185661494 __CFNOTIFICATIONCENTER_IS_CALLING_OUT_TO_AN_OBSERVER__ + 148
+4   CoreFoundation                	       0x1856c5f54 ___CFXRegistrationPost_block_invoke + 92
+5   CoreFoundation                	       0x1856c5e98 _CFXRegistrationPost + 436
+6   CoreFoundation                	       0x18563ff94 _CFXNotificationPost + 740
+7   Foundation                    	       0x18786a6d0 -[NSNotificationCenter postNotificationName:object:userInfo:] + 88
+8   AppKit                        	       0x189a7c9cc -[NSApplication finishLaunching] + 248
+9   AppKit                        	       0x189b76b64 _NSApplicationBeginRunning + 184
+10  AppKit                        	       0x189a7c68c -[NSApplication run] + 124
+11  AppKit                        	       0x189a686dc NSApplicationMain + 880
+12  CodeDraft                     	       0x102546054 specialized static NSApplicationDelegate.main() + 24 [inlined]
+13  CodeDraft                     	       0x102546054 static AppDelegate.$main() + 24 (/<compiler-generated>:70) [inlined]
+14  CodeDraft                     	       0x102546054 main + 36
+15  dyld                          	       0x185201d54 start + 7184
+
+Thread 1::  Dispatch queue: com.apple.FileCoordination.3
+0   Foundation                    	       0x187df6dc0 objc_msgSend$presentedItemOperationQueue + 0
+1   Foundation                    	       0x1879b43f8 __45-[NSFileAccessArbiterProxy addFilePresenter:]_block_invoke + 312
+2   libdispatch.dylib             	       0x18540eb5c _dispatch_call_block_and_release + 32
+3   libdispatch.dylib             	       0x185428ad4 _dispatch_client_callout + 16
+4   libdispatch.dylib             	       0x1854174e8 _dispatch_lane_serial_drain + 740
+5   libdispatch.dylib             	       0x185417ff8 _dispatch_lane_invoke + 440
+6   libdispatch.dylib             	       0x185422474 _dispatch_root_queue_drain_deferred_wlh + 292
+7   libdispatch.dylib             	       0x185421d6c _dispatch_workloop_worker_thread + 692
+8   libsystem_pthread.dylib       	       0x1855c7e4c _pthread_wqthread + 292
+9   libsystem_pthread.dylib       	       0x1855c6b9c start_wqthread + 8
+
+Thread 2:
+
+Thread 3:
+
+Thread 4:
+
+Thread 5:: com.apple.NSEventThread
+0   libsystem_kernel.dylib        	       0x185588c34 mach_msg2_trap + 8
+1   libsystem_kernel.dylib        	       0x18559b028 mach_msg2_internal + 76
+2   libsystem_kernel.dylib        	       0x18559198c mach_msg_overwrite + 484
+3   libsystem_kernel.dylib        	       0x185588fb4 mach_msg + 24
+4   CoreFoundation                	       0x18566abb0 __CFRunLoopServiceMachPort + 160
+5   CoreFoundation                	       0x185669508 __CFRunLoopRun + 1188
+6   CoreFoundation                	       0x185723f3c _CFRunLoopRunSpecificWithOptions + 532
+7   AppKit                        	       0x189b13a34 _NSEventThread + 184
+8   libsystem_pthread.dylib       	       0x1855cbc08 _pthread_start + 136
+9   libsystem_pthread.dylib       	       0x1855c6ba8 thread_start + 8
+
+
+Thread 0 crashed with ARM Thread State (64-bit):
+    x0: 0x0000000000000000   x1: 0x0000000000000100   x2: 0x0000000000000005   x3: 0x000000018541df64
+    x4: 0x00000001f1893050   x5: 0x0000000000000011   x6: 0x0000000000000000   x7: 0x0000000000000000
+    x8: 0x0000000000000000   x9: 0x0000000000000000  x10: 0x0000000000000002  x11: 0x0000000000000006
+   x12: 0x0000000ae3d31b86  x13: 0x00000001f1893a30  x14: 0x0000000000000000  x15: 0x0000000ae3d31b86
+   x16: 0x0000000198a94b1c  x17: 0x0000000000000000  x18: 0x0000000000000000  x19: 0x0000000ae34cce60
+   x20: 0x0000000ae2299180  x21: 0x0000000ae2c6cb00  x22: 0x000000016d8cd900  x23: 0x0000000ae2c0d260
+   x24: 0x0000000ae34f1050  x25: 0x0000000ae2c0d2a0  x26: 0x00000002a42c7260  x27: 0x0000000ae220c780
+   x28: 0x0000000284a29e78   fp: 0x000000016d8cd990   lr: 0x000000010253c3d0
+    sp: 0x000000016d8cd8d0   pc: 0x000000010253c77c cpsr: 0x40001000
+   far: 0x0000000000000000  esr: 0xf2000001 (Breakpoint) brk 1
+
+Binary Images:
+       0x102530000 -        0x105b0bfff com.codedraft.CodeDraft (7.1.0-alpha) <84cc0e7a-89c6-36ca-92ac-161d2e1fc968> /Users/USER/*/CodeDraft.app/Contents/MacOS/CodeDraft
+       0x107a94000 -        0x107a9ffff libobjc-trampolines.dylib (*) <f26af954-d1f7-31aa-9981-1bad216149d9> /usr/lib/libobjc-trampolines.dylib
+       0x18560b000 -        0x185b542bf com.apple.CoreFoundation (6.9) <646518bb-a6e8-3da7-ab32-9d97bcbdc25d> /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation
+       0x186e5e000 -        0x187e01c1f com.apple.Foundation (6.9) <187e7913-b154-30a7-8070-852767aac3cf> /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation
+       0x189a64000 -        0x18b1906ff com.apple.AppKit (6.9) <bf94fd49-283d-3c62-8cf0-0a49c21b6129> /System/Library/Frameworks/AppKit.framework/Versions/C/AppKit
+       0x1851f9000 -        0x185298713 dyld (*) <044cd67e-3a0a-3ca4-8bb3-a9687d5328fe> /usr/lib/dyld
+               0x0 - 0xffffffffffffffff ??? (*) <00000000-0000-0000-0000-000000000000> ???
+       0x18540d000 -        0x185453e5f libdispatch.dylib (*) <4c58ab31-f363-3e75-a8f8-302105812dbf> /usr/lib/system/libdispatch.dylib
+       0x198a03000 -        0x198f916df libswiftCore.dylib (*) <ef17eaac-5e38-3d8f-9849-a68224788fa6> /usr/lib/swift/libswiftCore.dylib
+       0x2849d2000 -        0x284a5b71f libswift_Concurrency.dylib (*) <9910770a-7fb2-36cc-8370-971a86578fd7> /usr/lib/swift/libswift_Concurrency.dylib
+       0x1855c5000 -        0x1855d1acb libsystem_pthread.dylib (*) <0596a7b6-bce2-3f06-a2e8-3eaab5371ed8> /usr/lib/system/libsystem_pthread.dylib
+       0x185174000 -        0x1851c74bb libobjc.A.dylib (*) <9e66cff2-3ebd-3242-8166-d5d0c204755b> /usr/lib/libobjc.A.dylib
+       0x185588000 -        0x1855c449f libsystem_kernel.dylib (*) <78ec33a6-6330-3836-8900-eb90836936e8> /usr/lib/system/libsystem_kernel.dylib
+
+External Modification Summary:
+  Calls made by other processes targeting this process:
+    task_for_pid: 0
+    thread_create: 0
+    thread_set_state: 0
+  Calls made by this process:
+    task_for_pid: 0
+    thread_create: 0
+    thread_set_state: 0
+  Calls made by all processes on this machine:
+    task_for_pid: 0
+    thread_create: 0
+    thread_set_state: 0
+
+VM Region Summary:
+ReadOnly portion of Libraries: Total=1.7G resident=0K(0%) swapped_out_or_unallocated=1.7G(100%)
+Writable regions: Total=132.2M written=529K(0%) resident=529K(0%) swapped_out=0K(0%) unallocated=131.7M(100%)
+
+                                VIRTUAL   REGION
+REGION TYPE                        SIZE    COUNT (non-coalesced)
+===========                     =======  =======
+.note.gnu.proper                    320        1
+Activity Tracing                   256K        1
+CoreGraphics                        32K        2
+CoreServices                       400K        2
+Foundation                          16K        1
+Kernel Alloc Once                   32K        1
+MALLOC                           120.1M      316
+MALLOC guard page                 3584K        4
+MALLOC_SMALL                      5088K      297
+STACK GUARD                       56.1M        6
+Stack                             10.6M        6
+VM_ALLOCATE                        560K        4
+__AUTH                            4402K      460
+__AUTH_CONST                      71.5M      789
+__CTF                               824        1
+__DATA                            30.2M      743
+__DATA_CONST                      29.1M      796
+__DATA_DIRTY                      6666K      681
+__FONT_DATA                        2352        1
+__INFO_FILTER                         8        1
+__LINKEDIT                       605.3M        3
+__LLVM_COV                        6912K        1
+__OBJC_RO                         78.4M        1
+__OBJC_RW                         2571K        1
+__TEXT                             1.1G      817
+__TPRO_CONST                       128K        2
+dyld private memory                176K        4
+mapped file                      232.1M       22
+page table in kernel               529K        1
+shared memory                      864K       12
+===========                     =======  =======
+TOTAL                              2.3G     4977
+
+
+-----------
+Full Report
+-----------
+
+{"app_name":"CodeDraft","timestamp":"2026-06-09 21:39:52.00 +0700","app_version":"7.1.0-alpha","slice_uuid":"84cc0e7a-89c6-36ca-92ac-161d2e1fc968","build_version":"830","platform":1,"bundleID":"com.codedraft.CodeDraft","share_with_app_devs":1,"is_first_party":0,"bug_type":"309","os_version":"macOS 26.3.1 (25D771280a)","roots_installed":0,"name":"CodeDraft","incident_id":"776F283A-7439-4B60-BDB9-0216A77BA3F5"}
+{
+  "uptime" : 260000,
+  "procRole" : "Foreground",
+  "version" : 2,
+  "userID" : 504,
+  "deployVersion" : 210,
+  "modelCode" : "Mac14,2",
+  "coalitionID" : 32113,
+  "osVersion" : {
+    "train" : "macOS 26.3.1",
+    "build" : "25D771280a",
+    "releaseType" : "User"
+  },
+  "captureTime" : "2026-06-09 21:38:05.8512 +0700",
+  "codeSigningMonitor" : 2,
+  "incident" : "776F283A-7439-4B60-BDB9-0216A77BA3F5",
+  "pid" : 6553,
+  "translated" : false,
+  "cpuType" : "ARM-64",
+  "procLaunch" : "2026-06-09 21:38:03.4761 +0700",
+  "procStartAbsTime" : 6270677380987,
+  "procExitAbsTime" : 6270734290626,
+  "procName" : "CodeDraft",
+  "procPath" : "\/Users\/USER\/*\/CodeDraft.app\/Contents\/MacOS\/CodeDraft",
+  "bundleInfo" : {"CFBundleShortVersionString":"7.1.0-alpha","CFBundleVersion":"830","CFBundleIdentifier":"com.codedraft.CodeDraft"},
+
+  "vmSummary" : "ReadOnly portion of Libraries: Total=1.7G resident=0K(0%) swapped_out_or_unallocated=1.7G(100%)\nWritable regions: Total=132.2M written=529K(0%) resident=529K(0%) swapped_out=0K(0%) unallocated=131.7M(100%)\n\n                                VIRTUAL   REGION \nREGION TYPE                        SIZE    COUNT (non-coalesced) \n===========                     =======  ======= \n.note.gnu.proper                    320        1 \nActivity Tracing                   256K        1 \nCoreGraphics                        32K        2 \nCoreServices                       400K        2 \nFoundation                          16K        1 \nKernel Alloc Once                   32K        1 \nMALLOC                           120.1M      316 \nMALLOC guard page                 3584K        4 \nMALLOC_SMALL                      5088K      297 \nSTACK GUARD                       56.1M        6 \nStack                             10.6M        6 \nVM_ALLOCATE                        560K        4 \n__AUTH                            4402K      460 \n__AUTH_CONST                      71.5M      789 \n__CTF                               824        1 \n__DATA                            30.2M      743 \n__DATA_CONST                      29.1M      796 \n__DATA_DIRTY                      6666K      681 \n__FONT_DATA                        2352        1 \n__INFO_FILTER                         8        1 \n__LINKEDIT                       605.3M        3 \n__LLVM_COV                        6912K        1 \n__OBJC_RO                         78.4M        1 \n__OBJC_RW                         2571K        1 \n__TEXT                             1.1G      817 \n__TPRO_CONST                       128K        2 \ndyld private memory                176K        4 \nmapped file                      232.1M       22 \npage table in kernel               529K        1 \nshared memory                      864K       12 \n===========                     =======  ======= \nTOTAL                              2.3G     4977 \n",
+  "legacyInfo" : {
+  "threadTriggered" : {
+    "queue" : "com.apple.main-thread"
+  }
+},
+  "logWritingSignature" : "c07ed51d2b22623e208ca27ce15cb0572c386e3f",
+  "roots_installed" : 0,
+  "bug_type" : "309",
+  "trmStatus" : 1,
+  "trialInfo" : {
+  "rollouts" : [
+    {
+      "rolloutId" : "661464ecda55e5192b100804",
+      "factorPackIds" : [
+
+      ],
+      "deploymentId" : 240000005
+    },
+    {
+      "rolloutId" : "6246d6a916a70b047e454124",
+      "factorPackIds" : [
+
+      ],
+      "deploymentId" : 240000010
+    }
+  ],
+  "experiments" : [
+
+  ]
+}
+}
+
+Model: Mac14,2, BootROM 13822.81.10, proc 8:4:4:0 processors, 16 GB, SMC
+Graphics: Apple M2, Apple M2, Built-In
+Display: Color LCD, 2560 x 1664 Retina, Main, MirrorOff, Online
+Display: Smart M70D, 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus), MirrorOff, Online
+Memory Module: LPDDR5, Hynix
+AirPort: spairport_wireless_card_type_wifi (0x14E4, 0x4387), wl0: Dec  6 2025 00:29:24 version 20.131.5.0.8.7.216 FWID 01-a22d1730
+IO80211_driverkit-1540.16 "IO80211_driverkit-1540.16" Jan 27 2026 21:02:00
+AirPort:
+Bluetooth: Version (null), 0 services, 0 devices, 0 incoming serial ports
+Network Service: Wi-Fi, AirPort, en0
+Thunderbolt Bus: MacBook Air, Apple Inc.
+Thunderbolt Bus: MacBook Air, Apple Inc.

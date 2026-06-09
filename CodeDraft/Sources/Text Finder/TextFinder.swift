@@ -82,16 +82,16 @@ struct FindMatchesCache {
 @MainActor final class TextFinder {
     
     // MARK: Notification Messages
-    
+
     struct DidFindMessage: NotificationCenter.MainActorMessage {
-        
+
         typealias Subject = TextFinder
-        
+
         var result: FindResult
         var clientIdentifier: ObjectIdentifier
     }
-    
-    
+
+
     struct DidFindAllMessage: NotificationCenter.MainActorMessage {
 
         typealias Subject = TextFinder
@@ -107,6 +107,20 @@ struct FindMatchesCache {
         typealias Subject = TextFinder
 
         var count: Int
+        var clientIdentifier: ObjectIdentifier
+    }
+
+
+    /// Posted when find-in-all-documents aggregates a new count (incremental update).
+    struct DidAggregateAllDocsCountMessage: NotificationCenter.MainActorMessage {
+
+        typealias Subject = TextFinder
+
+        /// Total matches across all open documents.
+        var totalCount: Int
+        /// Number of documents that have at least one match.
+        var fileCount: Int
+        /// The client text view that triggered the aggregation.
         var clientIdentifier: ObjectIdentifier
     }
     
@@ -168,11 +182,15 @@ struct FindMatchesCache {
     
     /// Schedules an incremental search.
     func incrementalSearch() {
-        
+
         self.findTask?.cancel()
         self.findTask = Task(priority: .userInitiated) {
             try await Task.sleep(for: .seconds(0.2), tolerance: .seconds(0.05))  // debounce
-            try await self.find(forward: true, isIncremental: true)
+            if UserDefaults.standard[.findInAllDocuments] {
+                try await self.aggregateAllDocumentsCount()
+            } else {
+                try await self.find(forward: true, isIncremental: true)
+            }
         }
     }
     
@@ -278,20 +296,28 @@ struct FindMatchesCache {
     
     /// Finds the next matched string.
     private func nextMatch() {
-        
+
         self.findTask?.cancel()
         self.findTask = Task(priority: .userInitiated) {
-            try await self.find(forward: true)
+            if UserDefaults.standard[.findInAllDocuments] {
+                try await self.findAcrossAllDocuments(forward: true)
+            } else {
+                try await self.find(forward: true)
+            }
         }
     }
-    
-    
+
+
     /// Finds the previous matched string.
     private func previousMatch() {
-        
+
         self.findTask?.cancel()
         self.findTask = Task(priority: .userInitiated) {
-            try await self.find(forward: false)
+            if UserDefaults.standard[.findInAllDocuments] {
+                try await self.findAcrossAllDocuments(forward: false)
+            } else {
+                try await self.find(forward: false)
+            }
         }
     }
     
@@ -552,6 +578,227 @@ struct FindMatchesCache {
     }
     
     
+    // MARK: All-Documents Helpers
+
+    /// Returns an ordered list of all open `EditorTextView` instances suitable for cross-document
+    /// search.  The current client's document is placed first so relative forward/backward
+    /// navigation is always relative to the in-focus document.
+    ///
+    /// - Returns: Text views ordered: [current, next…, …, previous in wrap-around order].
+    private func allOpenTextViews() -> [NSTextView] {
+
+        let docs = NSDocumentController.shared.documents.compactMap { $0 as? Document }
+        var views: [NSTextView] = []
+        for doc in docs {
+            // Prefer the focused text view for the current document; fall back to the first.
+            if let tv = doc.textView ?? doc.textViews.first {
+                views.append(tv)
+            }
+        }
+        return views
+    }
+
+
+    /// Counts all matches across every open document and posts a
+    /// `DidAggregateAllDocsCountMessage` so the bar can display "12 in 4 files".
+    ///
+    /// This is the incremental-search path when "All Open Documents" scope is active.
+    /// - Throws: `CancellationError`
+    private func aggregateAllDocumentsCount() async throws {
+
+        guard let client = self.client else { return }
+
+        let findString = self.findString(for: client)
+        guard !findString.isEmpty else {
+            // Empty query: post zeroed-out result so bar clears.
+            let message = DidAggregateAllDocsCountMessage(totalCount: 0, fileCount: 0, clientIdentifier: ObjectIdentifier(client))
+            NotificationCenter.default.post(message, subject: self)
+            return
+        }
+
+        let mode = self.settings.mode
+        let views = self.allOpenTextViews()
+
+        var totalCount = 0
+        var fileCount = 0
+
+        for textView in views {
+            try Task.checkCancellation()
+
+            let string = textView.string.immutable
+            let lineEnding = (textView as? EditorTextView)?.lineEnding ?? .lf
+            var normalizedFindString = self.settings.findString
+            if UserDefaults.standard[.findInterpretsEscapes] && !UserDefaults.standard[.findUsesRegularExpression] {
+                normalizedFindString = normalizedFindString.unescapingSearchEscapes
+            }
+            normalizedFindString = normalizedFindString.replacingLineEndings(with: lineEnding)
+
+            guard let textFind = try? TextFind(for: string, findString: normalizedFindString, mode: mode, inSelection: false, selectedRanges: [NSRange()]) else { continue }
+
+            let task = Task.detached(priority: .userInitiated) {
+                (try? textFind.matches) ?? []
+            }
+            let matches = await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                task.cancel()
+            }
+
+            try Task.checkCancellation()
+
+            if !matches.isEmpty {
+                totalCount += matches.count
+                fileCount += 1
+            }
+
+            // Highlight matches in the current client only (non-disruptive).
+            if textView === client {
+                let matchColor = (textView as? EditorTextView)?.searchMatchHighlightColor ?? .unemphasizedSelectedTextBackgroundColor
+                textView.updateRoundedSearchBackgroundColor(matchColor, ranges: matches)
+
+                self.highlightObservationTask?.cancel()
+                self.highlightObservationTask = Task { [weak textView] in
+                    for await _ in NotificationCenter.default.notifications(named: NSWindow.didResignKeyNotification).map(\.name) {
+                        textView?.unhighlight(nil)
+                        break
+                    }
+                }
+            }
+        }
+
+        try Task.checkCancellation()
+
+        let message = DidAggregateAllDocsCountMessage(totalCount: totalCount, fileCount: fileCount, clientIdentifier: ObjectIdentifier(client))
+        NotificationCenter.default.post(message, subject: self)
+    }
+
+
+    /// Finds the next/previous match across all open documents, jumping to the next document when
+    /// the current one is exhausted.
+    ///
+    /// Focus handling: the target document's window is brought to the front via
+    /// `orderFront(_:)` (not `makeKeyAndOrderFront`) so the find bar keeps focus.
+    /// Only if the match is in a *different* document is the window ordered forward.
+    ///
+    /// - Parameter forward: `true` for next match, `false` for previous.
+    /// - Throws: `CancellationError`
+    private func findAcrossAllDocuments(forward: Bool) async throws {
+
+        guard let currentClient = self.client else { return }
+
+        // Guard against empty query early (each document normalizes its own line endings below).
+        guard !self.settings.findString.isEmpty else { return }
+
+        let mode = self.settings.mode
+        let allViews = self.allOpenTextViews()
+
+        guard !allViews.isEmpty else { return }
+
+        // Build an ordered traversal starting from the current document.
+        let currentIndex = allViews.firstIndex(where: { $0 === currentClient }) ?? 0
+        let orderedViews: [NSTextView]
+        if forward {
+            orderedViews = Array(allViews[currentIndex...]) + Array(allViews[..<currentIndex])
+        } else {
+            // For backward: start at current, walk backwards wrapping to end.
+            orderedViews = Array(allViews[...currentIndex].reversed()) + Array(allViews[(currentIndex + 1)...].reversed())
+        }
+
+        for (traversalIndex, textView) in orderedViews.enumerated() {
+            try Task.checkCancellation()
+
+            let isCurrentDoc = textView === currentClient
+            let string = textView.string.immutable
+            let lineEnding = (textView as? EditorTextView)?.lineEnding ?? .lf
+            var normalizedFindString = self.settings.findString
+            if UserDefaults.standard[.findInterpretsEscapes] && !UserDefaults.standard[.findUsesRegularExpression] {
+                normalizedFindString = normalizedFindString.unescapingSearchEscapes
+            }
+            normalizedFindString = normalizedFindString.replacingLineEndings(with: lineEnding)
+
+            // For the first document (current), use its actual selection as the cursor position
+            // so we don't re-select the same match.  For subsequent documents, start from the
+            // very beginning (forward) or very end (backward).
+            let selectedRanges: [NSRange]
+            if isCurrentDoc {
+                selectedRanges = textView.selectedRanges.map(\.rangeValue)
+            } else {
+                let len = string.utf16.count
+                selectedRanges = forward ? [NSRange(location: 0, length: 0)] : [NSRange(location: len, length: 0)]
+            }
+
+            guard let textFind = try? TextFind(for: string, findString: normalizedFindString, mode: mode, inSelection: false, selectedRanges: selectedRanges.isEmpty ? [NSRange()] : selectedRanges) else { continue }
+
+            let task = Task.detached(priority: .userInitiated) {
+                (try? textFind.matches) ?? []
+            }
+            let matches = await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                task.cancel()
+            }
+
+            try Task.checkCancellation()
+
+            guard !matches.isEmpty else { continue }
+
+            // Find the next/previous match from the cursor position.
+            let result = textFind.find(in: matches, forward: forward, includingSelection: false, wraps: false)
+
+            guard let result else {
+                // No match in this doc in the desired direction — continue to the next.
+                continue
+            }
+
+            // We found a match. Navigate to it.
+            let matchRange = result.range
+            let isWrapped = traversalIndex > 0  // jumped at least one document
+            let isDifferentDocument = !isCurrentDoc
+
+            if isDifferentDocument {
+                // Bring the target window forward without stealing first-responder from the
+                // find bar — `orderFront` raises the window in z-order but doesn't change
+                // key/main window status, preserving the bar's focus.
+                textView.window?.orderFront(nil)
+            }
+
+            textView.select(range: matchRange)
+            if let editor = textView as? EditorTextView {
+                editor.pulseFindMatch(in: matchRange)
+            } else {
+                textView.showFindIndicator(for: matchRange)
+            }
+
+            if isWrapped || result.wrapped {
+                textView.enclosingScrollView?.superview?.showHUD(symbol: .wrap(flipped: !forward))
+                AccessibilityNotification.Announcement(String(localized: "Search wrapped.", table: "TextFind", comment: "Announced when the search restarted from the beginning.")).post()
+            }
+
+            // Report to the find bar.  Always report against the *original* client's ID so the
+            // bar (which observes by client ID) sees the update.  Also post a separate aggregate
+            // count refresh so the "12 in 4 files" label stays accurate.
+            let currentMatchIndex: Int?
+            let idx = matches.partitioningIndex { $0.lowerBound >= matchRange.lowerBound }
+            currentMatchIndex = (idx < matches.endIndex && matches[idx] == matchRange) ? idx + 1 : nil
+
+            let findResult = FindResult(action: .find, count: matches.count, currentMatchIndex: currentMatchIndex, matchedRange: matchRange)
+            self.notify(findResult, for: currentClient)
+            self.settings.noteFindHistory()
+
+            // Refresh aggregate count asynchronously so bar shows "12 in 4 files".
+            Task { [weak self] in
+                try? await self?.aggregateAllDocumentsCount()
+            }
+
+            return
+        }
+
+        // Nothing found across any document.
+        currentClient.enclosingScrollView?.superview?.showHUD(symbol: forward ? .reachBottom : .reachTop)
+        NSSound.beep()
+    }
+
+
     /// Performs a single find.
     ///
     /// - Parameters:

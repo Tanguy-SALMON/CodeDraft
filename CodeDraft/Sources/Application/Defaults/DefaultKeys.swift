@@ -139,6 +139,7 @@ extension DefaultKeys {
     static let findRegexUnescapesReplacementString = DefaultKey<Bool>("regexUnescapesReplacementString")
     static let findPreservesCase = DefaultKey<Bool>("findPreservesCase")
     static let findInterpretsEscapes = DefaultKey<Bool>("findInterpretsEscapes")
+    static let findInAllDocuments = DefaultKey<Bool>("findInAllDocuments")
     static let folderFindUsesRegularExpression = DefaultKey<Bool>("folderFindUsesRegularExpression")
     static let folderFindIgnoresCase = DefaultKey<Bool>("folderFindIgnoresCase")
     static let folderFindIncludesHiddenFiles = DefaultKey<Bool>("folderFindIncludesHiddenFiles")

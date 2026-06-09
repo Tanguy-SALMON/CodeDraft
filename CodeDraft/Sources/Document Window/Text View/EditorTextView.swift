@@ -168,10 +168,11 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     private var textHighlightColor: NSColor = .controlAccentColor
     private var instanceHighlightTask: Task<Void, any Error>?
 
-    /// The rounded-background color used to mark text-finder search matches — the theme accent,
-    /// kept translucent so the matched text stays legible.
+    /// The rounded-background color used to mark text-finder search matches — the theme accent
+    /// at the same 0.85 opacity the file browser uses for its emphasized selection, so search
+    /// matches read as the same vivid green as the rest of the themed chrome.
     var searchMatchHighlightColor: NSColor {
-        (self.theme?.effectiveAccentColor ?? .controlAccentColor).withAlphaComponent(0.4)
+        (self.theme?.effectiveAccentColor ?? .controlAccentColor).withAlphaComponent(0.85)
     }
     
     private var needsRecompletion = false

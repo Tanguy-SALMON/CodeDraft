@@ -137,6 +137,7 @@ struct DefaultSettings {
             .findRegexUnescapesReplacementString: true,
             .findPreservesCase: false,
             .findInterpretsEscapes: false,
+            .findInAllDocuments: false,
             .folderFindUsesRegularExpression: false,
             .folderFindIgnoresCase: false,
             .folderFindIncludesHiddenFiles: false,
