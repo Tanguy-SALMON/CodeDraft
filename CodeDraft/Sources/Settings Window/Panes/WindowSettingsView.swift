@@ -46,6 +46,8 @@ struct WindowSettingsView: View {
     @AppStorage(.showIndentGuides) private var showIndentGuides
     @AppStorage(.showPageGuide) private var showPageGuide
     @AppStorage(.pageGuideColumn) private var pageGuideColumn
+    @AppStorage(.showsMinimap) private var showsMinimap
+    @AppStorage(.minimapWidth) private var minimapWidth
     @AppStorage(.highlightCurrentLine) private var highlightCurrentLine
     
     @AppStorage(.wrapLines) private var wrapLines
@@ -161,6 +163,16 @@ struct WindowSettingsView: View {
                         StepperNumberField(value: $pageGuideColumn, default: UserDefaults.standard[initial: .pageGuideColumn], in: 1...999)
                             .accessibilityLabel(String(localized: "Page guide at column:", table: "WindowSettings"))
                             .disabled(!self.showPageGuide)
+                    }
+                    HStack(alignment: .firstTextBaseline) {
+                        Toggle(String(localized: "Minimap", table: "WindowSettings"), isOn: $showsMinimap)
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                        Text("Width:", tableName: "WindowSettings")
+                            .foregroundStyle(self.showsMinimap ? .primary : .tertiary)
+                        StepperNumberField(value: $minimapWidth, default: UserDefaults.standard[initial: .minimapWidth], in: 40...200)
+                            .accessibilityLabel(String(localized: "Minimap width", table: "WindowSettings"))
+                            .disabled(!self.showsMinimap)
                     }
                 }
             }

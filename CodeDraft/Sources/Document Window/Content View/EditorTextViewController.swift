@@ -51,6 +51,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
     private let document: Document
 
     @ViewLoading private var lineNumberView: LineNumberView
+    @ViewLoading private var minimapView: MinimapView
 
     private let findBarModel = FindBarModel()
     private var findBarHostingView: NSHostingView<AnyView>?
@@ -108,13 +109,15 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
         scrollView.identifier = NSUserInterfaceItemIdentifier("EditorScrollView")
 
         let lineNumberView = LineNumberView(textView: textView)
+        let minimapView = MinimapView(textView: textView)
 
-        let stackView = NSStackView(views: [lineNumberView, scrollView])
+        let stackView = NSStackView(views: [lineNumberView, scrollView, minimapView])
         stackView.spacing = 0
         stackView.distribution = .fill
 
         self.view = stackView
         self.lineNumberView = lineNumberView
+        self.minimapView = minimapView
         self.textView = textView
     }
 
@@ -162,6 +165,14 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 .assign(to: \.pageGuideColumn, on: self.textView),
             defaults.publisher(for: .showsEditorGrid, initial: true)
                 .assign(to: \.showsEditorGrid, on: self.textView),
+
+            defaults.publisher(for: .showsMinimap, initial: true)
+                .assign(to: \.isEnabled, on: self.minimapView),
+            defaults.publisher(for: .minimapWidth, initial: true)
+                .map { CGFloat($0) }
+                .assign(to: \.minimapWidth, on: self.minimapView),
+            defaults.publisher(for: .minimapRendersText, initial: true)
+                .assign(to: \.rendersText, on: self.minimapView),
 
             defaults.publisher(for: .overscrollRate, initial: true)
                 .assign(to: \.overscrollRate, on: self.textView),

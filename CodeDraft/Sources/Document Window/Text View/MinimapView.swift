@@ -1,0 +1,641 @@
+//
+//  MinimapView.swift
+//
+//  CodeDraft
+//  A fork of CotEditor — https://coteditor.com
+//
+//  Created by Tanguy Salmon in 2026.
+//
+//  ---------------------------------------------------------------------------
+//
+//  © 2026 Tanguy Salmon
+//
+//  Licensed under the Apache License, Version 2.0 (the "License");
+//  you may not use this file except in compliance with the License.
+//  You may obtain a copy of the License at
+//
+//  https://www.apache.org/licenses/LICENSE-2.0
+//
+//  Unless required by applicable law or agreed to in writing, software
+//  distributed under the License is distributed on an "AS IS" BASIS,
+//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//  See the License for the specific language governing permissions and
+//  limitations under the License.
+//
+
+import AppKit
+import Combine
+
+// MARK: - MinimapView
+
+/// A VS Code–style minimap: a scaled-down, block-rendered overview of the whole document,
+/// drawn on the right edge of the editor. Mirrors `LineNumberView` construction and
+/// observation patterns.
+@MainActor final class MinimapView: NSView {
+
+    // MARK: - Eligibility thresholds (private constants — easy to tune)
+
+    private static let maxByteSize: Int = 20 * 1_024 * 1_024  // C1: 20 MB
+    private static let maxLineCount: Int = 200_000              // C1: 200 000 lines
+    private static let maxReplacementCharRatio: Double = 0.01  // C3: 1 % U+FFFD
+    private static let minifiedAvgLineLength: Int = 5_000      // C4: avg line > 5 000 chars
+    private static let minifiedMinLines: Int = 5               // C4: < 5 lines with large size
+    private static let minifiedMinBytes: Int = 1 * 1_024 * 1_024  // C4: 1 MB threshold for tiny-line check
+    private static let minEditorWidth: CGFloat = 400           // C5: remaining text width
+
+    // MARK: - Per-line color run (used for block rendering)
+
+    private struct ColorRun {
+        var startColumn: Int   // character index within line (0-based)
+        var length: Int
+        var color: NSColor
+    }
+
+    private struct LineRun {
+        var colorRuns: [ColorRun]
+    }
+
+    // MARK: - Public API
+
+    /// Master on/off gate from user preference. `didSet` → `updateVisibility()`.
+    var isEnabled: Bool = false {
+        didSet { updateVisibility() }
+    }
+
+    /// Width of the minimap strip. `didSet` updates the width constraint and re-renders.
+    var minimapWidth: CGFloat = 80 {
+        didSet {
+            widthConstraint?.constant = minimapWidth
+            invalidateOverview()
+        }
+    }
+
+    /// When `true`, render actual glyphs instead of blocks.
+    /// Block mode is the default and the only fully-implemented mode.
+    var rendersText: Bool = false {
+        didSet { invalidateOverview() }
+        // TODO: Implement character-mode rendering: apply a CGAffineTransform scale to
+        // a CGContext and ask layoutManager to draw glyphs for the full document range.
+        // Currently falls back to block rendering regardless of this flag.
+    }
+
+    // MARK: - Private Properties
+
+    private weak var textView: EditorTextView?
+
+    /// The NSLayoutConstraint controlling our width (activated once in init).
+    private var widthConstraint: NSLayoutConstraint?
+
+    /// Cached offscreen block-render of the whole document.
+    private var overviewImage: NSImage?
+
+    /// Backing scale factor used when the overview was last rendered.
+    private var overviewBackingScale: CGFloat = 1
+
+    /// Combine observers – mirrors `textViewObservers` in `LineNumberView`.
+    private var textViewObservers: Set<AnyCancellable> = []
+
+    /// Scroll-position observer, kept in its own slot so re-attaching (on every
+    /// `viewDidMoveToWindow`) replaces rather than stacks the subscription.
+    private var scrollObserver: AnyCancellable?
+
+    /// Cached line count, refreshed only when the overview is rebuilt, so `draw(_:)`
+    /// (called on every scroll) never walks the whole document.
+    private var cachedLineCount: Int = 1
+
+    /// Debouncer for edit-triggered regeneration (~150 ms).
+    private lazy var editDebouncer = Debouncer(delay: .milliseconds(150)) { [weak self] in
+        self?.recomputeEligibilityAndInvalidate()
+    }
+
+    /// Debouncer for live-resize regeneration (~100 ms).
+    private lazy var resizeDebouncer = Debouncer(delay: .milliseconds(100)) { [weak self] in
+        self?.recomputeEligibilityAndInvalidate()
+    }
+
+    /// Cached document-level eligibility verdict (everything except C5).
+    private var documentIsEligible: Bool = false
+
+    // Hover tracking
+    private var trackingArea: NSTrackingArea?
+    private var hoveredY: CGFloat?
+
+    // MARK: - Lifecycle
+
+    init(textView: EditorTextView) {
+
+        self.textView = textView
+
+        super.init(frame: .zero)
+
+        // Own width constraint so the stack view can collapse us when hidden.
+        translatesAutoresizingMaskIntoConstraints = false
+        let wc = widthAnchor.constraint(equalToConstant: minimapWidth)
+        wc.isActive = true
+        widthConstraint = wc
+
+        observeTextView(textView)
+        updateVisibility()
+    }
+
+
+    required init(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+
+    isolated deinit {
+        editDebouncer.cancel()
+        resizeDebouncer.cancel()
+    }
+
+    // MARK: - View Lifecycle
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateTrackingArea()
+        attachScrollObserver()
+        recomputeEligibilityAndInvalidate()
+    }
+
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        // Re-evaluate C5 immediately; debounce the full re-render.
+        updateVisibility()
+        resizeDebouncer.schedule()
+    }
+
+
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        resizeDebouncer.fire()
+    }
+
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        updateTrackingArea()
+    }
+
+    // MARK: - Drawing
+
+    override func draw(_ dirtyRect: NSRect) {
+
+        guard let theme = textView?.theme else {
+            super.draw(dirtyRect)
+            return
+        }
+
+        let bounds = self.bounds
+
+        // --- Background ---
+        let bg = minimapBackground(for: theme)
+        bg.setFill()
+        bounds.fill()
+
+        // --- Cached overview image ---
+        if let img = overviewImage {
+            img.draw(in: bounds,
+                     from: .zero,
+                     operation: .sourceOver,
+                     fraction: 1.0,
+                     respectFlipped: true,
+                     hints: nil)
+        }
+
+        // --- Viewport overlay (cheap — redrawn on every scroll) ---
+        drawViewportOverlay(theme: theme, in: bounds)
+
+        // --- Hover band ---
+        if let hy = hoveredY {
+            let rowH = effectiveRowHeight(viewHeight: bounds.height)
+            let bandRect = NSRect(x: 0, y: hy - rowH / 2, width: bounds.width, height: rowH)
+            theme.effectiveAccentColor.withAlphaComponent(0.08).setFill()
+            bandRect.fill()
+        }
+    }
+
+
+    // MARK: - Public API
+
+    /// Regenerates the cached overview image. Call on theme/font change or externally.
+    func invalidateOverview() {
+        overviewImage = nil
+        rebuildOverviewImage()
+        needsDisplay = true
+    }
+
+    // MARK: - Visibility
+
+    /// Sets `isHidden` based on both gates (preference + eligibility).
+    func updateVisibility() {
+        let eligible = isEligible
+        let visible = isEnabled && eligible
+        widthConstraint?.constant = visible ? minimapWidth : 0
+        isHidden = !visible
+        if visible && overviewImage == nil {
+            rebuildOverviewImage()
+        }
+    }
+
+    // MARK: - Eligibility
+
+    /// Full eligibility check: `true` only when both the document-level verdict
+    /// and the geometry check (C5) pass.
+    private var isEligible: Bool {
+        documentIsEligible && geometryIsEligible
+    }
+
+    /// C5: the remaining editor pane width must be ≥ 400 pt.
+    private var geometryIsEligible: Bool {
+        guard let scrollView = textView?.enclosingScrollView else { return false }
+        let availableWidth = scrollView.frame.width + (isHidden ? 0 : minimapWidth)
+        return availableWidth - minimapWidth >= Self.minEditorWidth
+    }
+
+    /// Recomputes document-level eligibility (C1–C4, C6–C7) and triggers a visibility + re-render update.
+    private func recomputeEligibilityAndInvalidate() {
+        documentIsEligible = computeDocumentEligibility()
+        updateVisibility()
+        if !isHidden {
+            rebuildOverviewImage()
+            needsDisplay = true
+        }
+    }
+
+    /// Computes the document-level eligibility gates C1–C4, C6–C7. Does NOT include C5 (geometry).
+    private func computeDocumentEligibility() -> Bool {
+        guard
+            let textView,
+            let textStorage = textView.textStorage,
+            let layoutManager = textView.layoutManager
+        else { return false }  // C7: no layout yet
+
+        let string = textStorage.string
+        let charCount = string.utf16.count
+
+        // C6: empty / whitespace-only
+        guard !string.allSatisfy(\.isWhitespace) else { return false }
+
+        // Approximate byte size via UTF-8 encoding length
+        let byteSize = string.utf8.count
+
+        // C1: file too large by bytes
+        guard byteSize <= Self.maxByteSize else { return false }
+
+        // C1: file too large by line count
+        let lineCount = string.components(separatedBy: .newlines).count
+        guard lineCount <= Self.maxLineCount else { return false }
+
+        // C2: NUL bytes
+        guard !string.contains("\0") else { return false }
+
+        // C3: > 1% replacement characters
+        if charCount > 0 {
+            let replacementCount = string.unicodeScalars.filter { $0.value == 0xFFFD }.count
+            let ratio = Double(replacementCount) / Double(charCount)
+            guard ratio <= Self.maxReplacementCharRatio else { return false }
+        }
+
+        // C4: minified — avg line length > 5000, or < 5 lines + > 1 MB
+        if lineCount > 0 {
+            let avgLineLen = charCount / max(lineCount, 1)
+            if avgLineLen > Self.minifiedAvgLineLength { return false }
+        }
+        if lineCount < Self.minifiedMinLines && byteSize > Self.minifiedMinBytes { return false }
+
+        // C7: treat "layoutManager has no laid-out glyphs for a non-empty doc" as ineligible
+        // (avoids flashing a blank map on first open of large files)
+        if charCount > 0 && layoutManager.numberOfGlyphs == 0 { return false }
+
+        return true
+    }
+
+    // MARK: - Overview Image Rendering
+
+    /// Builds and caches the offscreen block-render of the whole document.
+    /// All TextKit reads happen on the main thread. Rendering into NSImage also
+    /// stays on main — keeping this simple and Swift 6–safe.
+    private func rebuildOverviewImage() {
+
+        guard
+            !isHidden,
+            let textView,
+            let textStorage = textView.textStorage,
+            let theme = textView.theme
+        else { return }
+
+        let viewBounds = bounds
+        guard viewBounds.width > 0, viewBounds.height > 0 else { return }
+
+        let string = textStorage.string
+        guard !string.isEmpty else {
+            overviewImage = nil
+            return
+        }
+
+        // Backing scale for Retina crispness.
+        let scale = window?.backingScaleFactor ?? 1.0
+        overviewBackingScale = scale
+
+        let imageWidth = viewBounds.width
+        let imageHeight = viewBounds.height
+
+        // --- Snapshot per-line color runs on main ---
+        let lineRuns = extractLineRuns(string: string, textStorage: textStorage, theme: theme)
+        let lineCount = lineRuns.count
+        self.cachedLineCount = max(1, lineCount)
+
+        guard lineCount > 0 else {
+            overviewImage = nil
+            return
+        }
+
+        // rowHeight: clamp to [1.0, 4.0]
+        let rawRowHeight = imageHeight / CGFloat(lineCount)
+        let rowHeight = max(1.0, min(4.0, rawRowHeight))
+
+        // Fixed char-cell width: minimapWidth / 120 columns
+        let charCellWidth = imageWidth / 120.0
+
+        // Cap work on very large files: above 50 000 lines, note density capping.
+        // NOTE(density-cap): lines above 50 000 render at rowHeight=1; runs are sampled
+        // every Nth line to keep the single pass bounded.
+        let densityCap = 50_000
+        let step = lineCount > densityCap ? max(1, lineCount / densityCap) : 1
+
+        // Use lockFocus/unlockFocus (NOT NSImage(size:flipped:drawingHandler:) —
+        // that closure is non-Sendable and would cause Swift 6 concurrency errors).
+        let pixelSize = NSSize(width: imageWidth * scale, height: imageHeight * scale)
+        let image = NSImage(size: pixelSize)
+        image.lockFocus()
+
+        guard let ctx = NSGraphicsContext.current?.cgContext else {
+            image.unlockFocus()
+            return
+        }
+
+        // Scale up to pixel coords.
+        ctx.scaleBy(x: scale, y: scale)
+
+        // NSImage has a flipped coordinate system by default when using lockFocus on macOS:
+        // origin is bottom-left. We want top-down (line 0 at y=0 visually top),
+        // so we flip the CTM.
+        ctx.translateBy(x: 0, y: imageHeight)
+        ctx.scaleBy(x: 1, y: -1)
+
+        // Draw background (transparent — the view's draw(_:) fills the bg).
+        ctx.clear(CGRect(x: 0, y: 0, width: imageWidth, height: imageHeight))
+
+        for (i, lineRun) in lineRuns.enumerated() {
+            // Apply density step: only render every `step`th line on huge docs.
+            guard i % step == 0 else { continue }
+
+            let y = CGFloat(i) * rowHeight
+
+            for run in lineRun.colorRuns {
+                let x = CGFloat(run.startColumn) * charCellWidth
+                let w = max(1.0, CGFloat(run.length) * charCellWidth)
+                let rect = CGRect(x: x, y: y, width: min(w, imageWidth - x), height: max(rowHeight - 0.5, 0.5))
+
+                ctx.setFillColor(run.color.withAlphaComponent(0.85).cgColor)
+                ctx.fill(rect)
+            }
+        }
+
+        image.unlockFocus()
+
+        overviewImage = image
+    }
+
+    /// Extracts per-line color runs from textStorage. Called on main thread only.
+    private func extractLineRuns(string: String, textStorage: NSTextStorage, theme: Theme) -> [LineRun] {
+
+        var result: [LineRun] = []
+
+        let nsString = string as NSString
+        let fullRange = NSRange(location: 0, length: nsString.length)
+
+        var lineStart = 0
+
+        while lineStart <= nsString.length {
+            var lineEnd = 0
+            var contentsEnd = 0
+            nsString.getLineStart(nil, end: &lineEnd, contentsEnd: &contentsEnd, for: NSRange(location: lineStart, length: 0))
+
+            let lineRange = NSRange(location: lineStart, length: contentsEnd - lineStart)
+            var runs: [ColorRun] = []
+
+            if lineRange.length > 0 {
+                // Walk attribute runs in the line range to extract foreground color + whitespace gaps.
+                let clampedRange = NSIntersectionRange(lineRange, fullRange)
+                if clampedRange.length > 0 {
+                    textStorage.enumerateAttribute(.foregroundColor, in: clampedRange, options: []) { value, attrRange, _ in
+                        let color = (value as? NSColor) ?? theme.text.color
+
+                        // Compute column offset relative to line start.
+                        let lineString = nsString.substring(with: lineRange)
+                        let localStart = attrRange.location - lineRange.location
+                        let localEnd = min(localStart + attrRange.length, lineRange.length)
+                        guard localEnd > localStart else { return }
+
+                        // Split the run into a leading-whitespace gap + non-whitespace block.
+                        let runSubstring = (lineString as NSString).substring(with: NSRange(location: localStart, length: localEnd - localStart))
+                        var wsCount = 0
+                        for ch in runSubstring {
+                            if ch.isWhitespace { wsCount += 1 } else { break }
+                        }
+                        let nonWsStart = localStart + wsCount
+                        let nonWsLength = (localEnd - localStart) - wsCount
+                        guard nonWsLength > 0 else { return }
+
+                        runs.append(ColorRun(startColumn: nonWsStart, length: nonWsLength, color: color))
+                    }
+                }
+            }
+
+            result.append(LineRun(colorRuns: runs))
+
+            if lineEnd == lineStart { break }  // guard against zero-length terminal newline loop
+            lineStart = lineEnd
+        }
+
+        return result
+    }
+
+    // MARK: - Viewport Overlay
+
+    private func drawViewportOverlay(theme: Theme, in bounds: CGRect) {
+
+        guard
+            let textView,
+            let scrollView = textView.enclosingScrollView
+        else { return }
+
+        let clipView = scrollView.contentView
+        let contentBounds = clipView.bounds
+        let documentHeight = scrollView.documentView?.frame.height ?? 0
+        let viewHeight = bounds.height
+
+        guard documentHeight > 0 else { return }
+
+        let ratio = viewHeight / documentHeight
+        let indicatorH = max(contentBounds.height * ratio, 2)
+        // The view is non-flipped (origin bottom-left) but the overview is drawn line-0-at-top.
+        // Map the scrolled offset (measured from the document top) to a top-anchored rect.
+        let indicatorYFromTop = contentBounds.origin.y * ratio
+        let indicatorRect = NSRect(x: 0, y: viewHeight - indicatorYFromTop - indicatorH, width: bounds.width, height: indicatorH)
+
+        // Translucent fill
+        theme.effectiveAccentColor.withAlphaComponent(0.12).setFill()
+        indicatorRect.fill()
+
+        // 1px border
+        theme.effectiveAccentColor.withAlphaComponent(0.20).setStroke()
+        NSBezierPath(rect: indicatorRect).stroke()
+    }
+
+    // MARK: - Helpers
+
+    /// Returns the effective row height given the current view height and the cached line count.
+    /// Reads `cachedLineCount` (refreshed on overview rebuild) so this stays O(1) on every scroll/draw.
+    private func effectiveRowHeight(viewHeight: CGFloat) -> CGFloat {
+        max(1.0, min(4.0, viewHeight / CGFloat(max(1, cachedLineCount))))
+    }
+
+    /// Returns the minimap background: theme bg blended ~6% toward opposite luminance.
+    private func minimapBackground(for theme: Theme) -> NSColor {
+        let bg = theme.background.color
+        let blend: NSColor = theme.isDarkTheme ? .white : .black
+        return bg.blended(withFraction: 0.06, of: blend) ?? bg
+    }
+
+    // MARK: - Scroll Conversion
+
+    /// Converts a minimap Y coordinate to a document Y coordinate.
+    private func documentY(for minimapY: CGFloat) -> CGFloat {
+        guard let textView,
+              let scrollView = textView.enclosingScrollView else { return 0 }
+        let documentHeight = scrollView.documentView?.frame.height ?? 0
+        let viewHeight = bounds.height
+        guard viewHeight > 0 else { return 0 }
+        // Non-flipped view (y=0 at bottom) → invert so the strip top maps to the document top.
+        return (viewHeight - minimapY) * documentHeight / viewHeight
+    }
+
+    /// Scrolls the text view so that `docY` is vertically centered in the visible area.
+    /// `animated` is used for discrete clicks; dragging/scrubbing scrolls immediately for a 1:1 feel.
+    private func scrollEditor(toCenterDocY docY: CGFloat, animated: Bool) {
+        guard let textView,
+              let scrollView = textView.enclosingScrollView else { return }
+        let visibleHeight = scrollView.contentView.bounds.height
+        let documentHeight = scrollView.documentView?.frame.height ?? 0
+        let targetY = max(0, min(docY - visibleHeight / 2, documentHeight - visibleHeight))
+        let origin = NSPoint(x: 0, y: targetY)
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.15
+                ctx.allowsImplicitAnimation = true
+                scrollView.contentView.animator().setBoundsOrigin(origin)
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+            }
+        } else {
+            scrollView.contentView.setBoundsOrigin(origin)
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+    }
+
+    // MARK: - Observers
+
+    /// Called once from `init`. Registers text/attribute observers that don't require
+    /// `enclosingScrollView` to be attached yet. Scroll-position observation is wired
+    /// separately in `attachScrollObserver()`, called from `viewDidMoveToWindow`.
+    private func observeTextView(_ textView: EditorTextView) {
+
+        textViewObservers = [
+
+            // Text edited → debounce → recompute eligibility + regenerate.
+            NotificationCenter.default.publisher(for: NSText.didChangeNotification,
+                                                  object: textView)
+                .sink { [weak self] _ in self?.editDebouncer.schedule() },
+
+            // Frame change (e.g. font change reflows layout) → re-render.
+            NotificationCenter.default.publisher(for: NSView.frameDidChangeNotification,
+                                                  object: textView)
+                .sink { [weak self] _ in self?.editDebouncer.schedule() },
+
+            // textStorage processed edits (covers syntax-highlight color changes).
+            NotificationCenter.default.publisher(for: NSTextStorage.didProcessEditingNotification,
+                                                  object: textView.textStorage)
+                .map { $0.object as! NSTextStorage }
+                .filter { $0.editedMask.contains(.editedAttributes) }
+                .sink { [weak self] _ in self?.editDebouncer.schedule() },
+        ]
+    }
+
+    /// Wires the scroll-position observer once the view is in the window hierarchy
+    /// (so `enclosingScrollView` is available). Idempotent — safe to call multiple times.
+    private func attachScrollObserver() {
+        guard let scrollView = textView?.enclosingScrollView else { return }
+
+        // Enable scroll notifications on the clip view.
+        scrollView.contentView.postsBoundsChangedNotifications = true
+
+        // Assign into the dedicated slot so a re-attach cancels and replaces the
+        // previous subscription instead of accumulating duplicates.
+        scrollObserver = NotificationCenter.default
+            .publisher(for: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+            .sink { [weak self] _ in self?.needsDisplay = true }
+    }
+}
+
+// MARK: - Mouse Handling
+
+extension MinimapView {
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        let y = convert(event.locationInWindow, from: nil).y
+        scrollEditor(toCenterDocY: documentY(for: y), animated: true)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let y = convert(event.locationInWindow, from: nil).y
+        scrollEditor(toCenterDocY: documentY(for: y), animated: false)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let y = convert(event.locationInWindow, from: nil).y
+        hoveredY = y
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hoveredY = nil
+        needsDisplay = true
+    }
+
+    /// Forward scroll wheel events to the editor scroll view so the document scrolls,
+    /// not the minimap independently.
+    override func scrollWheel(with event: NSEvent) {
+        textView?.enclosingScrollView?.scrollWheel(with: event)
+    }
+
+    // MARK: - Tracking Area
+
+    private func updateTrackingArea() {
+        if let existing = trackingArea {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+}
