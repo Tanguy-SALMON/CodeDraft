@@ -19,6 +19,7 @@ Differences from CotEditor:
 - **Open archives and documents** — Opening a `.zip`, `.tar.gz`, `.deb`, `.jar`, `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.odt`, `.epub`, or similar file extracts it and opens it as a project. Office and PDF files are also converted to text: Word to text, Excel to CSV per sheet, PowerPoint to slide text, PDF to page text.
 - **Fonts** — The font picker lists a fixed set of monospace fonts (JetBrains Mono, Fira Code, Source Code Pro, Hack, Cascadia, Monaspace, Commit Mono, Geist Mono, Departure Mono). See [FONTS.md](FONTS.md) to install them.
 - **Editor grid** — Optional graph-paper grid with square cells, colored from the theme.
+- **Minimap** — A VS Code-style scaled overview of the document on the right edge; on by default, toggle in Settings → Window.
 - **Shortcuts** — Reworked key bindings with conflicts removed; a reference is available with Cmd+Shift+/.
 
 ## Removed from CotEditor
@@ -31,7 +32,6 @@ To keep CodeDraft small and focused, these CotEditor features were removed (~10,
 - **Legacy Find panel** — the separate find window (the inline find bar replaces it).
 - **Regular Expression Reference** — the regex cheat-sheet popover.
 - **Navigation Bar** — the symbol breadcrumb / jump-to-symbol strip below the toolbar.
-- **Minimap** — the document minimap.
 - **Sparkle auto-updater** — not needed for a locally built fork.
 - **Donation / In-App Purchase** — the tip jar and StoreKit code.
 - **What's New panel** — the post-update changelog window.
