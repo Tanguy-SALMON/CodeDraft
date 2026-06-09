@@ -21,6 +21,24 @@ Differences from CotEditor:
 - **Editor grid** — Optional graph-paper grid with square cells, colored from the theme.
 - **Shortcuts** — Reworked key bindings with conflicts removed; a reference is available with Cmd+Shift+/.
 
+## Removed from CotEditor
+
+To keep CodeDraft small and focused, these CotEditor features were removed (~10,000 lines of code):
+
+- **Scripts / macro system** — the user-script menu and the AppleScript automation/scripting dictionary, plus the script Console panel.
+- **Print** — the print panel accessory, page headers/footers, and the Print / Page Setup menu items.
+- **Multiple Replace** — the batch find/replace ruleset panel.
+- **Legacy Find panel** — the separate find window (the inline find bar replaces it).
+- **Regular Expression Reference** — the regex cheat-sheet popover.
+- **Navigation Bar** — the symbol breadcrumb / jump-to-symbol strip below the toolbar.
+- **Minimap** — the document minimap.
+- **Sparkle auto-updater** — not needed for a locally built fork.
+- **Donation / In-App Purchase** — the tip jar and StoreKit code.
+- **What's New panel** — the post-update changelog window.
+- **Stock themes** — all 13 built-in themes (replaced by 12 dark themes).
+
+Kept: the native text engine, syntax highlighting, the inline find bar, Folder Find, the Outline inspector, encodings, and open/save.
+
 ## Build
 
 Requires Xcode 26.
