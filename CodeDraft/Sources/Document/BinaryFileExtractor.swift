@@ -275,11 +275,11 @@ struct BinaryFileExtractor {
     /// Runs `ditto -xk` to unzip into `destination`, optionally falling back to `tar`.
     private func extractArchive(url: URL, destination: URL, fallbackToTar: Bool) async -> ExtractionResult {
 
-        let ditto = await runProcess(executable: "/usr/bin/ditto", arguments: ["-xk", url.path, destination.path])
+        let ditto = await ProcessRunner.run(executable: "/usr/bin/ditto", arguments: ["-xk", url.path, destination.path])
         if ditto.exitCode == 0 { return successResult(in: destination) }
 
         if fallbackToTar {
-            let tar = await runProcess(executable: "/usr/bin/tar", arguments: ["-xf", url.path, "-C", destination.path])
+            let tar = await ProcessRunner.run(executable: "/usr/bin/tar", arguments: ["-xf", url.path, "-C", destination.path])
             if tar.exitCode == 0 { return successResult(in: destination) }
         }
 
@@ -299,7 +299,7 @@ struct BinaryFileExtractor {
 
         let pageCount = pdf.pageCount
         var totalWordCount = 0
-        var firstPageURL: URL?
+        var wroteAnyPage = false
 
         for pageIndex in 0..<pageCount {
             guard let page = pdf.page(at: pageIndex) else { continue }
@@ -311,7 +311,7 @@ struct BinaryFileExtractor {
 
             // Skip pages that cannot be written; continue with the rest.
             if (try? pageText.write(to: pageFile, atomically: true, encoding: .utf8)) != nil {
-                firstPageURL = firstPageURL ?? pageFile
+                wroteAnyPage = true
             }
         }
 
@@ -326,7 +326,7 @@ struct BinaryFileExtractor {
         try? toc.write(to: tocFile, atomically: true, encoding: .utf8)
 
         // If no pages were extracted (e.g. image-only PDF), produce hex dump
-        if firstPageURL == nil {
+        if !wroteAnyPage {
             return await writeBinaryDump(url: url, destination: destination, label: "image-only PDF")
         }
 
@@ -396,62 +396,6 @@ struct BinaryFileExtractor {
             """
         try? content.write(to: note, atomically: true, encoding: .utf8)
         return .failure(failureNoteURL: note)
-    }
-
-
-    // MARK: Private — Process Execution
-
-    struct ProcessOutput {
-        let exitCode: Int32
-        let stdout: String
-        let stderr: String
-    }
-
-
-    /// Runs an external process asynchronously and returns its exit code + output.
-    ///
-    /// Uses a 60-second timeout to avoid hanging on password-protected or corrupt archives.
-    private func runProcess(executable: String, arguments: [String]) async -> ProcessOutput {
-
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: executable)
-                process.arguments = arguments
-
-                let stdoutPipe = Pipe()
-                let stderrPipe = Pipe()
-                process.standardOutput = stdoutPipe
-                process.standardError = stderrPipe
-
-                do {
-                    try process.run()
-                } catch {
-                    continuation.resume(returning: ProcessOutput(exitCode: -1, stdout: "", stderr: error.localizedDescription))
-                    return
-                }
-
-                // Impose a 60-second wall-clock timeout so encrypted ZIPs don't hang forever
-                let timeoutWork = DispatchWorkItem {
-                    if process.isRunning {
-                        process.terminate()
-                    }
-                }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: timeoutWork)
-
-                process.waitUntilExit()
-                timeoutWork.cancel()
-
-                let stdout = String(data: stdoutPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                let stderr = String(data: stderrPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-
-                continuation.resume(returning: ProcessOutput(
-                    exitCode: process.terminationStatus,
-                    stdout: stdout,
-                    stderr: stderr
-                ))
-            }
-        }
     }
 
 

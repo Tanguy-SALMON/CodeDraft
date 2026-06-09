@@ -106,7 +106,7 @@ enum OfficeDocumentReader {
         try? FileManager.default.createDirectory(at: readableDir, withIntermediateDirectories: true)
 
         let destFile = readableDir.appending(component: "document.txt")
-        let result = await runProcess(
+        let result = await ProcessRunner.run(
             executable: "/usr/bin/textutil",
             arguments: ["-convert", "txt", "-output", destFile.path, sourceURL.path]
         )
@@ -173,13 +173,13 @@ enum OfficeDocumentReader {
                           message: "word/document.xml parsed successfully but contained no readable text.")
             return
         }
-        (try? plainText.write(to: txtURL, atomically: true, encoding: .utf8)).map { _ in () }
+        try? plainText.write(to: txtURL, atomically: true, encoding: .utf8)
 
         // Write .md only if headings or lists were detected
         if delegate.hasMarkupElements {
             let mdURL = readableDir.appending(component: "document.md")
             let markdown = delegate.markdownParagraphs.joined(separator: "\n")
-            (try? markdown.write(to: mdURL, atomically: true, encoding: .utf8)).map { _ in () }
+            try? markdown.write(to: mdURL, atomically: true, encoding: .utf8)
         }
     }
 
@@ -209,7 +209,7 @@ enum OfficeDocumentReader {
                           message: "content.xml parsed successfully but contained no readable text.")
             return
         }
-        (try? text.write(to: txtURL, atomically: true, encoding: .utf8)).map { _ in () }
+        try? text.write(to: txtURL, atomically: true, encoding: .utf8)
     }
 
 
@@ -319,7 +319,7 @@ enum OfficeDocumentReader {
             let csv = buildCSV(from: table.rows)
             let safeName = sanitizeFilename(table.name)
             let csvURL = readableDir.appending(component: "\(safeName).csv")
-            (try? csv.write(to: csvURL, atomically: true, encoding: .utf8)).map { _ in () }
+            try? csv.write(to: csvURL, atomically: true, encoding: .utf8)
         }
     }
 
@@ -408,7 +408,7 @@ enum OfficeDocumentReader {
 
         let slidesText = outputParts.joined(separator: "\n\n")
         let slidesURL = readableDir.appending(component: "slides.txt")
-        (try? slidesText.write(to: slidesURL, atomically: true, encoding: .utf8)).map { _ in () }
+        try? slidesText.write(to: slidesURL, atomically: true, encoding: .utf8)
     }
 
 
@@ -444,7 +444,7 @@ enum OfficeDocumentReader {
 
         let slidesURL = readableDir.appending(component: "slides.txt")
         let content = outputParts.joined(separator: "\n\n")
-        (try? content.write(to: slidesURL, atomically: true, encoding: .utf8)).map { _ in () }
+        try? content.write(to: slidesURL, atomically: true, encoding: .utf8)
     }
 
 
@@ -463,7 +463,7 @@ enum OfficeDocumentReader {
         {
             // Best-effort: dump the XML as-is; it is at least readable text.
             let destURL = readableDir.appending(component: "document.txt")
-            (try? text.write(to: destURL, atomically: true, encoding: .utf8)).map { _ in () }
+            try? text.write(to: destURL, atomically: true, encoding: .utf8)
             return
         }
 
@@ -485,7 +485,7 @@ enum OfficeDocumentReader {
               3. Re-open the exported file in CodeDraft.
             """
         let noteURL = readableDir.appending(component: "_unsupported.txt")
-        (try? note.write(to: noteURL, atomically: true, encoding: .utf8)).map { _ in () }
+        try? note.write(to: noteURL, atomically: true, encoding: .utf8)
     }
 
 
@@ -495,7 +495,7 @@ enum OfficeDocumentReader {
     private static func writeFailNote(to dir: URL, filename: String, message: String) {
 
         let url = dir.appending(component: filename)
-        (try? message.write(to: url, atomically: true, encoding: .utf8)).map { _ in () }
+        try? message.write(to: url, atomically: true, encoding: .utf8)
     }
 
 
@@ -538,55 +538,6 @@ enum OfficeDocumentReader {
     }
 
 
-    // MARK: Private — Process execution
-
-    struct ProcessOutput {
-        let exitCode: Int32
-        let stdout: String
-        let stderr: String
-    }
-
-
-    /// Runs an external process asynchronously and returns its output.
-    private static func runProcess(executable: String, arguments: [String]) async -> ProcessOutput {
-
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: executable)
-                process.arguments = arguments
-
-                let stdoutPipe = Pipe()
-                let stderrPipe = Pipe()
-                process.standardOutput = stdoutPipe
-                process.standardError = stderrPipe
-
-                do {
-                    try process.run()
-                } catch {
-                    continuation.resume(returning: ProcessOutput(exitCode: -1, stdout: "", stderr: error.localizedDescription))
-                    return
-                }
-
-                let timeoutWork = DispatchWorkItem {
-                    if process.isRunning { process.terminate() }
-                }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: timeoutWork)
-
-                process.waitUntilExit()
-                timeoutWork.cancel()
-
-                let stdout = String(data: stdoutPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                let stderr = String(data: stderrPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-
-                continuation.resume(returning: ProcessOutput(
-                    exitCode: process.terminationStatus,
-                    stdout: stdout,
-                    stderr: stderr
-                ))
-            }
-        }
-    }
 }
 
 
@@ -714,7 +665,6 @@ private final class WordODFDelegate: NSObject, XMLParserDelegate {
 
     private var currentText: String = ""
     private var inTextContent: Bool = false
-    private var headingLevel: Int?
 
     func parser(
         _ parser: XMLParser,
@@ -729,11 +679,6 @@ private final class WordODFDelegate: NSObject, XMLParserDelegate {
                 // text:p and text:h both start a paragraph/heading
                 currentText = ""
                 inTextContent = true
-                if elementName == "h" {
-                    headingLevel = Int(attributes["outline-level"] ?? attributes["text:outline-level"] ?? "1")
-                } else {
-                    headingLevel = nil
-                }
             case "span", "a":
                 // Inline elements — just collect characters; already inside a p/h
                 break
@@ -759,7 +704,6 @@ private final class WordODFDelegate: NSObject, XMLParserDelegate {
         let text = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
         paragraphs.append(text)
         inTextContent = false
-        headingLevel = nil
         currentText = ""
     }
 }
