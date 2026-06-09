@@ -3,6 +3,9 @@
 > Done: PRP #12 (Favorites in status bar), PRP #13 (keyboard shortcuts),
 > PRP #15 (office/Adobe readable extraction) — implemented; see BACKLOG-DONE.md.
 
+## Repack button — recompress extracted documents
+After opening a PDF/Office file via decompression (PRP #11 Smart Binary Open, PRP #15 Office Extraction), the user edits the readable text. Add a **Repack** button/action that recompresses the edited content back into the original container format (docx/xlsx/pptx/pdf/zip) and saves it. Must preserve the original archive structure and only swap the edited parts.
+
 ## Premium icons + muted animations in Settings
 Replace the settings tab icons with more distinctive/weird premium icons. Add muted hover animations and an idle animation. The Settings window should feel premium.
 
