@@ -565,8 +565,19 @@ extension Logger {
         let item = NSStatusBar.system.statusItem(withLength: 36)
 
         // prefer the custom premium logo; fall back to an SF Symbol
-        let image = NSImage(named: "StatusBarIcon")
-            ?? NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "CodeDraft")
+        let image: NSImage?
+        if let logo = NSImage(named: "StatusBarIcon") {
+            // The glyph sits a couple pixels high in the menu bar; pad the top so the
+            // centered image drops it down to align with the system status icons.
+            let topInset: CGFloat = 2
+            let padded = NSImage(size: NSSize(width: logo.size.width, height: logo.size.height + topInset))
+            padded.lockFocus()
+            logo.draw(in: NSRect(x: 0, y: 0, width: logo.size.width, height: logo.size.height))
+            padded.unlockFocus()
+            image = padded
+        } else {
+            image = NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "CodeDraft")
+        }
         image?.isTemplate = true
         item.button?.image = image
         item.button?.toolTip = String(localized: "CodeDraft — drop a file to open it, or a folder for project mode",
