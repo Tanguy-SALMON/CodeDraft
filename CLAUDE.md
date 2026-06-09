@@ -79,6 +79,8 @@ Each planned or in-progress feature has a PRP (Product Requirements Proposal) in
 | 13 | Keyboard Shortcuts — audit, fix conflicts, define desired final state | Done |
 | 14 | VS Code-style Find/Replace Widget — match count, toggles, collapsible replace | Planned |
 | 15 | Office Document Extraction — docx/xlsx/pptx/odf/pdf → readable text/CSV | Done |
+| 16 | Minimap — VS Code-style scaled document overview on the right edge | Planned |
+| 17 | Vendored Grammars — in-tree tree-sitter grammars, faster/reproducible builds | Planned |
 
 ---
 
