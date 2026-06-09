@@ -1141,18 +1141,8 @@ Gw
                                                 <action selector="arrangeInFront:" target="Ady-hI-5gd" id="FKC-fQ-0UJ"/>
                                             </connections>
                                         </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="622"/>
-                                        <menuItem title="Console" secondaryImage="apple.terminal" catalog="system" id="653">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="showConsolePanel:" target="Ady-hI-5gd" id="80V-8S-iOQ"/>
-                                            </connections>
-                                        </menuItem>
                                     </items>
                                 </menu>
-                            </menuItem>
-                            <menuItem title="Script" image="applescript.fill" catalog="system" id="617">
-                                <menu key="submenu" title="Script" id="616"/>
                             </menuItem>
                             <menuItem title="Help" id="103">
                                 <menu key="submenu" title="Help" id="106">
@@ -1161,24 +1151,6 @@ Gw
                                             <connections>
                                                 <action selector="showHelp:" target="Ady-hI-5gd" id="gQQ-iI-cNI"/>
                                             </connections>
-                                        </menuItem>
-                                        <menuItem title="CotEditor Scripting Guide" id="M1N-Fg-Bo4">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <menu key="submenu" title="CotEditor Scripting Guide" id="OLa-Mb-rXS">
-                                                <items>
-                                                    <menuItem title="About Scripting" secondaryImage="book.pages" catalog="system" identifier="script_overview" id="u2o-8v-WPL">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="openHelpAnchor:" target="Ady-hI-5gd" id="Qcq-Px-CFy"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="AppleScript Dictionary" secondaryImage="character.book.closed" catalog="system" id="620">
-                                                        <connections>
-                                                            <action selector="openAppleScriptDictionary:" target="Ady-hI-5gd" id="xaR-YS-wby"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                </items>
-                                            </menu>
                                         </menuItem>
                                         <menuItem title="Release Notes" identifier="releasenotes" id="822">
                                             <modifierMask key="keyEquivalentModifierMask"/>
@@ -1221,7 +1193,6 @@ Gw
                         <outlet property="encodingsMenu" destination="300" id="Oy6-3l-RCI"/>
                         <outlet property="lineEndingsMenu" destination="296" id="U4V-rN-Wn0"/>
                         <outlet property="multipleReplaceMenu" destination="OaT-5c-bMY" id="YLT-05-lBG"/>
-                        <outlet property="scriptMenu" destination="616" id="5Z8-hr-h6d"/>
                         <outlet property="snippetMenu" destination="dZy-7n-iCq" id="3hf-hr-ScA"/>
                         <outlet property="syntaxesMenu" destination="304" id="KxC-5F-otD"/>
                         <outlet property="themesMenu" destination="165-HJ-Xty" id="R7w-wo-SVO"/>
@@ -1243,8 +1214,6 @@ Gw
         </scene>
     </scenes>
     <resources>
-        <image name="apple.terminal" catalog="system" width="18" height="14"/>
-        <image name="applescript.fill" catalog="system" width="14" height="18"/>
         <image name="arrow.2.squarepath" catalog="system" width="19" height="14"/>
         <image name="arrow.clockwise" catalog="system" width="14" height="16"/>
         <image name="arrow.down.to.line" catalog="system" width="13" height="16"/>
@@ -1252,8 +1221,6 @@ Gw
         <image name="arrow.left.arrow.right" catalog="system" width="16" height="17"/>
         <image name="arrow.up.arrow.down" catalog="system" width="18" height="15"/>
         <image name="arrow.up.to.line" catalog="system" width="13" height="16"/>
-        <image name="book.pages" catalog="system" width="15" height="18"/>
-        <image name="character.book.closed" catalog="system" width="14" height="16"/>
         <image name="character.bubble" catalog="system" width="17" height="16"/>
         <image name="character.cursor.ibeam" catalog="system" width="16" height="16"/>
         <image name="character.textbox" catalog="system" width="19" height="14"/>

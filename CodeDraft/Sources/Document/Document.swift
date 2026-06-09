@@ -69,7 +69,7 @@ extension NSTextView: EditorCounter.Source { }
     
     // MARK: Public Properties
     
-    @objc var isEditable = true  { didSet { self.invalidateRestorableState() } }  // @objc for AppleScript support
+    @objc var isEditable = true  { didSet { self.invalidateRestorableState() } }
     var isTransient = false  // untitled & empty document that was created automatically
     
     nonisolated var isVerticalText: Bool {
@@ -511,11 +511,6 @@ extension NSTextView: EditorCounter.Source { }
                 self.setSyntax(name: syntaxName, documentName: url.lastPathComponent)
             }
             
-            if !saveOperation.isAutosave {
-                Task {
-                    await ScriptManager.shared.dispatch(event: .documentSaved, document: self.objectSpecifier)
-                }
-            }
         }
     }
     
@@ -958,9 +953,6 @@ extension NSTextView: EditorCounter.Source { }
         // [caution] This method may be called from a background thread due to concurrent-opening.
         // -> This method won't be invoked on Resume. (2015-01)
         
-        Task {
-            await ScriptManager.shared.dispatch(event: .documentOpened, document: self.objectSpecifier)
-        }
     }
     
     

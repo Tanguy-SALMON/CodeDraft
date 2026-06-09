@@ -30,9 +30,8 @@ import StringUtils
 struct ActionCommand: Identifiable {
     
     enum Kind {
-        
+
         case command
-        case script
     }
     
     
@@ -142,7 +141,7 @@ private extension NSMenuItem {
                   let action = self.action,
                   !ActionCommand.unsupportedActions.contains(action)
         {
-            return [ActionCommand(kind: (action == #selector(ScriptManager.launchScript)) ? .script : .command,
+            return [ActionCommand(kind: .command,
                                   title: self.actionTitle, paths: [], shortcut: self.shortcut?.normalized, action: action, target: self.target, tag: self.tag,
                                   representedObject: self.representedObject)]
             

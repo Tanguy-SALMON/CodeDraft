@@ -274,7 +274,6 @@ import URLUtils
                  #selector((any ThemeChanging).changeTheme),
                  #selector(Document.changeLineEnding(_:)),
                  #selector((any SnippetInsertable).insertSnippet),
-                 #selector(ScriptManager.launchScript),
                  #selector(AppDelegate.openHelpAnchor),
                  #selector(NSDocument.saveAs),
                  #selector(NSWindow.makeKeyAndOrderFront),  // documents in Window menu

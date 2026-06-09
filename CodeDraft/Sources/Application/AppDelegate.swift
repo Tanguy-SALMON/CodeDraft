@@ -81,12 +81,6 @@ extension Logger {
     }
 
 
-    private enum BundleIdentifier {
-
-        static let scriptEditor = "com.apple.ScriptEditor2"
-    }
-
-
     // MARK: Public Properties
 
     var needsRelaunch = false
@@ -112,7 +106,6 @@ extension Logger {
     @IBOutlet private weak var normalizationMenu: NSMenu?
     @IBOutlet private weak var snippetMenu: NSMenu?
     @IBOutlet private weak var multipleReplaceMenu: NSMenu?
-    @IBOutlet private weak var scriptMenu: NSMenu?
 
 
     // MARK: Lifecycle
@@ -475,25 +468,6 @@ extension Logger {
     }
 
 
-    /// Shows console panel.
-    @IBAction func showConsolePanel(_ sender: Any?) {
-
-        ConsolePanelController.shared.showWindow(sender)
-    }
-
-
-    /// Opens OSA script dictionary in Script Editor.
-    @IBAction func openAppleScriptDictionary(_ sender: Any?) {
-
-        guard let scriptEditorURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: BundleIdentifier.scriptEditor) else { return }
-
-        let appURL = Bundle.main.bundleURL
-        let configuration = NSWorkspace.OpenConfiguration()
-
-        NSWorkspace.shared.open([appURL], withApplicationAt: scriptEditorURL, configuration: configuration)
-    }
-
-
     /// Opens a specific page in the system Help viewer.
     @IBAction func openHelpAnchor(_ sender: any NSUserInterfaceItemIdentification) {
 
@@ -833,7 +807,6 @@ extension Logger {
         ]
 
         SnippetManager.shared.menu = self.snippetMenu!
-        ScriptManager.shared.menu = self.scriptMenu!
 
         // build Unicode normalization menu items
         self.normalizationMenu?.items = (UnicodeNormalizationForm.standardForms + [nil] +
