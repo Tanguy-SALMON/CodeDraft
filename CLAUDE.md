@@ -82,7 +82,7 @@ Each planned or in-progress feature has a PRP (Product Requirements Proposal) in
 | 16 | Minimap — VS Code-style scaled document overview on the right edge | Done |
 | 17 | Vendored Grammars — in-tree tree-sitter grammars, faster/reproducible builds | Planned |
 | 18 | Title-Bar Rename — renaming via the title popover renames the file on disk | Planned |
-| 19 | Find & Replace Upgrade — ⌘D multi-cursor, history dropdown, safe Replace-All, case-preserving | Planned |
+| 19 | Find & Replace Upgrade — ⌘D multi-cursor, history dropdown, safe Replace-All, case-preserving | Done |
 
 ---
 
