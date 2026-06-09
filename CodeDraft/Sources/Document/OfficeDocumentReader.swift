@@ -623,23 +623,22 @@ private final class WordOOXMLDelegate: NSObject, XMLParserDelegate {
                 guard inBody else { return }
                 let plain = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
 
-                // Build markdown prefix from style
+                // Build markdown prefix from style. "headingN" maps to N hashes (clamped to 6);
+                // "title"/"subtitle" are the only non-"heading" styles that produce markup.
                 var mdPrefix = ""
                 if let style = paragraphStyle {
-                    let lower = style.lowercased()
-                    if lower == "heading1" || lower == "title" {
-                        mdPrefix = "# "
-                        hasMarkupElements = true
-                    } else if lower == "heading2" || lower == "subtitle" {
-                        mdPrefix = "## "
-                        hasMarkupElements = true
-                    } else if lower == "heading3" {
-                        mdPrefix = "### "
-                        hasMarkupElements = true
-                    } else if lower.hasPrefix("heading") {
-                        // Heading 4–9
-                        let level = Int(lower.replacingOccurrences(of: "heading", with: "")) ?? 4
-                        mdPrefix = String(repeating: "#", count: min(level, 6)) + " "
+                    switch style.lowercased() {
+                        case "title":
+                            mdPrefix = "# "
+                        case "subtitle":
+                            mdPrefix = "## "
+                        case let s where s.hasPrefix("heading"):
+                            let level = Int(s.replacingOccurrences(of: "heading", with: "")) ?? 4
+                            mdPrefix = String(repeating: "#", count: min(level, 6)) + " "
+                        default:
+                            break
+                    }
+                    if !mdPrefix.isEmpty {
                         hasMarkupElements = true
                     }
                 }
