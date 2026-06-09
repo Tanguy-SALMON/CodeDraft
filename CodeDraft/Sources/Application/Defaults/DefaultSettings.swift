@@ -119,9 +119,6 @@ struct DefaultSettings {
             // Favorites
             .favoriteFiles: [Data](),
 
-            // Donation
-            .donationBadgeType: BadgeType.mug.rawValue,
-
             // print
             .printFontSize: NSFont.systemFontSize,
             .printBackground: false,

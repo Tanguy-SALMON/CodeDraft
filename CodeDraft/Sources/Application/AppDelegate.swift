@@ -103,7 +103,6 @@ extension Logger {
 
     private lazy var settingsWindowController = SettingsWindowController<SettingsPane>()
     private weak var aboutPanel: NSPanel?
-    private weak var whatsNewPanel: NSPanel?
     private weak var exportSettingsPanel: NSPanel?
 
     @IBOutlet private weak var encodingsMenu: NSMenu?
@@ -161,9 +160,6 @@ extension Logger {
         // tint every control with the active theme's accent color (overrides the system accent)
         self.applyThemeAccent()
 
-        #if SPARKLE
-        UpdaterManager.shared.setup()
-        #endif
     }
 
 
@@ -178,11 +174,6 @@ extension Logger {
         NSTouchBar.isAutomaticCustomizeTouchBarMenuItemEnabled = true
 
         let lastVersion = UserDefaults.standard[.lastVersion].flatMap(Int.init)
-
-        // show What's New panel for the latest minor update
-        if let lastVersion, lastVersion < NewFeature.buildNumber {
-            self.showWhatsNew(nil)
-        }
 
         // store the latest version
         // -> Migration processes should be completed up to this point.
@@ -347,16 +338,6 @@ extension Logger {
         panel.makeKeyAndOrderFront(sender)
 
         self.aboutPanel = panel
-    }
-
-
-    /// Shows the What's New panel.
-    @IBAction func showWhatsNew(_ sender: Any?) {
-
-        let panel = self.whatsNewPanel ?? NSPanel(view: WhatsNewView())
-        panel.makeKeyAndOrderFront(sender)
-
-        self.whatsNewPanel = panel
     }
 
 

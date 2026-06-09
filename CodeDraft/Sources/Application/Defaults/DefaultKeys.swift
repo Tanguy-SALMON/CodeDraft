@@ -121,9 +121,6 @@ extension DefaultKeys {
     // Favorites
     static let favoriteFiles = DefaultKey<[Data]>("favoriteFiles")
     
-    // Donation
-    static let donationBadgeType = RawRepresentableDefaultKey<BadgeType>("donationBadgeType")
-    
     // print
     static let printFontSize = DefaultKey<Double>("printFontSize")
     static let printTheme = DefaultKey<String?>("printTheme")
