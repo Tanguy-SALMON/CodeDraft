@@ -56,27 +56,3 @@ enum WindowChromeStyle: Int, CaseIterable {
     case transparentTitlebar
     case vibrancy
 }
-
-
-@objc enum PrintInfoType: Int, CaseIterable, DefaultInitializable {
-    
-    static let defaultValue: Self = .none
-    
-    case none
-    case syntaxName
-    case documentName
-    case filePath
-    case printDate
-    case pageNumber
-    case lastModifiedDate
-}
-
-
-@objc enum AlignmentType: Int, CaseIterable, DefaultInitializable {
-    
-    static let defaultValue: Self = .right
-    
-    case left
-    case center
-    case right
-}

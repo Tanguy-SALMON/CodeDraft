@@ -116,19 +116,6 @@ struct DefaultSettings {
             // Favorites
             .favoriteFiles: [Data](),
 
-            // print
-            .printFontSize: NSFont.systemFontSize,
-            .printBackground: false,
-            .printHeaderAndFooter: true,
-            .primaryHeaderContent: PrintInfoType.filePath.rawValue,
-            .primaryHeaderAlignment: AlignmentType.left.rawValue,
-            .secondaryHeaderContent: PrintInfoType.printDate.rawValue,
-            .secondaryHeaderAlignment: AlignmentType.right.rawValue,
-            .primaryFooterContent: PrintInfoType.none.rawValue,
-            .primaryFooterAlignment: AlignmentType.center.rawValue,
-            .secondaryFooterContent: PrintInfoType.pageNumber.rawValue,
-            .secondaryFooterAlignment: AlignmentType.center.rawValue,
-
             // text finder
             .findHistory: [String](),
             .replaceHistory: [String](),

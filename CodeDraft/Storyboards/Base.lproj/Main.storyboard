@@ -179,17 +179,6 @@
                                                 <action selector="importSettings:" target="Voe-Tx-rLC" id="2co-uF-mjh"/>
                                             </connections>
                                         </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="74"/>
-                                        <menuItem title="Page Setup…" keyEquivalent="P" id="77">
-                                            <connections>
-                                                <action selector="runPageLayout:" target="Ady-hI-5gd" id="Aor-aT-MJT"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Print…" keyEquivalent="p" id="78">
-                                            <connections>
-                                                <action selector="printDocument:" target="Ady-hI-5gd" id="Yhm-qV-RJT"/>
-                                            </connections>
-                                        </menuItem>
                                     </items>
                                 </menu>
                             </menuItem>
