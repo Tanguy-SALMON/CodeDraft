@@ -105,7 +105,6 @@ extension Logger {
     @IBOutlet private weak var themesMenu: NSMenu?
     @IBOutlet private weak var normalizationMenu: NSMenu?
     @IBOutlet private weak var snippetMenu: NSMenu?
-    @IBOutlet private weak var multipleReplaceMenu: NSMenu?
 
 
     // MARK: Lifecycle
@@ -786,24 +785,6 @@ extension Logger {
                 }
             },
 
-            Task { [weak self] in
-                for await names in Observations({ ReplacementManager.shared.settingNames }) {
-                    guard let menu = self?.multipleReplaceMenu else { return }
-
-                    let manageItem = menu.items.last
-                    menu.items = names.map { name in
-                        let item = NSMenuItem()
-                        item.title = name
-                        item.action = #selector(NSTextView.performTextFinderAction)
-                        item.tag = TextFinder.Action.multipleReplace.rawValue
-                        item.representedObject = name
-                        return item
-                    } + [
-                        .separator(),
-                        manageItem!,
-                    ]
-                }
-            },
         ]
 
         SnippetManager.shared.menu = self.snippetMenu!

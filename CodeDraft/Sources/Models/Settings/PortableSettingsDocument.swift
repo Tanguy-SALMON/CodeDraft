@@ -49,11 +49,10 @@ struct PortableSettingsDocument: FileDocument {
         var rawValue: Int
         
         static let settings     = Self(rawValue: 1 << 0)
-        static let replacements = Self(rawValue: 1 << 1)
         static let syntaxes     = Self(rawValue: 1 << 2)
         static let themes       = Self(rawValue: 1 << 3)
-        
-        static let all: Self = [.settings, .replacements, .syntaxes, .themes]
+
+        static let all: Self = [.settings, .syntaxes, .themes]
     }
     
     
@@ -69,7 +68,6 @@ struct PortableSettingsDocument: FileDocument {
         static let defaults = "Defaults.plist"
         static let shortcuts = "Shortcuts.plist"
         static let keyBindings = "KeyBindings"
-        static let replacements = "Replacements"
         static let syntaxes = "Syntaxes"
         static let themes = "Themes"
     }
@@ -82,7 +80,6 @@ struct PortableSettingsDocument: FileDocument {
     
     var defaults: [String: PropertyListValue]
     var keyBindings: Data?
-    var replacements: [String: any Persistable]
     var syntaxes: [String: any Persistable]
     var themes: [String: any Persistable]
     
@@ -121,7 +118,6 @@ struct PortableSettingsDocument: FileDocument {
         self.defaults = plist.mapValues(PropertyListValue.init)
         
         self.keyBindings = fileWrappers[WrapperKey.keyBindings]?.fileWrappers?[WrapperKey.shortcuts]?.regularFileContents
-        self.replacements = fileWrappers[WrapperKey.replacements]?.fileWrappers?.compactMapValues(\.persistable) ?? [:]
         self.syntaxes = fileWrappers[WrapperKey.syntaxes]?.fileWrappers?.compactMapValues(\.persistable) ?? [:]
         self.themes = fileWrappers[WrapperKey.themes]?.fileWrappers?.compactMapValues(\.persistable) ?? [:]
     }
@@ -159,20 +155,14 @@ struct PortableSettingsDocument: FileDocument {
             dictionary[WrapperKey.themes] = FileWrapper(directoryWithFileWrappers: childDict)
         }
         
-        if !self.replacements.isEmpty {
-            let childDict = self.replacements.mapValues(\.fileWrapper)
-            dictionary[WrapperKey.replacements] = FileWrapper(directoryWithFileWrappers: childDict)
-        }
-        
         return FileWrapper(directoryWithFileWrappers: dictionary)
     }
     
     
     /// The mapping of setting types bundled in the receiver.
     var bundledSettings: [SettingTypes: [String]] {
-        
+
         [
-            .replacements: self.replacements.keys.sorted(),
             .syntaxes: self.syntaxes.keys.sorted(),
             .themes: self.themes.keys.sorted(),
         ]
@@ -193,9 +183,8 @@ struct PortableSettingsDocument: FileDocument {
     
     /// The mapping of exportable setting types.
     static var exportableSettings: [SettingTypes: [String]] {
-        
+
         [
-            .replacements: ReplacementManager.shared.userSettingNames,
             .syntaxes: SyntaxManager.shared.userSettingNames,
             .themes: ThemeManager.shared.userSettingNames,
         ]
@@ -215,7 +204,6 @@ struct PortableSettingsDocument: FileDocument {
             self.defaults = [:]
         }
         
-        self.replacements = types.contains(.replacements) ? ReplacementManager.shared.exportSettings() : [:]
         self.syntaxes = types.contains(.syntaxes) ? SyntaxManager.shared.exportSettings() : [:]
         self.themes = types.contains(.themes) ? ThemeManager.shared.exportSettings() : [:]
     }
@@ -225,12 +213,6 @@ struct PortableSettingsDocument: FileDocument {
     ///
     /// - Parameter types: The setting types to apply.
     func applySettings(types: SettingTypes = .all) throws {
-        
-        if types.contains(.replacements) {
-            for (name, payload) in self.replacements {
-                try ReplacementManager.shared.importSetting(.payload(payload), name: name.deletingPathExtension, overwrite: true)
-            }
-        }
         
         if types.contains(.syntaxes) {
             for (name, payload) in self.syntaxes {

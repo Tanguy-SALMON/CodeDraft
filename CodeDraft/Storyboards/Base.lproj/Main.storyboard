@@ -1062,20 +1062,6 @@ Gw
                                                 <action selector="performTextFinderAction:" target="Ady-hI-5gd" id="pda-dk-WF2"/>
                                             </connections>
                                         </menuItem>
-                                        <menuItem title="Multiple Replace" id="h4w-vU-ArK">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <menu key="submenu" title="Multiple Replace" id="OaT-5c-bMY">
-                                                <items>
-                                                    <menuItem isSeparatorItem="YES" id="95O-Ht-HSc"/>
-                                                    <menuItem title="Manage Multiple Replace…" secondaryImage="square.and.pencil" catalog="system" tag="105" id="o7K-sI-KJA">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="performTextFinderAction:" target="Ady-hI-5gd" id="hfZ-b9-U43"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                </items>
-                                            </menu>
-                                        </menuItem>
                                         <menuItem isSeparatorItem="YES" id="vue-8R-4Kg"/>
                                         <menuItem title="Highlight All" secondaryImage="highlighter" catalog="system" tag="103" id="JAO-3o-fRo">
                                             <modifierMask key="keyEquivalentModifierMask"/>
@@ -1181,7 +1167,6 @@ Gw
                     <connections>
                         <outlet property="encodingsMenu" destination="300" id="Oy6-3l-RCI"/>
                         <outlet property="lineEndingsMenu" destination="296" id="U4V-rN-Wn0"/>
-                        <outlet property="multipleReplaceMenu" destination="OaT-5c-bMY" id="YLT-05-lBG"/>
                         <outlet property="snippetMenu" destination="dZy-7n-iCq" id="3hf-hr-ScA"/>
                         <outlet property="syntaxesMenu" destination="304" id="KxC-5F-otD"/>
                         <outlet property="themesMenu" destination="165-HJ-Xty" id="R7w-wo-SVO"/>

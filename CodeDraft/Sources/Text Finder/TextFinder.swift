@@ -125,8 +125,6 @@ struct FindMatchesCache {
         case setReplaceString = 102
         case highlight = 103
         case unhighlight = 104
-        case showMultipleReplaceInterface = 105
-        case multipleReplace = 106
     }
     
     
@@ -176,10 +174,9 @@ struct FindMatchesCache {
     func validateAction(_ action: Action) -> Bool {
         
         switch action {
-            case .showFindInterface,
-                 .showMultipleReplaceInterface:
+            case .showFindInterface:
                 true
-                
+
             case .nextMatch,
                  .previousMatch,
                  .setSearchString,
@@ -190,8 +187,7 @@ struct FindMatchesCache {
                 
             case .replaceAll,
                  .replace,
-                 .replaceAndFind,
-                 .multipleReplace:
+                 .replaceAndFind:
                 self.client.isEditable
                 
             case .highlight,
@@ -215,37 +211,36 @@ struct FindMatchesCache {
     ///
     /// - Parameter action: The text finding action.
     func performAction(_ action: Action, representedItem: Any? = nil) {
-        
+
         guard self.validateAction(action) else { return }
-        
+
         switch action {
             case .showFindInterface:
-                FindPanelController.shared.showWindow(nil)
-                
+                break  // handled by EditorTextView → findBarRequestHandler
+
             case .nextMatch:
                 self.nextMatch()
-                
+
             case .previousMatch:
                 self.previousMatch()
-                
+
             case .replaceAll:
                 self.replaceAll()
-                
+
             case .replace:
                 self.replace()
-                
+
             case .replaceAndFind:
                 self.replaceAndFind()
-                
+
             case .setSearchString:
                 self.setSearchString()
-                
+
             case .selectAll:
                 self.selectAll()
-                
+
             case .showReplaceInterface:
-                // fallback when no inline find bar is available
-                FindPanelController.shared.showWindow(nil)
+                break  // handled by EditorTextView → findBarRequestHandler
 
             case .replaceAllInSelection,
                  .selectAllInSelection,
@@ -253,25 +248,18 @@ struct FindMatchesCache {
                  .hideReplaceInterface:
                 // not supported by TextFinder
                 assertionFailure()
-                
+
             case .findAll:
                 self.findAll()
-                
+
             case .setReplaceString:
                 self.setReplaceString()
-                
+
             case .highlight:
                 self.highlight()
-                
+
             case .unhighlight:
                 self.unhighlight()
-                
-            case .showMultipleReplaceInterface:
-                MultipleReplacePanelController.shared.showWindow(nil)
-                
-            case .multipleReplace:
-                guard let name = representedItem as? String else { return assertionFailure() }
-                self.multiReplaceAll(name: name)
         }
     }
     
@@ -368,20 +356,6 @@ struct FindMatchesCache {
         
         Task {
             await self.replaceAll()
-        }
-    }
-    
-    
-    /// Performs multiple replacement with a specific replacement definition.
-    ///
-    /// - Parameter name: The name of the Multiple Replace definition.
-    private func multiReplaceAll(name: String) {
-        
-        guard let definition = try? ReplacementManager.shared.setting(name: name) else { return assertionFailure() }
-        
-        Task {
-            try await self.client.replaceAll(definition, inSelection: self.settings.inSelection)
-            self.invalidateFindMatchesCache()
         }
     }
     
@@ -484,36 +458,25 @@ struct FindMatchesCache {
     /// - Parameter presentsError: Whether shows error dialog on the find panel.
     /// - Returns: A TextFind object with the current state and the client used for the preparation, or `nil` if not ready.
     private func prepareTextFind(presentsError: Bool = true) -> (textFind: TextFind, client: NSTextView)? {
-        
+
         guard let client = self.client else { return nil }
-        
-        // close previous error dialog if any exists
-        FindPanelController.shared.window?.attachedSheet?.close()
-        
+
         let findString = self.findString(for: client)
         let string = client.string.immutable
         let mode = self.settings.mode
         let inSelection = self.settings.inSelection
         let selectedRanges = client.selectedRanges.map(\.rangeValue)
-        
+
         let textFind: TextFind
         do {
             textFind = try TextFind(for: string, findString: findString, mode: mode, inSelection: inSelection, selectedRanges: selectedRanges)
         } catch {
             guard presentsError else { return nil }
-            
-            switch error {
-                case .regularExpression, .emptyInSelectionSearch:
-                    FindPanelController.shared.showWindow(self)
-                    FindPanelController.shared.presentError(error, modalFor: FindPanelController.shared.window!, delegate: nil, didPresent: nil, contextInfo: nil)
-                case .emptyFindString:
-                    break
-            }
+
             NSSound.beep()
-            
             return nil
         }
-        
+
         return (textFind, client)
     }
     
