@@ -142,6 +142,7 @@ struct FindBarView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .pointerStyle(.link)
             .help(model.showReplace ? "Collapse Replace" : "Expand Replace")
 
             Divider()
@@ -325,6 +326,7 @@ struct FindBarView: View {
                         .foregroundStyle(showRegexHelp ? themeAccent : Color.secondary)
                 }
                 .buttonStyle(.plain)
+            .pointerStyle(.link)
                 .help("Regex Reference")
                 .popover(isPresented: $showRegexHelp, arrowEdge: .bottom) {
                     regexReferenceView
@@ -462,6 +464,7 @@ struct FindBarView: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)
+            .pointerStyle(.link)
         .help(findInAllDocuments ? "Searching All Open Documents — click to limit to This Document" : "Search All Open Documents (⌥⌘A)")
         .keyboardShortcut("a", modifiers: [.option, .command])
     }
@@ -473,6 +476,7 @@ struct FindBarView: View {
         Toggle(isOn: isOn, label: label)
             .toggleStyle(.button)
             .buttonStyle(.plain)
+            .pointerStyle(.link)
             .frame(width: 22, height: 22)
             .background(
                 isOn.wrappedValue ? themeAccent.opacity(0.25) : Color.clear,
@@ -492,6 +496,7 @@ struct FindBarView: View {
                 .frame(width: 22, height: 22)
         }
         .buttonStyle(.plain)
+            .pointerStyle(.link)
         .help(help)
     }
 
@@ -512,6 +517,7 @@ struct FindBarView: View {
             }
         }
         .buttonStyle(.plain)
+            .pointerStyle(.link)
         .font(.system(size: 11))
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
@@ -537,6 +543,7 @@ struct FindBarView: View {
                 .frame(width: 16, height: 16)
         }
         .buttonStyle(.plain)
+            .pointerStyle(.link)
         .padding(.trailing, 2)
         .animation(.spring(response: 0.22, dampingFraction: 0.82), value: isPresented.wrappedValue)
         .help("Show Recent Searches")
@@ -565,6 +572,7 @@ struct FindBarView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+            .pointerStyle(.link)
                 .hoverHighlight(cornerRadius: 4, color: themeAccent.opacity(0.15))
             }
 
@@ -582,6 +590,7 @@ struct FindBarView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .pointerStyle(.link)
             .hoverHighlight(cornerRadius: 4, color: Color.red.opacity(0.12))
         }
         .padding(.vertical, 4)
