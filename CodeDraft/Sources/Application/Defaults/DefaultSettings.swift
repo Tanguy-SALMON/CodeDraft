@@ -157,8 +157,6 @@ struct DefaultSettings {
             .recentSyntaxNames: [String](),
             .showStatusBar: true,
             .splitViewVertical: false,
-            .consoleFontSize: NSFont.smallSystemFontSize,
-            .findResultViewFontSize: NSFont.smallSystemFontSize,
 
             // hidden settings
             .largeFileAlertThreshold: 200 * pow(1024, 2),  // 200 MB

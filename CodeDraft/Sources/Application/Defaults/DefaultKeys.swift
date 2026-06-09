@@ -159,9 +159,6 @@ extension DefaultKeys {
     static let recentSyntaxNames = DefaultKey<[String]>("recentStyleNames")
     static let showStatusBar = DefaultKey<Bool>("showStatusArea")
     static let splitViewVertical = DefaultKey<Bool>("splitViewVertical")
-    static let consoleFontSize = DefaultKey<Double>("consoleFontSize")
-    static let findResultViewFontSize = DefaultKey<Double>("findResultViewFontSize")
-    static let selectedMultipleReplaceSettingName = DefaultKey<String?>("selectedMultipleReplaceSettingName")
     static let regexPatternSortHistory = DefaultKey<[String]>("regexPatternSortHistory")
     
     // hidden settings
