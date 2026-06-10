@@ -18,3 +18,9 @@ Packages/*/Package.resolved
 
 # Claude Code local state
 .claude/
+
+# Icon tooling scratch (regenerate with icon_svg.py / icon_build.py)
+__pycache__/
+.icon_orig.json
+.icon_bg_backup.json
+/icon_previews/

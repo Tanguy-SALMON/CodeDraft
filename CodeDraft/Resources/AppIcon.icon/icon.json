@@ -1,129 +1,45 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "extended-gray:0.97500,1.00000",
-      "gray:0.92000,1.00000"
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.00,0.90,1.00,1.00",
+      "srgb:0.00,0.40,1.00,1.00"
     ]
   },
-  "groups" : [
+  "groups": [
     {
-      "blur-material" : 1,
-      "hidden" : false,
-      "layers" : [
+      "blur-material": 0,
+      "hidden": false,
+      "layers": [
         {
-          "blend-mode" : "normal",
-          "fill" : "automatic",
-          "glass" : false,
-          "hidden" : false,
-          "image-name" : "Mushroom.png",
-          "name" : "Mushroom",
-          "opacity" : 1,
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
+          "blend-mode": "normal",
+          "fill": "automatic",
+          "glass": false,
+          "hidden": false,
+          "image-name": "BorderKnockout.png",
+          "name": "BorderKnockout",
+          "opacity": 1,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
               0,
               0
             ]
           }
         }
       ],
-      "name" : "Object",
-      "shadow" : {
-        "kind" : "layer-color",
-        "opacity" : 0
+      "name": "Object",
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0
       },
-      "specular" : false,
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
       }
-    },
-    {
-      "blur-material" : 0.5,
-      "hidden" : false,
-      "layers" : [
-        {
-          "blend-mode-specializations" : [
-            {
-              "value" : "normal"
-            },
-            {
-              "appearance" : "dark",
-              "value" : "normal"
-            }
-          ],
-          "fill" : {
-            "linear-gradient" : [
-              "srgb:0.84700,0.86300,0.94500,1.00000",
-              "srgb:0.92500,0.85100,0.92500,1.00000"
-            ]
-          },
-          "hidden" : false,
-          "image-name" : "Outline.svg",
-          "name" : "Outline",
-          "opacity-specializations" : [
-            {
-              "value" : 1
-            },
-            {
-              "appearance" : "dark",
-              "value" : 1
-            }
-          ],
-          "position" : {
-            "scale" : 1,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
-        }
-      ],
-      "lighting" : "combined",
-      "name" : "Green",
-      "opacity-specializations" : [
-        {
-          "value" : 0.92
-        },
-        {
-          "appearance" : "dark",
-          "value" : 0.9
-        },
-        {
-          "appearance" : "tinted",
-          "value" : 0.6
-        }
-      ],
-      "position" : {
-        "scale" : 0.98,
-        "translation-in-points" : [
-          0,
-          0
-        ]
-      },
-      "shadow" : {
-        "kind" : "layer-color",
-        "opacity" : 0
-      },
-      "specular" : false,
-      "translucency-specializations" : [
-        {
-          "value" : {
-            "enabled" : true,
-            "value" : 0.25
-          }
-        },
-        {
-          "appearance" : "tinted",
-          "value" : {
-            "enabled" : true,
-            "value" : 0.6
-          }
-        }
-      ]
     }
   ],
-  "supported-platforms" : {
-    "squares" : "shared"
+  "supported-platforms": {
+    "squares": "shared"
   }
 }
