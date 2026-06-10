@@ -176,7 +176,7 @@ private extension InspectorPane {
     var systemImage: String {
         
         switch self {
-            case .document: "document"
+            case .document: "bubble.left.and.bubble.right"
             case .outline: "list.bullet.indent"
             case .warnings: "exclamationmark.triangle"
         }

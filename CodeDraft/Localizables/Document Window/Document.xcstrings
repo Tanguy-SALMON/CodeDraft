@@ -6607,14 +6607,14 @@
         },
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Document Inspector"
+            "state" : "translated",
+            "value" : "AI Chat"
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Document Inspector"
+            "value" : "AI Chat"
           }
         },
         "es" : {

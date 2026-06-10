@@ -1,0 +1,352 @@
+//
+//  ClaudeService.swift
+//
+//  CotEditor
+//  https://coteditor.com
+//
+//  Created by Tanguy Salmon on 2026-06-10.
+//
+//  ---------------------------------------------------------------------------
+//
+//  © 2026 Tanguy Salmon
+//
+//  Licensed under the Apache License, Version 2.0 (the "License");
+//  you may not use this file except in compliance with the License.
+//  You may obtain a copy of the License at
+//
+//  https://www.apache.org/licenses/LICENSE-2.0
+//
+//  Unless required by applicable law or agreed to in writing, software
+//  distributed under the License is distributed on an "AS IS" BASIS,
+//  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+//  See the License for the specific language governing permissions and
+//  limitations under the License.
+//
+
+import Foundation
+
+// MARK: - ClaudeEvent
+
+/// One streamed event from a `claude` CLI turn.
+enum ClaudeEvent: Sendable {
+    case delta(String)            // append this text fragment to the in-progress assistant message
+    case done(sessionID: String)  // turn finished successfully
+    case failed(String)           // user-facing error string
+}
+
+// MARK: - ClaudeService
+
+/// Bridges a chat panel to the locally-installed `claude` CLI (Claude Code).
+/// Spawns the CLI as a subprocess per user message and streams the response
+/// back token-by-token. One instance per chat tab; holds the resumable
+/// session id internally so multi-turn conversations work.
+actor ClaudeService {
+
+    // MARK: Private state
+
+    private var sessionID: String?
+    private var runningProcess: Process?
+
+    /// Cached result of resolving `claude` and the user's PATH via their login
+    /// shell — resolved once, then reused for every turn.
+    private var resolvedEnvironment: (binary: URL, path: String)?
+
+    // MARK: - Public interface
+
+    /// Streams one turn. Auto-resumes the prior session if one exists.
+    func send(_ prompt: String, documentContext: String?, workingDirectory: URL?) -> AsyncStream<ClaudeEvent> {
+        // Capture actor state we need for the Task before we enter the stream producer.
+        let sessionID = self.sessionID
+
+        return AsyncStream<ClaudeEvent> { continuation in
+            let task = Task {
+                await self.runTurn(
+                    prompt: prompt,
+                    documentContext: documentContext,
+                    workingDirectory: workingDirectory,
+                    priorSessionID: sessionID,
+                    continuation: continuation
+                )
+            }
+
+            continuation.onTermination = { _ in
+                task.cancel()
+                // Terminate the subprocess if one is running; actor-isolated,
+                // so we schedule a detached task to call cancel().
+                Task {
+                    await self.cancel()
+                }
+            }
+        }
+    }
+
+    /// Terminates any in-flight subprocess for this session.
+    func cancel() {
+        if let process = runningProcess, process.isRunning {
+            process.terminate()
+        }
+        runningProcess = nil
+    }
+
+    // MARK: - Private helpers
+
+    private func runTurn(
+        prompt: String,
+        documentContext: String?,
+        workingDirectory: URL?,
+        priorSessionID: String?,
+        continuation: AsyncStream<ClaudeEvent>.Continuation
+    ) async {
+        // ----------------------------------------------------------------
+        // 1. Resolve the claude binary and the user's PATH via their login
+        //    shell (package-manager-agnostic).
+        // ----------------------------------------------------------------
+        guard let resolved = await self.resolveEnvironment() else {
+            continuation.yield(.failed("Claude Code CLI not found. Install it from https://claude.com/claude-code"))
+            continuation.finish()
+            return
+        }
+
+        // ----------------------------------------------------------------
+        // 2. Build the full prompt string (prepend document context if any).
+        // ----------------------------------------------------------------
+        // The caller (the chat view) owns the framing of the document context,
+        // so we simply prepend it verbatim when present.
+        let fullPrompt: String
+        if let ctx = documentContext, !ctx.isEmpty {
+            fullPrompt = ctx + "\n\n" + prompt
+        } else {
+            fullPrompt = prompt
+        }
+
+        // ----------------------------------------------------------------
+        // 3. Configure the subprocess.
+        // ----------------------------------------------------------------
+        let process = Process()
+        process.executableURL = resolved.binary
+
+        // `--permission-mode acceptEdits` lets Claude edit the open file with
+        // its Edit/Write tools without an interactive permission prompt
+        // (impossible in this headless `--print` context). Bash and other
+        // tools remain gated, so it can code in the file but not run shell
+        // commands unattended.
+        var arguments = [
+            "--print",
+            "--output-format", "stream-json",
+            "--verbose",
+            "--include-partial-messages",
+            "--permission-mode", "acceptEdits",
+        ]
+        if let sid = priorSessionID {
+            arguments += ["--resume", sid]
+        }
+        process.arguments = arguments
+
+        if let dir = workingDirectory {
+            process.currentDirectoryURL = dir
+        }
+
+        // A GUI app launched from Finder/`open` inherits only a minimal
+        // environment. Give the subprocess HOME (so the CLI finds its
+        // credentials in ~/.claude) and the user's real login-shell PATH (so
+        // the CLI's own tools — git, node, etc. — resolve when it edits code),
+        // resolved earlier without assuming any particular package manager.
+        var environment = ProcessInfo.processInfo.environment
+        if environment["HOME"]?.isEmpty ?? true {
+            environment["HOME"] = NSHomeDirectory()
+        }
+        if !resolved.path.isEmpty {
+            environment["PATH"] = resolved.path
+        }
+        process.environment = environment
+
+        let stdinPipe = Pipe()
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        process.standardInput = stdinPipe
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+
+        // Store for cancellation.
+        runningProcess = process
+
+        // ----------------------------------------------------------------
+        // 4. Launch.
+        // ----------------------------------------------------------------
+        do {
+            try process.run()
+        } catch {
+            runningProcess = nil
+            continuation.yield(.failed("Failed to launch Claude: \(error.localizedDescription)"))
+            continuation.finish()
+            return
+        }
+
+        // ----------------------------------------------------------------
+        // 5. Write prompt to stdin, then close.
+        // ----------------------------------------------------------------
+        do {
+            let data = Data(fullPrompt.utf8)
+            try stdinPipe.fileHandleForWriting.write(contentsOf: data)
+            try stdinPipe.fileHandleForWriting.close()
+        } catch {
+            // Non-fatal for very large prompts that fill the pipe buffer, but
+            // callers cap at ~8KB so this is unexpected. Continue — we may
+            // still get a partial response or an error from the process.
+        }
+
+        // ----------------------------------------------------------------
+        // 6. Read stdout asynchronously, line by line.
+        // ----------------------------------------------------------------
+        var finished = false  // true once we've yielded .done or .failed from a result event
+
+        do {
+            let stdoutHandle = stdoutPipe.fileHandleForReading
+            for try await line in stdoutHandle.bytes.lines {
+                // Skip blank lines.
+                guard !line.isEmpty else { continue }
+
+                // Parse JSON.
+                guard
+                    let data = line.data(using: .utf8),
+                    let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                    let type = obj["type"] as? String
+                else { continue }
+
+                switch type {
+                case "stream_event":
+                    // Extract content_block_delta text deltas.
+                    guard
+                        let event = obj["event"] as? [String: Any],
+                        let eventType = event["type"] as? String,
+                        eventType == "content_block_delta",
+                        let delta = event["delta"] as? [String: Any],
+                        let deltaType = delta["type"] as? String,
+                        deltaType == "text_delta",
+                        let text = delta["text"] as? String
+                    else { continue }
+                    continuation.yield(.delta(text))
+
+                case "result":
+                    let isError = obj["is_error"] as? Bool ?? false
+                    if isError {
+                        let message = obj["result"] as? String ?? "Claude returned an error"
+                        continuation.yield(.failed(message))
+                    } else {
+                        let newSessionID = obj["session_id"] as? String ?? ""
+                        // Persist for the next turn.
+                        self.sessionID = newSessionID.isEmpty ? self.sessionID : newSessionID
+                        continuation.yield(.done(sessionID: newSessionID))
+                    }
+                    finished = true
+                    // Loop exit is handled by the `if finished { break }` guard below.
+
+                default:
+                    // Ignore: assistant, system, rate_limit_event, etc.
+                    break
+                }
+
+                // If we already got a result event, stop the loop.
+                if finished { break }
+            }
+        } catch {
+            // I/O error while reading stdout — treat as a failure if we
+            // haven't already emitted a terminal event.
+            if !finished {
+                continuation.yield(.failed("Stream read error: \(error.localizedDescription)"))
+                finished = true
+            }
+        }
+
+        // ----------------------------------------------------------------
+        // 7. Wait for the process and handle non-zero exit.
+        // ----------------------------------------------------------------
+        process.waitUntilExit()
+        runningProcess = nil
+
+        if !finished {
+            let exitCode = process.terminationStatus
+            if exitCode != 0 {
+                // Collect stderr for a helpful error message.
+                let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+                let stderrText = String(data: stderrData, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let message = stderrText.isEmpty
+                    ? "Claude exited with code \(exitCode)."
+                    : "Claude exited with code \(exitCode): \(stderrText)"
+                continuation.yield(.failed(message))
+            } else {
+                // Process exited 0 but we never saw a result event — shouldn't
+                // happen with the CLI, but handle gracefully.
+                continuation.yield(.failed("Claude exited without producing a result."))
+            }
+        }
+
+        continuation.finish()
+    }
+
+    // MARK: - Environment resolution
+
+    /// Resolves the `claude` binary and the user's PATH via their login shell,
+    /// caching the result. Package-manager-agnostic: works whether the CLI was
+    /// installed by the official installer (~/.local/bin), npm, mise, asdf, etc.
+    private func resolveEnvironment() async -> (binary: URL, path: String)? {
+
+        if let resolvedEnvironment { return resolvedEnvironment }
+        let result = await Self.loginShellLookup()
+        self.resolvedEnvironment = result
+        return result
+    }
+
+
+    /// Asks the user's login shell for the path to `claude` and the value of
+    /// `$PATH`, in a single invocation. Returns nil if `claude` can't be found.
+    private static func loginShellLookup() async -> (binary: URL, path: String)? {
+
+        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        // A unique marker lets us pick our values out of any shell-startup noise.
+        let marker = "==CODEDRAFT_ENV=="
+        let script = "printf '%s%s\\t%s' '\(marker)' \"$(command -v claude 2>/dev/null || true)\" \"$PATH\""
+
+        let output: String? = await withCheckedContinuation { continuation in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: shell)
+            // -i (interactive) so PATH set in .zshrc/.bashrc is loaded;
+            // -l (login) so .zprofile is loaded; -c runs and exits.
+            process.arguments = ["-ilc", script]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = Pipe()  // discard startup chatter
+
+            do {
+                try process.run()
+                process.waitUntilExit()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                continuation.resume(returning: String(data: data, encoding: .utf8))
+            } catch {
+                continuation.resume(returning: nil)
+            }
+        }
+
+        // Extract the marker-delimited "<claudePath>\t<PATH>" payload.
+        guard let output, let range = output.range(of: marker) else { return nil }
+        let payload = output[range.upperBound...]
+        let fields = payload.components(separatedBy: "\t")
+        let claudePath = fields.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let path = fields.count > 1 ? fields[1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+
+        // Prefer what the shell found; fall back to the official installer path.
+        var binaryPath = claudePath
+        if binaryPath.isEmpty || !FileManager.default.isExecutableFile(atPath: binaryPath) {
+            let installerPath = NSHomeDirectory() + "/.local/bin/claude"
+            if FileManager.default.isExecutableFile(atPath: installerPath) {
+                binaryPath = installerPath
+            }
+        }
+
+        guard !binaryPath.isEmpty, FileManager.default.isExecutableFile(atPath: binaryPath) else {
+            return nil
+        }
+        return (URL(fileURLWithPath: binaryPath), path)
+    }
+}

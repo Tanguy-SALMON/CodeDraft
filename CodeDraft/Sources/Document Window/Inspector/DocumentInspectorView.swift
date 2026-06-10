@@ -24,17 +24,25 @@
 //
 
 import SwiftUI
+import Combine
+import AppKit
 
 
 // MARK: - Models
 
-private enum MessageRole { case user, assistant, thinking }
+private enum MessageRole { case user, assistant, thinking, error }
 
 private struct ChatMessage: Identifiable {
 
-    let id = UUID()
+    let id: UUID
     var role: MessageRole
     var text: String
+
+    init(id: UUID = UUID(), role: MessageRole, text: String) {
+        self.id = id
+        self.role = role
+        self.text = text
+    }
 }
 
 private struct ChatSession: Identifiable {
@@ -43,6 +51,7 @@ private struct ChatSession: Identifiable {
     var index: Int
     var label: String { "Chat \(self.index)" }
     var messages: [ChatMessage]
+    let service = ClaudeService()
 }
 
 
@@ -56,19 +65,14 @@ struct DocumentInspectorView: View, HostedPaneView {
     @State private var sessions: [ChatSession]
     @State private var selectedID: UUID
     @State private var draft: String = ""
+    @State private var isWaiting = false
 
 
     init(document: DataDocument? = nil, isPresented: Bool = false) {
 
         self.document = document
         self.isPresented = isPresented
-        let first = ChatSession(index: 1, messages: [
-            ChatMessage(role: .user,      text: "hello"),
-            ChatMessage(role: .assistant, text: "Hello! How can I help you today?"),
-            ChatMessage(role: .user,      text: "Cava?"),
-            ChatMessage(role: .thinking,  text: "Thinking"),
-            ChatMessage(role: .assistant, text: "Ça va bien, merci ! Et toi ?"),
-        ])
+        let first = ChatSession(index: 1, messages: [])
         self._sessions = State(initialValue: [first])
         self._selectedID = State(initialValue: first.id)
     }
@@ -95,23 +99,150 @@ struct DocumentInspectorView: View, HostedPaneView {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(self.currentSession.messages.enumerated()), id: \.element.id) { index, message in
-                            MessageRow(
-                                message: message,
-                                isLast: index == self.currentSession.messages.count - 1
-                            )
+                        if self.currentSession.messages.isEmpty {
+                            EmptyStateView()
+                                .transition(.opacity)
+                        } else {
+                            ForEach(Array(self.currentSession.messages.enumerated()), id: \.element.id) { index, message in
+                                let isLast = index == self.currentSession.messages.count - 1
+                                MessageRow(
+                                    message: message,
+                                    isLast: isLast,
+                                    isWaiting: self.isWaiting && isLast && message.role == .assistant
+                                )
+                                .transition(.asymmetric(
+                                    insertion: .opacity.combined(with: .offset(y: 6)),
+                                    removal: .opacity
+                                ))
+                            }
                         }
                         Color.clear.frame(height: 12).id("bottom")
                     }
+                    .animation(.easeOut(duration: 0.18), value: self.currentSession.messages.count)
                 }
                 .onChange(of: self.currentSession.messages.count) {
                     withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo("bottom") }
+                }
+                .onChange(of: self.currentSession.messages.last?.text) {
+                    proxy.scrollTo("bottom")
+                }
+                .onChange(of: self.selectedID) {
+                    proxy.scrollTo("bottom")
                 }
             }
 
             Divider()
 
-            InputArea(draft: self.$draft, onSend: {})
+            InputArea(draft: self.$draft, onSend: self.send, isWaiting: self.isWaiting)
+        }
+    }
+
+
+    @MainActor
+    private func send() {
+
+        let text = self.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !self.isWaiting else { return }
+
+        guard let sessionIndex = self.sessions.firstIndex(where: { $0.id == self.selectedID }) else { return }
+        let sessionID = self.sessions[sessionIndex].id
+        let service = self.sessions[sessionIndex].service
+
+        self.draft = ""
+        self.isWaiting = true
+
+        self.sessions[sessionIndex].messages.append(
+            ChatMessage(role: .user, text: text)
+        )
+
+        let assistantID = UUID()
+        self.sessions[sessionIndex].messages.append(
+            ChatMessage(id: assistantID, role: .assistant, text: "")
+        )
+
+        let document = self.document as? Document
+        let fileURL = document?.fileURL
+        let workingDirectory = fileURL?.deletingLastPathComponent()
+
+        Task { @MainActor in
+            // Flush unsaved editor changes so Claude edits the latest on-disk
+            // content (and so the auto-revert that reloads its edits is safe).
+            if let document, fileURL != nil, document.isDocumentEdited {
+                await Self.flush(document)
+            }
+
+            let context = Self.makeContext(document: document, fileURL: fileURL)
+
+            for await event in await service.send(text, documentContext: context, workingDirectory: workingDirectory) {
+                guard let sIdx = self.sessions.firstIndex(where: { $0.id == sessionID }) else { break }
+
+                switch event {
+                    case .delta(let fragment):
+                        if let mIdx = self.sessions[sIdx].messages.firstIndex(where: { $0.id == assistantID }) {
+                            self.sessions[sIdx].messages[mIdx].text += fragment
+                        }
+
+                    case .done:
+                        self.isWaiting = false
+                        // Reload the editor in case Claude edited the file on
+                        // disk (a backstop to CotEditor's auto-revert).
+                        if let document, fileURL != nil {
+                            document.revert()
+                        }
+
+                    case .failed(let errorMsg):
+                        if let mIdx = self.sessions[sIdx].messages.firstIndex(where: { $0.id == assistantID }) {
+                            self.sessions[sIdx].messages[mIdx] = ChatMessage(
+                                id: assistantID,
+                                role: .error,
+                                text: errorMsg
+                            )
+                        }
+                        self.isWaiting = false
+                }
+            }
+        }
+    }
+
+
+    /// Builds the document context handed to Claude: the open file's path and
+    /// current contents, with an instruction to edit it directly when asked.
+    @MainActor
+    private static func makeContext(document: Document?, fileURL: URL?) -> String? {
+
+        guard let document else { return nil }
+        let content = String(document.textStorage.string.prefix(8000))
+
+        if let fileURL {
+            return """
+            The user is editing this file in the editor: \(fileURL.path)
+            Its current contents:
+            ```
+            \(content)
+            ```
+            If the user asks you to change the code, edit this file directly with your tools.
+            """
+        } else {
+            return """
+            The user is editing an unsaved document. Its current contents:
+            ```
+            \(content)
+            ```
+            """
+        }
+    }
+
+
+    /// Writes the document's in-memory content to its existing file on disk.
+    @MainActor
+    private static func flush(_ document: Document) async {
+
+        guard let url = document.fileURL, let type = document.fileType else { return }
+
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            document.save(to: url, ofType: type, for: .saveOperation) { _ in
+                continuation.resume()
+            }
         }
     }
 
@@ -123,7 +254,9 @@ struct DocumentInspectorView: View, HostedPaneView {
             messages: []
         )
         self.sessions.append(session)
-        self.selectedID = session.id
+        withAnimation(.easeInOut(duration: 0.15)) {
+            self.selectedID = session.id
+        }
     }
 
 
@@ -134,7 +267,42 @@ struct DocumentInspectorView: View, HostedPaneView {
         else { return }
         self.sessions.remove(at: idx)
         if self.selectedID == id {
-            self.selectedID = self.sessions[min(idx, self.sessions.count - 1)].id
+            withAnimation(.easeInOut(duration: 0.15)) {
+                self.selectedID = self.sessions[min(idx, self.sessions.count - 1)].id
+            }
+        }
+    }
+}
+
+
+// MARK: - Empty State
+
+private struct EmptyStateView: View {
+
+    @State private var appeared = false
+
+
+    var body: some View {
+
+        VStack(spacing: 10) {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.system(size: 28, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text("Ask Claude")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+            Text("Chat about the file you're editing.")
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 48)
+        .opacity(self.appeared ? 1 : 0)
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.25).delay(0.05)) {
+                self.appeared = true
+            }
         }
     }
 }
@@ -159,24 +327,55 @@ private struct SessionTabBar: View {
                         label: session.label,
                         isSelected: session.id == self.selectedID,
                         canClose: self.sessions.count > 1,
-                        onSelect: { self.selectedID = session.id },
+                        onSelect: {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                self.selectedID = session.id
+                            }
+                        },
                         onClose: { self.onClose(session.id) }
                     )
                 }
 
-                Button(action: self.onAdd) {
-                    Image(systemName: "plus")
-                        .imageScale(.small)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.tertiary)
-                .help("New Chat Session")
+                AddTabButton(action: self.onAdd)
 
                 Spacer(minLength: 0)
             }
         }
         .frame(height: 30)
+    }
+}
+
+
+private struct AddTabButton: View {
+
+    let action: () -> Void
+    @State private var isHovered = false
+    @State private var isPressed = false
+
+
+    var body: some View {
+
+        Button(action: self.action) {
+            Image(systemName: "plus")
+                .imageScale(.small)
+                .frame(width: 28, height: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(self.isHovered ? Color.primary.opacity(0.06) : Color.clear)
+                        .animation(.easeInOut(duration: 0.12), value: self.isHovered)
+                )
+                .scaleEffect(self.isPressed ? 0.88 : 1.0)
+                .animation(.easeOut(duration: 0.12), value: self.isPressed)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tertiary)
+        .help("New Chat Session")
+        .onHover { self.isHovered = $0 }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in self.isPressed = true }
+                .onEnded { _ in self.isPressed = false }
+        )
     }
 }
 
@@ -199,6 +398,7 @@ private struct SessionTab: View {
                 .font(.system(size: 11))
                 .foregroundStyle(self.isSelected ? .primary : .secondary)
                 .lineLimit(1)
+                .animation(.easeInOut(duration: 0.15), value: self.isSelected)
 
             if self.canClose && (self.isSelected || self.isHovered) {
                 Button(action: self.onClose) {
@@ -208,13 +408,18 @@ private struct SessionTab: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.tertiary)
+                .transition(.opacity.animation(.easeInOut(duration: 0.15)))
             } else if self.canClose {
                 Color.clear.frame(width: 12, height: 12)
             }
         }
         .padding(.horizontal, 8)
         .frame(height: 30)
-        .background(self.isSelected ? Color.primary.opacity(0.06) : Color.clear)
+        .background(
+            RoundedRectangle(cornerRadius: 0, style: .continuous)
+                .fill(self.isSelected ? Color.primary.opacity(0.06) : Color.clear)
+                .animation(.easeInOut(duration: 0.15), value: self.isSelected)
+        )
         .contentShape(Rectangle())
         .onTapGesture(perform: self.onSelect)
         .onHover { self.isHovered = $0 }
@@ -224,12 +429,38 @@ private struct SessionTab: View {
 
 // MARK: - Message Row
 
+private struct ThinkingIndicator: View {
+
+    @State private var phase: Int = 0
+    private let timer = Timer.publish(every: 0.35, on: .main, in: .common).autoconnect()
+
+
+    var body: some View {
+
+        HStack(spacing: 4) {
+            ForEach(0..<3, id: \.self) { i in
+                Circle()
+                    .fill(Color.secondary)
+                    .frame(width: 5, height: 5)
+                    .opacity(self.phase == i ? 0.8 : 0.25)
+                    .animation(.easeInOut(duration: 0.3), value: self.phase)
+            }
+        }
+        .onReceive(self.timer) { _ in
+            self.phase = (self.phase + 1) % 3
+        }
+    }
+}
+
+
 private struct MessageRow: View {
 
     let message: ChatMessage
     let isLast: Bool
+    var isWaiting: Bool = false
 
     @State private var isHovered = false
+    @State private var actionOpacity: Double = 0
 
 
     var body: some View {
@@ -262,13 +493,25 @@ private struct MessageRow: View {
 
             case .assistant:
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(self.message.text)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if self.isWaiting && self.message.text.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "lightbulb")
+                                .imageScale(.small)
+                                .foregroundStyle(.tertiary)
+                            ThinkingIndicator()
+                        }
                         .padding(.horizontal, 10)
                         .padding(.top, 10)
                         .padding(.bottom, 6)
+                    } else {
+                        Text(self.message.text)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 10)
+                            .padding(.bottom, 6)
+                    }
 
                     if self.isLast || self.isHovered {
                         HStack(spacing: 10) {
@@ -282,9 +525,32 @@ private struct MessageRow: View {
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 10)
                         .padding(.bottom, 6)
+                        .opacity(self.actionOpacity)
+                        .transition(.opacity.animation(.easeInOut(duration: 0.15)))
+                        .onAppear {
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                self.actionOpacity = 1
+                            }
+                        }
+                        .onDisappear {
+                            self.actionOpacity = 0
+                        }
                     }
                 }
                 .onHover { self.isHovered = $0 }
+
+            case .error:
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .imageScale(.small)
+                        .foregroundStyle(.red.opacity(0.8))
+                    Text(self.message.text)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.red.opacity(0.8))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
         }
     }
 }
@@ -292,12 +558,26 @@ private struct MessageRow: View {
 
 // MARK: - Input Area
 
+private struct PressScaleButtonStyle: ButtonStyle {
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+
 private struct InputArea: View {
 
     @Binding var draft: String
     let onSend: () -> Void
+    var isWaiting: Bool = false
+
+    @FocusState private var isFocused: Bool
 
     private var isEmpty: Bool { self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool { !self.isEmpty && !self.isWaiting }
 
 
     var body: some View {
@@ -312,6 +592,10 @@ private struct InputArea: View {
                 .font(.system(size: 11, design: .monospaced))
                 .textFieldStyle(.plain)
                 .lineLimit(1...8)
+                .focused(self.$isFocused)
+                .onSubmit {
+                    self.onSend()
+                }
 
                 Button {} label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -324,6 +608,16 @@ private struct InputArea: View {
             .padding(.horizontal, 10)
             .padding(.top, 8)
             .padding(.bottom, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(
+                        self.isFocused ? Color.accentColor.opacity(0.35) : Color.clear,
+                        lineWidth: 1
+                    )
+                    .animation(.easeInOut(duration: 0.15), value: self.isFocused)
+            )
+            .padding(.horizontal, 6)
+            .padding(.top, 2)
 
             HStack(spacing: 8) {
                 Button {} label: { Image(systemName: "plus") }
@@ -338,16 +632,28 @@ private struct InputArea: View {
                     .foregroundStyle(.tertiary)
 
                 Button(action: self.onSend) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(self.isEmpty ? Color.secondary : Color.white)
-                        .frame(width: 20, height: 20)
-                        .background(
-                            Circle()
-                                .fill(self.isEmpty ? Color.primary.opacity(0.08) : Color.accentColor)
-                        )
+                    ZStack {
+                        if self.isWaiting {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .transition(.opacity.animation(.easeInOut(duration: 0.15)))
+                        } else {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(self.canSend ? Color.white : Color.secondary)
+                                .transition(.opacity.animation(.easeInOut(duration: 0.15)))
+                        }
+                    }
+                    .frame(width: 20, height: 20)
+                    .background(
+                        Circle()
+                            .fill(self.canSend ? Color.accentColor : Color.primary.opacity(0.08))
+                            .animation(.easeInOut(duration: 0.15), value: self.canSend)
+                    )
                 }
-                .disabled(self.isEmpty)
+                .buttonStyle(PressScaleButtonStyle())
+                .disabled(!self.canSend)
+                .animation(.easeInOut(duration: 0.15), value: self.isWaiting)
             }
             .buttonStyle(.plain)
             .imageScale(.small)
