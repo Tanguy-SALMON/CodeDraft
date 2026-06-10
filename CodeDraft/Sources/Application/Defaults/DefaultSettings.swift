@@ -59,7 +59,7 @@ struct DefaultSettings {
             .minimapWidth: 80,
             .minimapRendersText: false,
             .editorGridColor: nil,
-            .theme: "Anura",
+            .theme: "LSD Harmonic — Aurora",
             .pinsThemeAppearance: false,
 
             // Window
