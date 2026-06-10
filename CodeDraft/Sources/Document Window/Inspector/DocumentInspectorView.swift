@@ -28,11 +28,21 @@ import SwiftUI
 
 // MARK: - Models
 
+private enum MessageRole { case user, assistant, thinking }
+
+private struct ChatMessage: Identifiable {
+
+    let id = UUID()
+    var role: MessageRole
+    var text: String
+}
+
 private struct ChatSession: Identifiable {
 
     let id = UUID()
     var index: Int
     var label: String { "Chat \(self.index)" }
+    var messages: [ChatMessage]
 }
 
 
@@ -43,16 +53,30 @@ struct DocumentInspectorView: View, HostedPaneView {
     var document: DataDocument?
     var isPresented: Bool = false
 
-    @State private var sessions: [ChatSession] = [ChatSession(index: 1)]
-    @State private var selectedID: UUID = UUID()
+    @State private var sessions: [ChatSession]
+    @State private var selectedID: UUID
+    @State private var draft: String = ""
+
 
     init(document: DataDocument? = nil, isPresented: Bool = false) {
 
         self.document = document
         self.isPresented = isPresented
-        let first = ChatSession(index: 1)
+        let first = ChatSession(index: 1, messages: [
+            ChatMessage(role: .user,      text: "hello"),
+            ChatMessage(role: .assistant, text: "Hello! How can I help you today?"),
+            ChatMessage(role: .user,      text: "Cava?"),
+            ChatMessage(role: .thinking,  text: "Thinking"),
+            ChatMessage(role: .assistant, text: "Ça va bien, merci ! Et toi ?"),
+        ])
         self._sessions = State(initialValue: [first])
         self._selectedID = State(initialValue: first.id)
+    }
+
+
+    private var currentSession: ChatSession {
+
+        self.sessions.first(where: { $0.id == self.selectedID }) ?? self.sessions[0]
     }
 
 
@@ -68,15 +92,36 @@ struct DocumentInspectorView: View, HostedPaneView {
 
             Divider()
 
-            ChatSessionView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(self.currentSession.messages.enumerated()), id: \.element.id) { index, message in
+                            MessageRow(
+                                message: message,
+                                isLast: index == self.currentSession.messages.count - 1
+                            )
+                        }
+                        Color.clear.frame(height: 12).id("bottom")
+                    }
+                }
+                .onChange(of: self.currentSession.messages.count) {
+                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo("bottom") }
+                }
+            }
+
+            Divider()
+
+            InputArea(draft: self.$draft, onSend: {})
         }
     }
 
 
     private func addSession() {
 
-        let session = ChatSession(index: (self.sessions.map(\.index).max() ?? 0) + 1)
+        let session = ChatSession(
+            index: (self.sessions.map(\.index).max() ?? 0) + 1,
+            messages: []
+        )
         self.sessions.append(session)
         self.selectedID = session.id
     }
@@ -84,12 +129,12 @@ struct DocumentInspectorView: View, HostedPaneView {
 
     private func closeSession(_ id: UUID) {
 
-        guard self.sessions.count > 1 else { return }
-        guard let idx = self.sessions.firstIndex(where: { $0.id == id }) else { return }
+        guard self.sessions.count > 1,
+              let idx = self.sessions.firstIndex(where: { $0.id == id })
+        else { return }
         self.sessions.remove(at: idx)
         if self.selectedID == id {
-            let newIdx = min(idx, self.sessions.count - 1)
-            self.selectedID = self.sessions[newIdx].id
+            self.selectedID = self.sessions[min(idx, self.sessions.count - 1)].id
         }
     }
 }
@@ -125,7 +170,7 @@ private struct SessionTabBar: View {
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.tertiary)
                 .help("New Chat Session")
 
                 Spacer(minLength: 0)
@@ -152,23 +197,24 @@ private struct SessionTab: View {
         HStack(spacing: 4) {
             Text(self.label)
                 .font(.system(size: 11))
+                .foregroundStyle(self.isSelected ? .primary : .secondary)
                 .lineLimit(1)
 
             if self.canClose && (self.isSelected || self.isHovered) {
                 Button(action: self.onClose) {
                     Image(systemName: "xmark")
                         .imageScale(.small)
-                        .frame(width: 14, height: 14)
+                        .frame(width: 12, height: 12)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.tertiary)
             } else if self.canClose {
-                Color.clear.frame(width: 14, height: 14)
+                Color.clear.frame(width: 12, height: 12)
             }
         }
         .padding(.horizontal, 8)
         .frame(height: 30)
-        .background(self.isSelected ? Color.primary.opacity(0.08) : Color.clear)
+        .background(self.isSelected ? Color.primary.opacity(0.06) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture(perform: self.onSelect)
         .onHover { self.isHovered = $0 }
@@ -176,72 +222,145 @@ private struct SessionTab: View {
 }
 
 
-// MARK: - Session Content
+// MARK: - Message Row
 
-private struct ChatSessionView: View {
+private struct MessageRow: View {
+
+    let message: ChatMessage
+    let isLast: Bool
+
+    @State private var isHovered = false
+
 
     var body: some View {
 
-        VStack {
-            Spacer()
-
-            VStack(spacing: 16) {
-                Text("Choose one of the options below\nto use the Agent Panel")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
+        switch self.message.role {
+            case .user:
+                Text(self.message.text)
                     .font(.system(size: 13))
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
+                    )
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
 
-                VStack(spacing: 0) {
-                    Button {
-                    } label: {
-                        HStack {
-                            Text("New Conversation")
-                            Spacer()
-                            Text("⌘ N")
-                                .foregroundStyle(.tertiary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 14, weight: .medium))
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 12)
-
-                    Divider()
-                        .padding(.horizontal, 12)
-
-                    Text("or")
-                        .foregroundStyle(.tertiary)
+            case .thinking:
+                HStack(spacing: 5) {
+                    Image(systemName: "lightbulb")
+                        .imageScale(.small)
+                    Text(self.message.text)
                         .font(.system(size: 12))
-                        .padding(.vertical, 6)
-
-                    Divider()
-                        .padding(.horizontal, 12)
-
-                    Button {
-                    } label: {
-                        Text("Open History")
-                            .frame(maxWidth: .infinity)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 14, weight: .medium))
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 12)
                 }
-            }
-            .padding(.horizontal, 24)
+                .foregroundStyle(.tertiary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
 
-            Spacer()
+            case .assistant:
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(self.message.text)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.top, 10)
+                        .padding(.bottom, 6)
+
+                    if self.isLast || self.isHovered {
+                        HStack(spacing: 10) {
+                            Spacer()
+                            Button {} label: { Image(systemName: "doc.text") }
+                            Button {} label: { Image(systemName: "arrow.turn.up.right") }
+                            Button {} label: { Image(systemName: "arrow.up") }
+                        }
+                        .buttonStyle(.plain)
+                        .imageScale(.small)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 6)
+                    }
+                }
+                .onHover { self.isHovered = $0 }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+
+// MARK: - Input Area
+
+private struct InputArea: View {
+
+    @Binding var draft: String
+    let onSend: () -> Void
+
+    private var isEmpty: Bool { self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+
+    var body: some View {
+
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 6) {
+                TextField(
+                    "Message Claude Agent — @ to include context, / for commands",
+                    text: self.$draft,
+                    axis: .vertical
+                )
+                .font(.system(size: 11, design: .monospaced))
+                .textFieldStyle(.plain)
+                .lineLimit(1...8)
+
+                Button {} label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .imageScale(.small)
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+
+            HStack(spacing: 8) {
+                Button {} label: { Image(systemName: "plus") }
+                    .help("Attach")
+                Button {} label: { Image(systemName: "scope") }
+                    .help("Add context (@)")
+
+                Spacer()
+
+                Text("Sonnet")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+
+                Button(action: self.onSend) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(self.isEmpty ? Color.secondary : Color.white)
+                        .frame(width: 20, height: 20)
+                        .background(
+                            Circle()
+                                .fill(self.isEmpty ? Color.primary.opacity(0.08) : Color.accentColor)
+                        )
+                }
+                .disabled(self.isEmpty)
+            }
+            .buttonStyle(.plain)
+            .imageScale(.small)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 8)
+        }
     }
 }
 
 
 // MARK: - Preview
 
-#Preview(traits: .fixedLayout(width: 240, height: 400)) {
+#Preview(traits: .fixedLayout(width: 240, height: 480)) {
     DocumentInspectorView(isPresented: true)
 }
