@@ -24,6 +24,7 @@
 //
 
 import AppKit
+import Combine
 import SwiftUI
 import Defaults
 import ControlUI
@@ -37,11 +38,16 @@ enum InspectorPane: Int, CaseIterable {
 
 
 final class InspectorViewController: NSTabViewController {
-    
+
     // MARK: Public Properties
-    
+
     var document: DataDocument?  { didSet { self.updateDocument() } }
     var selectedPane: InspectorPane  { InspectorPane(rawValue: self.selectedTabViewItemIndex) ?? .document }
+
+
+    // MARK: Private Properties
+
+    private var themeObserver: AnyCancellable?
     
     
     // MARK: Lifecycle
@@ -97,6 +103,19 @@ final class InspectorViewController: NSTabViewController {
         self.view.setAccessibilityElement(true)
         self.view.setAccessibilityRole(.group)
         self.view.setAccessibilityLabel(String(localized: "Inspector", table: "Document", comment: "accessibility label"))
+
+        // tint the tab control's selected segment with the active theme's accent color
+        self.themeObserver = UserDefaults.standard.publisher(for: .theme, initial: true)
+            .sink { [weak self] _ in self?.applyThemeSelectionColor() }
+    }
+
+
+    // MARK: Private Methods
+
+    private func applyThemeSelectionColor() {
+
+        let theme = (try? ThemeManager.shared.setting(name: UserDefaults.standard[.theme])) ?? Theme()
+        (self.tabView as? InspectorTabView)?.selectionColor = theme.effectiveAccentColor
     }
     
     
