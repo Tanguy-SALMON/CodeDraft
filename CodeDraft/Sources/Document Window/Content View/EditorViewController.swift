@@ -30,160 +30,67 @@ import Combine
 import Defaults
 
 final class EditorViewController: NSSplitViewController {
-    
+
     // MARK: Public Properties
-    
+
     var textView: EditorTextView?  { self.textViewController.textView }
-    
-    
+
+
     // MARK: Private Properties
-    
+
     private let document: Document
     private let splitState: SplitState
-    
-    private lazy var outlineNavigator = OutlineNavigator()
+
     private lazy var textViewController = EditorTextViewController(document: self.document)
-    @ViewLoading private var navigationBarItem: NSSplitViewItem
-    
-    private var outlineObserver: Task<Void, Never>?
-    private var defaultObservers: Set<AnyCancellable> = []
-    
-    
+
+
     // MARK: Lifecycle
-    
+
     init(document: Document, splitState: SplitState) {
-        
+
         self.document = document
         self.splitState = splitState
-        
+
         super.init(nibName: nil, bundle: nil)
     }
-    
-    
+
+
     required init?(coder: NSCoder) {
-        
+
         fatalError("init(coder:) has not been implemented")
     }
-    
-    
+
+
     override func viewDidLoad() {
-        
+
         super.viewDidLoad()
-        
+
         self.splitView.isVertical = false
-        
-        // setup navigation bar
-        self.outlineNavigator.textView = self.textView
-        let navigationBar = NavigationBar(outlineNavigator: self.outlineNavigator, splitState: self.splitState)
-        self.navigationBarItem = NSSplitViewItem(viewController: NSHostingController(rootView: navigationBar))
-        self.navigationBarItem.isCollapsed = !UserDefaults.standard[.showNavigationBar]
-        self.addSplitViewItem(self.navigationBarItem)
-        
+
         // setup text view controller
         self.addChild(self.textViewController)
-        
+
         // set accessibility
         self.view.setAccessibilityElement(true)
         self.view.setAccessibilityRole(.group)
         self.view.setAccessibilityLabel(String(localized: "Editor", table: "Document", comment: "accessibility label"))
     }
-    
-    
-    override func viewWillAppear() {
-        
-        super.viewWillAppear()
-        
-        self.outlineObserver = Task { [unowned self] in
-            for await items in Observations({ self.document.syntaxController.outlineItems }) {
-                self.outlineNavigator.items = items
-            }
-        }
-        self.defaultObservers = [
-            UserDefaults.standard.publisher(for: .showNavigationBar)
-                .sink { [weak self] in self?.navigationBarItem.animator().isCollapsed = !$0 },
-        ]
-    }
-    
-    
-    override func viewDidDisappear() {
-        
-        super.viewDidDisappear()
-        
-        self.outlineObserver?.cancel()
-        self.defaultObservers.removeAll()
-    }
-    
-    
+
+
     // MARK: Split View Controller Methods
-    
+
     override func splitView(_ splitView: NSSplitView, effectiveRect proposedEffectiveRect: NSRect, forDrawnRect drawnRect: NSRect, ofDividerAt dividerIndex: Int) -> NSRect {
-        
-        // avoid showing draggable cursor for the navigation bar boundary
+
         .zero
     }
-    
-    
-    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        
-        switch item.action {
-            case #selector(toggleNavigationBar):
-                (item as? NSMenuItem)?.title = !self.navigationBarItem.isCollapsed
-                    ? String(localized: "Hide Navigation Bar", table: "MainMenu")
-                    : String(localized: "Show Navigation Bar", table: "MainMenu")
-                
-            case #selector(openOutlineMenu):
-                return self.outlineNavigator.items?.isEmpty == false
-                
-            case #selector(selectPrevItemOfOutlineMenu):
-                return self.outlineNavigator.canSelectPreviousItem
-                
-            case #selector(selectNextItemOfOutlineMenu):
-                return self.outlineNavigator.canSelectNextItem
-                
-            default: break
-        }
-        
-        return super.validateUserInterfaceItem(item)
-    }
-    
-    
+
+
     // MARK: Public Methods
-    
+
     /// Whether line number view is visible.
     var showsLineNumber: Bool {
-        
+
         get { self.textViewController.showsLineNumber }
         set { self.textViewController.showsLineNumber = newValue }
-    }
-    
-    
-    // MARK: Action Messages
-    
-    /// Toggles visibility of navigation bar with fancy animation (sync all documents).
-    @IBAction func toggleNavigationBar(_ sender: Any?) {
-        
-        UserDefaults.standard[.showNavigationBar].toggle()
-    }
-    
-    
-    /// Shows the menu items of the outline menu in the navigation bar.
-    @IBAction func openOutlineMenu(_ sender: Any) {
-        
-        self.navigationBarItem.isCollapsed = false
-        self.outlineNavigator.isOutlinePickerPresented = true
-    }
-    
-    
-    /// Selects the previous outline item.
-    @IBAction func selectPrevItemOfOutlineMenu(_ sender: Any?) {
-        
-        self.outlineNavigator.selectPreviousItem()
-    }
-    
-    
-    /// Selects the next outline item.
-    @IBAction func selectNextItemOfOutlineMenu(_ sender: Any?) {
-        
-        self.outlineNavigator.selectNextItem()
     }
 }

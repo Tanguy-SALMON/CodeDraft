@@ -38,9 +38,31 @@ extension NSTextView {
             }
             
         } else if let textStorage {
-            for layoutManager in textStorage.layoutManagers where layoutManager.hasTemporaryAttribute(.backgroundColor) {
-                layoutManager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: textStorage.range)
+            for layoutManager in textStorage.layoutManagers {
+                if layoutManager.hasTemporaryAttribute(.backgroundColor) {
+                    layoutManager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: textStorage.range)
+                }
+                if layoutManager.hasTemporaryAttribute(.roundedSearchBackgroundColor) {
+                    layoutManager.removeTemporaryAttribute(.roundedSearchBackgroundColor, forCharacterRange: textStorage.range)
+                }
             }
+        }
+    }
+
+
+    /// Marks the given ranges with a rounded background (used for text-finder search matches).
+    ///
+    /// - Note: Rendered only on TextKit 1 (see `drawRoundedBackground`).
+    ///
+    /// - Parameters:
+    ///   - color: The rounded background color.
+    ///   - ranges: The ranges to mark.
+    final func updateRoundedSearchBackgroundColor(_ color: NSColor, ranges: [NSRange]) {
+
+        guard let textStorage else { return }
+
+        for layoutManager in textStorage.layoutManagers {
+            layoutManager.updateRoundedSearchBackgroundColor(color, ranges: ranges)
         }
     }
     
@@ -184,6 +206,27 @@ private extension NSLayoutManager {
             self.removeTemporaryAttribute(.backgroundColor, forCharacterRange: wholeRange)
             for color in colors {
                 self.addTemporaryAttribute(.backgroundColor, value: color.value, forCharacterRange: color.range)
+            }
+        }
+    }
+
+
+    /// Marks the given ranges with a rounded search-match background.
+    ///
+    /// - Parameters:
+    ///   - color: The rounded background color.
+    ///   - ranges: The ranges to mark.
+    final func updateRoundedSearchBackgroundColor(_ color: NSColor, ranges: [NSRange]) {
+
+        // perform only when really needed to avoid unnecessary layout updates
+        guard self.hasTemporaryAttribute(.roundedSearchBackgroundColor) || !ranges.isEmpty else { return }
+
+        let wholeRange = self.attributedString().range
+
+        self.groupTemporaryAttributesUpdate(in: wholeRange) {
+            self.removeTemporaryAttribute(.roundedSearchBackgroundColor, forCharacterRange: wholeRange)
+            for range in ranges {
+                self.addTemporaryAttribute(.roundedSearchBackgroundColor, value: color, forCharacterRange: range)
             }
         }
     }

@@ -55,7 +55,7 @@ struct DefaultSettings {
             .windowFrameColor: nil,
             .showsEditorGrid: false,
             .editorGridEveryColumns: 10,
-            .showsMinimap: false,
+            .showsMinimap: true,
             .minimapWidth: 80,
             .minimapRendersText: false,
             .editorGridColor: nil,
@@ -119,22 +119,6 @@ struct DefaultSettings {
             // Favorites
             .favoriteFiles: [Data](),
 
-            // Donation
-            .donationBadgeType: BadgeType.mug.rawValue,
-
-            // print
-            .printFontSize: NSFont.systemFontSize,
-            .printBackground: false,
-            .printHeaderAndFooter: true,
-            .primaryHeaderContent: PrintInfoType.filePath.rawValue,
-            .primaryHeaderAlignment: AlignmentType.left.rawValue,
-            .secondaryHeaderContent: PrintInfoType.printDate.rawValue,
-            .secondaryHeaderAlignment: AlignmentType.right.rawValue,
-            .primaryFooterContent: PrintInfoType.none.rawValue,
-            .primaryFooterAlignment: AlignmentType.center.rawValue,
-            .secondaryFooterContent: PrintInfoType.pageNumber.rawValue,
-            .secondaryFooterAlignment: AlignmentType.center.rawValue,
-
             // text finder
             .findHistory: [String](),
             .replaceHistory: [String](),
@@ -151,6 +135,9 @@ struct DefaultSettings {
             .findRegexIsMultiline: true,
             .findRegexUsesUnicodeBoundaries: false,
             .findRegexUnescapesReplacementString: true,
+            .findPreservesCase: false,
+            .findInterpretsEscapes: false,
+            .findInAllDocuments: false,
             .folderFindUsesRegularExpression: false,
             .folderFindIgnoresCase: false,
             .folderFindIncludesHiddenFiles: false,
@@ -175,10 +162,7 @@ struct DefaultSettings {
             .selectedInspectorPaneIndex: 0,
             .recentSyntaxNames: [String](),
             .showStatusBar: true,
-            .showNavigationBar: false,
             .splitViewVertical: false,
-            .consoleFontSize: NSFont.smallSystemFontSize,
-            .findResultViewFontSize: NSFont.smallSystemFontSize,
 
             // hidden settings
             .largeFileAlertThreshold: 200 * pow(1024, 2),  // 200 MB

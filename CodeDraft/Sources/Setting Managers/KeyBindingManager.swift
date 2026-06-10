@@ -274,15 +274,11 @@ import URLUtils
                  #selector((any ThemeChanging).changeTheme),
                  #selector(Document.changeLineEnding(_:)),
                  #selector((any SnippetInsertable).insertSnippet),
-                 #selector(ScriptManager.launchScript),
                  #selector(AppDelegate.openHelpAnchor),
                  #selector(NSDocument.saveAs),
                  #selector(NSWindow.makeKeyAndOrderFront),  // documents in Window menu
                  #selector(NSApplication.showHelp):
                 return false
-                
-            case #selector(NSTextView.performTextFinderAction):
-                return menuItem.tag != TextFinder.Action.multipleReplace.rawValue
                 
             default: break
         }

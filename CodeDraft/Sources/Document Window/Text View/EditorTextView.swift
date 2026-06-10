@@ -167,6 +167,13 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     
     private var textHighlightColor: NSColor = .controlAccentColor
     private var instanceHighlightTask: Task<Void, any Error>?
+
+    /// The rounded-background color used to mark text-finder search matches — the theme accent
+    /// at the same 0.85 opacity the file browser uses for its emphasized selection, so search
+    /// matches read as the same vivid green as the rest of the themed chrome.
+    var searchMatchHighlightColor: NSColor {
+        (self.theme?.effectiveAccentColor ?? .controlAccentColor).withAlphaComponent(0.85)
+    }
     
     private var needsRecompletion = false
     private var isShowingCompletion = false
@@ -740,6 +747,12 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
             }
         }
         
+        // Reset the ⌘D occurrence session when the selection changes by any means other than
+        // the occurrence-selection actions themselves (which set `isSelectingOccurrence`).
+        if !self.isSelectingOccurrence {
+            self.resetOccurrenceSession()
+        }
+
         // send notification asynchronously
         // -> `self.selectedRange` may not be updated yet at this timing.
         Task { @MainActor [weak self] in
@@ -1146,6 +1159,10 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
                  #selector(inputBackSlash),
                  #selector(inputYenMark):
                 return self.isEditable
+
+            case #selector(selectNextOccurrence),
+                 #selector(selectAllOccurrences):
+                return !self.string.isEmpty
             
             case #selector(selectColumnUp):
                 if let menuItem = item as? NSMenuItem {

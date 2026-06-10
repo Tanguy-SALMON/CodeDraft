@@ -555,7 +555,6 @@ private extension NSToolbarItem.Identifier {
     static let emojiAndSymbols = Self(Self.prefix + "emojiAndSymbols")
     static let fonts = Self(Self.prefix + "fonts")
     static let find = Self(Self.prefix + "find")
-    static let print = Self(Self.prefix + "print")
     static let share = Self(Self.prefix + "share")
     static let runner = Self(Self.prefix + "runner")
 }
@@ -619,7 +618,6 @@ extension DocumentWindowController: NSToolbarDelegate {
             .emojiAndSymbols,
             .fonts,
             .find,
-            .print,
             .runner,
             .writingToolsItemIdentifier,
             .share,
@@ -999,17 +997,6 @@ extension DocumentWindowController: NSToolbarDelegate {
                 item.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: item.label)
                 item.action = #selector(performTextFinderAction)
                 item.tag = TextFinder.Action.showFindInterface.rawValue
-                return item
-                
-            case .print:
-                let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-                item.isBordered = true
-                item.label = String(localized: "Toolbar.print.label",
-                                    defaultValue: "Print", table: "Document")
-                item.toolTip = String(localized: "Toolbar.print.tooltip",
-                                      defaultValue: "Print document", table: "Document")
-                item.image = NSImage(systemSymbolName: "printer", accessibilityDescription: item.label)
-                item.action = #selector(NSDocument.printDocument)
                 return item
                 
             case .share:

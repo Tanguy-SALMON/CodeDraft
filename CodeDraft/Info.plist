@@ -136,8 +136,6 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>${PRODUCT_NAME} needs your approval to control other applications with AppleScript.</string>
-	<key>NSAppleScriptEnabled</key>
-	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2005-2009 nakamuxu
 © 2011, 2014 usami-k
@@ -197,8 +195,6 @@
 			<string>Any</string>
 		</dict>
 	</dict>
-	<key>OSAScriptingDefinition</key>
-	<string>$(PRODUCT_NAME).sdef</string>
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>SUPublicEDKey</key>

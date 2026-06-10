@@ -271,19 +271,17 @@ private struct ActionCommandView: View {
 private extension ActionCommand.Kind {
     
     var systemImage: String {
-        
+
         switch self {
             case .command: "filemenu.and.selection"
-            case .script: "applescript.fill"
         }
     }
-    
-    
+
+
     var label: String {
-        
+
         switch self {
             case .command: String(localized: "Command", table: "CommandBar", comment: "command type")
-            case .script: String(localized: "Script", table: "CommandBar", comment: "command type")
         }
     }
 }
@@ -331,7 +329,7 @@ private extension Color {
                 .init(string: "Fortran", ranges: []),
               ],
               score: 0),
-        .init(command: .init(kind: .script, title: "Run Script",
+        .init(command: .init(kind: .command, title: "Run Script",
                              paths: ["Script"],
                              shortcut: Shortcut("R", modifiers: .command),
                              action: #selector(NSResponder.yank)),

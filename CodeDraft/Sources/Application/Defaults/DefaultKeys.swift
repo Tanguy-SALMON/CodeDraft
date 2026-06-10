@@ -121,23 +121,6 @@ extension DefaultKeys {
     // Favorites
     static let favoriteFiles = DefaultKey<[Data]>("favoriteFiles")
     
-    // Donation
-    static let donationBadgeType = RawRepresentableDefaultKey<BadgeType>("donationBadgeType")
-    
-    // print
-    static let printFontSize = DefaultKey<Double>("printFontSize")
-    static let printTheme = DefaultKey<String?>("printTheme")
-    static let printBackground = DefaultKey<Bool>("printBackground")
-    static let printHeaderAndFooter = DefaultKey<Bool>("printHeaderAndFooter")
-    static let primaryHeaderContent = RawRepresentableDefaultKey<PrintInfoType>("headerOneStringIndex")
-    static let primaryHeaderAlignment = RawRepresentableDefaultKey<AlignmentType>("headerOneAlignIndex")
-    static let secondaryHeaderContent = RawRepresentableDefaultKey<PrintInfoType>("headerTwoStringIndex")
-    static let secondaryHeaderAlignment = RawRepresentableDefaultKey<AlignmentType>("headerTwoAlignIndex")
-    static let primaryFooterContent = RawRepresentableDefaultKey<PrintInfoType>("footerOneStringIndex")
-    static let primaryFooterAlignment = RawRepresentableDefaultKey<AlignmentType>("footerOneAlignIndex")
-    static let secondaryFooterContent = RawRepresentableDefaultKey<PrintInfoType>("footerTwoStringIndex")
-    static let secondaryFooterAlignment = RawRepresentableDefaultKey<AlignmentType>("footerTwoAlignIndex")
-    
     // find panel
     static let findHistory = DefaultKey<[String]>("findHistory")
     static let replaceHistory = DefaultKey<[String]>("replaceHistory")
@@ -154,6 +137,9 @@ extension DefaultKeys {
     static let findRegexIsMultiline = DefaultKey<Bool>("findRegexIsMultiline")
     static let findRegexUsesUnicodeBoundaries = DefaultKey<Bool>("regexUsesUnicodeBoundaries")
     static let findRegexUnescapesReplacementString = DefaultKey<Bool>("regexUnescapesReplacementString")
+    static let findPreservesCase = DefaultKey<Bool>("findPreservesCase")
+    static let findInterpretsEscapes = DefaultKey<Bool>("findInterpretsEscapes")
+    static let findInAllDocuments = DefaultKey<Bool>("findInAllDocuments")
     static let folderFindUsesRegularExpression = DefaultKey<Bool>("folderFindUsesRegularExpression")
     static let folderFindIgnoresCase = DefaultKey<Bool>("folderFindIgnoresCase")
     static let folderFindIncludesHiddenFiles = DefaultKey<Bool>("folderFindIncludesHiddenFiles")
@@ -178,11 +164,7 @@ extension DefaultKeys {
     static let selectedInspectorPaneIndex = DefaultKey<Int>("selectedInspectorPaneIndex")
     static let recentSyntaxNames = DefaultKey<[String]>("recentStyleNames")
     static let showStatusBar = DefaultKey<Bool>("showStatusArea")
-    static let showNavigationBar = DefaultKey<Bool>("showNavigationBar")
     static let splitViewVertical = DefaultKey<Bool>("splitViewVertical")
-    static let consoleFontSize = DefaultKey<Double>("consoleFontSize")
-    static let findResultViewFontSize = DefaultKey<Double>("findResultViewFontSize")
-    static let selectedMultipleReplaceSettingName = DefaultKey<String?>("selectedMultipleReplaceSettingName")
     static let regexPatternSortHistory = DefaultKey<[String]>("regexPatternSortHistory")
     
     // hidden settings

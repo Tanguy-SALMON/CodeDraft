@@ -28,13 +28,7 @@ import Defaults
 import SemanticVersioning
 
 struct GeneralSettingsView: View {
-    
-#if SPARKLE
-    var showsUpdaterSettings = true
-#else
-    var showsUpdaterSettings = false
-#endif
-    
+
     @Namespace private var accessibility
     
     @Environment(\.locale) private var locale
@@ -206,11 +200,6 @@ struct GeneralSettingsView: View {
                 }
             }
             
-            if self.showsUpdaterSettings {
-                Divider()
-                UpdaterView()
-            }
-            
             HStack {
                 Spacer()
                 HelpLink(anchor: "settings_general")
@@ -222,25 +211,6 @@ struct GeneralSettingsView: View {
             self.commandLineToolURL = manager.linkURL
         }
         .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-
-private struct UpdaterView: View {
-    
-    @AppStorage("SUEnableAutomaticChecks") private var enableAutomaticUpdateChecks: Bool = true
-    
-    
-    var body: some View {
-        
-        GridRow {
-            Text("Software update:", tableName: "GeneralSettings")
-                .gridColumnAlignment(.trailing)
-            
-            VStack(alignment: .leading) {
-                Toggle(String(localized: "Check for updates automatically", table: "GeneralSettings"), isOn: $enableAutomaticUpdateChecks)
-            }
-        }
     }
 }
 
@@ -350,11 +320,6 @@ private extension DocumentConflictOption {
 // MARK: - Preview
 
 #Preview {
-    GeneralSettingsView(showsUpdaterSettings: false)
-        .scenePadding()
-}
-
-#Preview("with Sparkle") {
-    GeneralSettingsView(showsUpdaterSettings: true)
+    GeneralSettingsView()
         .scenePadding()
 }

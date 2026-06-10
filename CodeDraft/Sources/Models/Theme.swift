@@ -125,16 +125,11 @@ struct Theme: Equatable, Sendable {
     }
     
     
-    /// The selection color to use.
+    /// The selection color to use — always the theme accent at 35 % so it stays consistent
+    /// with the UI chrome and is clearly visible on dark backgrounds.
     var selectionColor: NSColor {
 
-        // When the theme relies on the (faint) system selection, tint the selection with the
-        // theme accent instead so the highlighted text stays clearly visible on dark themes.
-        if self.selection.usesSystemSetting {
-            return self.effectiveAccentColor.withAlphaComponent(0.35)
-        }
-
-        return self.selection.color(systemColor: .selectedTextBackgroundColor, forDark: self.isDarkTheme)
+        self.effectiveAccentColor.withAlphaComponent(0.35)
     }
     
     

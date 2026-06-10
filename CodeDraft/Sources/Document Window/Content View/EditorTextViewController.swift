@@ -56,6 +56,8 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
     private let findBarModel = FindBarModel()
     private var findBarHostingView: NSHostingView<AnyView>?
     private var findResultObserver: NotificationCenter.ObservationToken?
+    private var replaceAllObserver: NotificationCenter.ObservationToken?
+    private var allDocsCountObserver: NotificationCenter.ObservationToken?
 
     private var documentObservers: [Task<Void, Never>] = []
     private var observers: Set<AnyCancellable> = []
@@ -83,6 +85,8 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
     isolated deinit {
         self.documentObservers.forEach { $0.cancel() }
         self.findResultObserver = nil
+        self.replaceAllObserver = nil
+        self.allDocsCountObserver = nil
 
         // detach layoutManager safely
         guard
@@ -168,6 +172,10 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
 
             defaults.publisher(for: .showsMinimap, initial: true)
                 .assign(to: \.isEnabled, on: self.minimapView),
+            defaults.publisher(for: .showsMinimap, initial: true)
+                .sink { [weak self] showsMinimap in
+                    self?.textView.enclosingScrollView?.hasVerticalScroller = !showsMinimap
+                },
             defaults.publisher(for: .minimapWidth, initial: true)
                 .map { CGFloat($0) }
                 .assign(to: \.minimapWidth, on: self.minimapView),
@@ -262,6 +270,9 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             }, onClose: { [weak self] in
                 self?.findBarHostingView?.isHidden = true
                 self?.textView.window?.makeFirstResponder(self?.textView)
+                // Clear incremental-search highlights when the bar closes.
+                self?.textView.textFinder.performAction(.unhighlight)
+                self?.textView.updateRoundedSearchBackgroundColor(.clear, ranges: [])
             })
             let hosting = NSHostingView(rootView: AnyView(barView))
             hosting.translatesAutoresizingMaskIntoConstraints = false
@@ -271,14 +282,17 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
             // which excludes the title bar, so it never overlaps the traffic lights / title.
             let topAnchor = (self.view.window?.contentLayoutGuide as? NSLayoutGuide)?.topAnchor
                 ?? self.view.safeAreaLayoutGuide.topAnchor
+            // Anchor the bar's trailing to the text area (scrollView), not the whole view —
+            // self.view is the [lineNumber | scrollView | minimap] stack, so anchoring to the
+            // view's trailing would place the bar over the minimap on the right edge.
             NSLayoutConstraint.activate([
                 hosting.topAnchor.constraint(equalTo: topAnchor, constant: 8),
-                hosting.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+                hosting.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor, constant: -20),
                 hosting.leadingAnchor.constraint(greaterThanOrEqualTo: self.view.safeAreaLayoutGuide.leadingAnchor, constant: 8),
             ])
             self.findBarHostingView = hosting
 
-            // Subscribe to find results to update the bar's match count
+            // Subscribe to find results to update the bar's match count.
             let textViewID = ObjectIdentifier(textView)
             self.findResultObserver = NotificationCenter.default.addObserver(for: TextFinder.DidFindMessage.self) { [weak self] message in
                 guard message.clientIdentifier == textViewID else { return }
@@ -286,6 +300,19 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 guard result.action == .find else { return }
                 self?.findBarModel.matchCount = result.count
                 self?.findBarModel.currentMatchIndex = result.currentMatchIndex
+            }
+
+            // Subscribe to replace-all completions to show the transient "Replaced N" toast.
+            self.replaceAllObserver = NotificationCenter.default.addObserver(for: TextFinder.DidReplaceAllMessage.self) { [weak self] message in
+                guard message.clientIdentifier == textViewID else { return }
+                self?.findBarModel.replaceAllCount = message.count
+            }
+
+            // Subscribe to all-documents aggregated match counts.
+            self.allDocsCountObserver = NotificationCenter.default.addObserver(for: TextFinder.DidAggregateAllDocsCountMessage.self) { [weak self] message in
+                guard message.clientIdentifier == textViewID else { return }
+                self?.findBarModel.allDocsMatchCount = message.totalCount
+                self?.findBarModel.allDocsFileCount = message.fileCount
             }
         }
 

@@ -176,7 +176,7 @@ struct WindowSettingsView: View {
                     }
                 }
             }
-            
+
             GridRow {
                 Text("Current line:", tableName: "WindowSettings")
                     .gridColumnAlignment(.trailing)

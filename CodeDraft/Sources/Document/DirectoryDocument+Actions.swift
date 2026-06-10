@@ -43,9 +43,7 @@ extension DirectoryDocument {
                  #selector(browseVersions),
                  #selector(lock(_:)),
                  #selector(unlock(_:)),
-                 #selector(runPageLayout),
-                 #selector(printDocument),
-                 #selector(changeEncoding),
+#selector(changeEncoding),
                  #selector(changeLineEnding),
                  #selector(toggleEditable):
                 // -> PreviewDocument doesn't support file manipulation.
@@ -125,18 +123,6 @@ extension DirectoryDocument {
         
         assertionFailure()
         self.currentDocument?.unlock(sender)
-    }
-    
-    
-    override func runPageLayout(_ sender: Any?) {
-        
-        self.currentDocument?.runPageLayout(sender)
-    }
-    
-    
-    override func printDocument(_ sender: Any?) {
-        
-        self.currentDocument?.printDocument(sender)
     }
     
     

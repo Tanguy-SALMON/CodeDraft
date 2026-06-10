@@ -81,12 +81,6 @@ extension Logger {
     }
 
 
-    private enum BundleIdentifier {
-
-        static let scriptEditor = "com.apple.ScriptEditor2"
-    }
-
-
     // MARK: Public Properties
 
     var needsRelaunch = false
@@ -103,7 +97,6 @@ extension Logger {
 
     private lazy var settingsWindowController = SettingsWindowController<SettingsPane>()
     private weak var aboutPanel: NSPanel?
-    private weak var whatsNewPanel: NSPanel?
     private weak var exportSettingsPanel: NSPanel?
 
     @IBOutlet private weak var encodingsMenu: NSMenu?
@@ -112,8 +105,6 @@ extension Logger {
     @IBOutlet private weak var themesMenu: NSMenu?
     @IBOutlet private weak var normalizationMenu: NSMenu?
     @IBOutlet private weak var snippetMenu: NSMenu?
-    @IBOutlet private weak var multipleReplaceMenu: NSMenu?
-    @IBOutlet private weak var scriptMenu: NSMenu?
 
 
     // MARK: Lifecycle
@@ -161,9 +152,6 @@ extension Logger {
         // tint every control with the active theme's accent color (overrides the system accent)
         self.applyThemeAccent()
 
-        #if SPARKLE
-        UpdaterManager.shared.setup()
-        #endif
     }
 
 
@@ -178,11 +166,6 @@ extension Logger {
         NSTouchBar.isAutomaticCustomizeTouchBarMenuItemEnabled = true
 
         let lastVersion = UserDefaults.standard[.lastVersion].flatMap(Int.init)
-
-        // show What's New panel for the latest minor update
-        if let lastVersion, lastVersion < NewFeature.buildNumber {
-            self.showWhatsNew(nil)
-        }
 
         // store the latest version
         // -> Migration processes should be completed up to this point.
@@ -350,16 +333,6 @@ extension Logger {
     }
 
 
-    /// Shows the What's New panel.
-    @IBAction func showWhatsNew(_ sender: Any?) {
-
-        let panel = self.whatsNewPanel ?? NSPanel(view: WhatsNewView())
-        panel.makeKeyAndOrderFront(sender)
-
-        self.whatsNewPanel = panel
-    }
-
-
     /// Shows the Settings window.
     @IBAction func showSettingsWindow(_ sender: Any?) {
 
@@ -491,25 +464,6 @@ extension Logger {
 
         self.settingsWindowController.openPane(.format)
         FormatSettingsView.Presentation.shared.requestEncodingList()
-    }
-
-
-    /// Shows console panel.
-    @IBAction func showConsolePanel(_ sender: Any?) {
-
-        ConsolePanelController.shared.showWindow(sender)
-    }
-
-
-    /// Opens OSA script dictionary in Script Editor.
-    @IBAction func openAppleScriptDictionary(_ sender: Any?) {
-
-        guard let scriptEditorURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: BundleIdentifier.scriptEditor) else { return }
-
-        let appURL = Bundle.main.bundleURL
-        let configuration = NSWorkspace.OpenConfiguration()
-
-        NSWorkspace.shared.open([appURL], withApplicationAt: scriptEditorURL, configuration: configuration)
     }
 
 
@@ -770,7 +724,10 @@ extension Logger {
     /// Prepares the main menu.
     private func prepareMainMenu() {
 
-        assert(NSApp.mainMenu != nil)
+        // Don't crash the launch if the main menu somehow failed to load — degrade gracefully.
+        guard NSApp.mainMenu != nil else {
+            return Logger.app.error("Main menu is not loaded; skipping menu preparation.")
+        }
 
         guard self.menuUpdateObservers.isEmpty else { return assertionFailure() }
 
@@ -786,7 +743,11 @@ extension Logger {
 
         self.syntaxesMenu?.delegate = self
 
-        self.updateEncodingMenu(self.encodingsMenu!)
+        if let encodingsMenu = self.encodingsMenu {
+            self.updateEncodingMenu(encodingsMenu)
+        } else {
+            Logger.app.error("Encodings menu outlet is not connected.")
+        }
 
         self.lineEndingsMenu?.items = LineEnding.allCases.map { lineEnding in
             let item = NSMenuItem()
@@ -831,28 +792,13 @@ extension Logger {
                 }
             },
 
-            Task { [weak self] in
-                for await names in Observations({ ReplacementManager.shared.settingNames }) {
-                    guard let menu = self?.multipleReplaceMenu else { return }
-
-                    let manageItem = menu.items.last
-                    menu.items = names.map { name in
-                        let item = NSMenuItem()
-                        item.title = name
-                        item.action = #selector(NSTextView.performTextFinderAction)
-                        item.tag = TextFinder.Action.multipleReplace.rawValue
-                        item.representedObject = name
-                        return item
-                    } + [
-                        .separator(),
-                        manageItem!,
-                    ]
-                }
-            },
         ]
 
-        SnippetManager.shared.menu = self.snippetMenu!
-        ScriptManager.shared.menu = self.scriptMenu!
+        if let snippetMenu = self.snippetMenu {
+            SnippetManager.shared.menu = snippetMenu
+        } else {
+            Logger.app.error("Snippet menu outlet is not connected.")
+        }
 
         // build Unicode normalization menu items
         self.normalizationMenu?.items = (UnicodeNormalizationForm.standardForms + [nil] +
