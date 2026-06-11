@@ -1,0 +1,240 @@
+{
+  "attributes" : [
+    {
+      "begin" : "@\\w+",
+      "regularExpression" : true
+    }
+  ],
+  "keywords" : [
+    {
+      "begin" : "addrspace"
+    },
+    {
+      "begin" : "align"
+    },
+    {
+      "begin" : "allowzero"
+    },
+    {
+      "begin" : "and"
+    },
+    {
+      "begin" : "anyframe"
+    },
+    {
+      "begin" : "anytype"
+    },
+    {
+      "begin" : "asm"
+    },
+    {
+      "begin" : "async"
+    },
+    {
+      "begin" : "await"
+    },
+    {
+      "begin" : "break"
+    },
+    {
+      "begin" : "callconv"
+    },
+    {
+      "begin" : "catch"
+    },
+    {
+      "begin" : "comptime"
+    },
+    {
+      "begin" : "const"
+    },
+    {
+      "begin" : "continue"
+    },
+    {
+      "begin" : "defer"
+    },
+    {
+      "begin" : "else"
+    },
+    {
+      "begin" : "enum"
+    },
+    {
+      "begin" : "error"
+    },
+    {
+      "begin" : "errdefer"
+    },
+    {
+      "begin" : "export"
+    },
+    {
+      "begin" : "extern"
+    },
+    {
+      "begin" : "fn"
+    },
+    {
+      "begin" : "for"
+    },
+    {
+      "begin" : "if"
+    },
+    {
+      "begin" : "inline"
+    },
+    {
+      "begin" : "linksection"
+    },
+    {
+      "begin" : "noalias"
+    },
+    {
+      "begin" : "noinline"
+    },
+    {
+      "begin" : "nosuspend"
+    },
+    {
+      "begin" : "opaque"
+    },
+    {
+      "begin" : "or"
+    },
+    {
+      "begin" : "orelse"
+    },
+    {
+      "begin" : "packed"
+    },
+    {
+      "begin" : "pub"
+    },
+    {
+      "begin" : "resume"
+    },
+    {
+      "begin" : "return"
+    },
+    {
+      "begin" : "struct"
+    },
+    {
+      "begin" : "suspend"
+    },
+    {
+      "begin" : "switch"
+    },
+    {
+      "begin" : "test"
+    },
+    {
+      "begin" : "threadlocal"
+    },
+    {
+      "begin" : "try"
+    },
+    {
+      "begin" : "union"
+    },
+    {
+      "begin" : "unreachable"
+    },
+    {
+      "begin" : "usingnamespace"
+    },
+    {
+      "begin" : "var"
+    },
+    {
+      "begin" : "volatile"
+    },
+    {
+      "begin" : "while"
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "\\b(0x[0-9A-Fa-f_]+|0b[01_]+|0o[0-7_]+|\\d[\\d_]*\\.?[\\d_]*([eE][+-]?\\d+)?)\\b",
+      "regularExpression" : true
+    }
+  ],
+  "types" : [
+    {
+      "begin" : "anyerror"
+    },
+    {
+      "begin" : "anyopaque"
+    },
+    {
+      "begin" : "bool"
+    },
+    {
+      "begin" : "c_char"
+    },
+    {
+      "begin" : "c_int"
+    },
+    {
+      "begin" : "c_long"
+    },
+    {
+      "begin" : "c_uint"
+    },
+    {
+      "begin" : "comptime_float"
+    },
+    {
+      "begin" : "comptime_int"
+    },
+    {
+      "begin" : "f16"
+    },
+    {
+      "begin" : "f32"
+    },
+    {
+      "begin" : "f64"
+    },
+    {
+      "begin" : "f80"
+    },
+    {
+      "begin" : "f128"
+    },
+    {
+      "begin" : "isize"
+    },
+    {
+      "begin" : "noreturn"
+    },
+    {
+      "begin" : "type"
+    },
+    {
+      "begin" : "usize"
+    },
+    {
+      "begin" : "void"
+    },
+    {
+      "begin" : "\\b[iu]\\d+\\b",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "false"
+    },
+    {
+      "begin" : "null"
+    },
+    {
+      "begin" : "true"
+    },
+    {
+      "begin" : "undefined"
+    }
+  ]
+}

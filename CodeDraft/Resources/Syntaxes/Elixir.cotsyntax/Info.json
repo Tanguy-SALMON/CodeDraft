@@ -1,0 +1,18 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "ex",
+      "exs"
+    ],
+    "interpreters" : [
+      "elixir"
+    ]
+  },
+  "kind" : "code",
+  "metadata" : {
+    "author" : "CodeDraft",
+    "lastModified" : "2026-06-11",
+    "license" : "Same as CotEditor",
+    "version" : "1.0.0"
+  }
+}

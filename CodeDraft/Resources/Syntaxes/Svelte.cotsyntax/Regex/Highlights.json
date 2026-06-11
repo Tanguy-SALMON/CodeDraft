@@ -1,0 +1,135 @@
+{
+  "attributes" : [
+    {
+      "begin" : "\\b(bind|on|class|style|use|transition|in|out|animate|let):[\\w-]+",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "\\b[a-zA-Z-]+(?==)",
+      "regularExpression" : true
+    }
+  ],
+  "commands" : [
+    {
+      "begin" : "</?[A-Za-z][\\w-]*",
+      "regularExpression" : true
+    }
+  ],
+  "keywords" : [
+    {
+      "begin" : "\\{[#:/@][a-z]+",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "\\$[a-z]+",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "async"
+    },
+    {
+      "begin" : "await"
+    },
+    {
+      "begin" : "break"
+    },
+    {
+      "begin" : "case"
+    },
+    {
+      "begin" : "catch"
+    },
+    {
+      "begin" : "class"
+    },
+    {
+      "begin" : "const"
+    },
+    {
+      "begin" : "continue"
+    },
+    {
+      "begin" : "else"
+    },
+    {
+      "begin" : "export"
+    },
+    {
+      "begin" : "extends"
+    },
+    {
+      "begin" : "finally"
+    },
+    {
+      "begin" : "for"
+    },
+    {
+      "begin" : "from"
+    },
+    {
+      "begin" : "function"
+    },
+    {
+      "begin" : "if"
+    },
+    {
+      "begin" : "import"
+    },
+    {
+      "begin" : "in"
+    },
+    {
+      "begin" : "let"
+    },
+    {
+      "begin" : "new"
+    },
+    {
+      "begin" : "of"
+    },
+    {
+      "begin" : "return"
+    },
+    {
+      "begin" : "switch"
+    },
+    {
+      "begin" : "this"
+    },
+    {
+      "begin" : "throw"
+    },
+    {
+      "begin" : "try"
+    },
+    {
+      "begin" : "typeof"
+    },
+    {
+      "begin" : "var"
+    },
+    {
+      "begin" : "while"
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "\\b\\d+\\.?\\d*([eE][+-]?\\d+)?\\b",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "false"
+    },
+    {
+      "begin" : "null"
+    },
+    {
+      "begin" : "true"
+    },
+    {
+      "begin" : "undefined"
+    }
+  ]
+}
