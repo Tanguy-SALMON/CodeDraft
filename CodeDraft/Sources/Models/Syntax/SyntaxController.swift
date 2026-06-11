@@ -43,12 +43,19 @@ extension NSAttributedString.Key {
     
     private(set) var syntax: Syntax
     private(set) var syntaxName: String
-    
+
     var theme: Theme?
+
+    /// Whether the document is large enough that syntax highlighting is suppressed for performance.
+    private(set) var isLargeDocument = false
 
 
     // MARK: Private Properties
-    
+
+    /// The maximum content length (in UTF-16 units) to highlight. Larger documents skip highlighting entirely,
+    /// since parsing multi-megabyte files (e.g. SQL dumps) stalls typing for little benefit.
+    private let maximumHighlightLength = 4_000_000
+
     private let textStorage: NSTextStorage
     private var highlightParser: (any HighlightParsing)?
     private var outlineParser: (any OutlineParsing)?
@@ -83,9 +90,20 @@ extension NSAttributedString.Key {
     
     /// Sets up parsers and starts the initial parse.
     func setupParser() {
-        
+
         self.cancel()
-        
+
+        // Large documents skip highlighting entirely: leave the parsers nil so every
+        // downstream path (initial highlight, incremental invalidation) safely no-ops.
+        self.isLargeDocument = self.textStorage.length > self.maximumHighlightLength
+        guard !self.isLargeDocument else {
+            self.highlightParser = nil
+            self.outlineParser = nil
+            self.isReady = true
+            self.invalidRanges.clear()
+            return
+        }
+
         if let syntax = TreeSitterSyntax(name: self.syntaxName), !syntax.features.isEmpty,
            let parser = try? LanguageRegistry.shared.parser(syntax: syntax)
         {
