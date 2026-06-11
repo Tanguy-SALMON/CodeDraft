@@ -1,0 +1,26 @@
+{
+  "comment" : {
+    "blocks" : [
+      {
+        "begin" : "{% comment %}",
+        "end" : "{% endcomment %}"
+      },
+      {
+        "begin" : "<!--",
+        "end" : "-->"
+      }
+    ]
+  },
+  "stringDelimiters" : [
+    {
+      "begin" : "\"",
+      "end" : "\"",
+      "escapeCharacter" : "\\"
+    },
+    {
+      "begin" : "'",
+      "end" : "'",
+      "escapeCharacter" : "\\"
+    }
+  ]
+}

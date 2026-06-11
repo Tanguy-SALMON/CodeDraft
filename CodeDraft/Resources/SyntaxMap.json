@@ -222,6 +222,14 @@
       "julia"
     ]
   },
+  "Liquid" : {
+    "extensions" : [
+      "liquid"
+    ],
+    "interpreters" : [
+
+    ]
+  },
   "Lisp" : {
     "extensions" : [
       "lisp",

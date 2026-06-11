@@ -1,0 +1,85 @@
+{
+  "commands" : [
+    {
+      "begin" : "\\{\\{-?|-?\\}\\}|\\{%-?|-?%\\}",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "</?[A-Za-z][\\w-]*",
+      "regularExpression" : true
+    }
+  ],
+  "keywords" : [
+    { "begin" : "assign" },
+    { "begin" : "capture" },
+    { "begin" : "endcapture" },
+    { "begin" : "increment" },
+    { "begin" : "decrement" },
+    { "begin" : "if" },
+    { "begin" : "elsif" },
+    { "begin" : "else" },
+    { "begin" : "endif" },
+    { "begin" : "unless" },
+    { "begin" : "endunless" },
+    { "begin" : "case" },
+    { "begin" : "when" },
+    { "begin" : "endcase" },
+    { "begin" : "for" },
+    { "begin" : "endfor" },
+    { "begin" : "break" },
+    { "begin" : "continue" },
+    { "begin" : "cycle" },
+    { "begin" : "tablerow" },
+    { "begin" : "endtablerow" },
+    { "begin" : "paginate" },
+    { "begin" : "endpaginate" },
+    { "begin" : "include" },
+    { "begin" : "render" },
+    { "begin" : "section" },
+    { "begin" : "sections" },
+    { "begin" : "layout" },
+    { "begin" : "comment" },
+    { "begin" : "endcomment" },
+    { "begin" : "raw" },
+    { "begin" : "endraw" },
+    { "begin" : "liquid" },
+    { "begin" : "echo" },
+    { "begin" : "in" },
+    { "begin" : "contains" },
+    { "begin" : "and" },
+    { "begin" : "or" },
+    { "begin" : "with" },
+    { "begin" : "as" },
+    { "begin" : "by" },
+    { "begin" : "limit" },
+    { "begin" : "offset" },
+    { "begin" : "reversed" },
+    { "begin" : "schema" },
+    { "begin" : "endschema" },
+    { "begin" : "style" },
+    { "begin" : "endstyle" },
+    { "begin" : "stylesheet" },
+    { "begin" : "javascript" },
+    { "begin" : "form" },
+    { "begin" : "endform" }
+  ],
+  "attributes" : [
+    {
+      "begin" : "\\|\\s*[a-zA-Z_]+",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    { "begin" : "true" },
+    { "begin" : "false" },
+    { "begin" : "nil" },
+    { "begin" : "empty" },
+    { "begin" : "blank" }
+  ],
+  "numbers" : [
+    {
+      "begin" : "\\b\\d+\\.?\\d*\\b",
+      "regularExpression" : true
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "liquid"
+    ],
+    "interpreters" : []
+  },
+  "kind" : "code",
+  "metadata" : {
+    "author" : "CodeDraft",
+    "distributionURL" : "https://coteditor.com",
+    "lastModified" : "2026-06-11",
+    "license" : "Same as CotEditor",
+    "version" : "1.0.0"
+  }
+}
