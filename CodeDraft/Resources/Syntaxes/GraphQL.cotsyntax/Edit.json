@@ -1,0 +1,39 @@
+{
+  "comment" : {
+    "blocks" : [
+
+    ],
+    "inlines" : [
+      {
+        "begin" : "#"
+      }
+    ]
+  },
+  "indentation" : {
+    "blockDelimiters" : [
+      {
+        "begin" : "{",
+        "end" : "}"
+      },
+      {
+        "begin" : "[",
+        "end" : "]"
+      },
+      {
+        "begin" : "(",
+        "end" : ")"
+      }
+    ]
+  },
+  "stringDelimiters" : [
+    {
+      "begin" : "\"\"\"",
+      "end" : "\"\"\""
+    },
+    {
+      "begin" : "\"",
+      "end" : "\"",
+      "escapeCharacter" : "\\"
+    }
+  ]
+}

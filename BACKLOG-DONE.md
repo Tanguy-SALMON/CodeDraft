@@ -1,5 +1,8 @@
 # Done
 
+## GraphQL syntax highlighting
+Added a regex `.cotsyntax` grammar for GraphQL (`.graphql`, `.gql`, `.graphqls`) — colors operation/definition keywords, built-in scalars, `$variables`, `@directives`, numbers, `#` comments, and `"`/`"""` strings. Covers Shopify extension development (Functions input/run queries, Admin & Storefront API) and Magento 2's GraphQL API — the only language those stacks need that wasn't already highlighted (Liquid, PHP/`.phtml`, XML, TS/JS/Rust/TOML already shipped). `CodeDraft/Resources/Syntaxes/GraphQL.cotsyntax`.
+
 ## PRP #23 — Smart Open & Run
 Toolbar play button routes by file type instead of failing silently: scripts (`.py`/`.sh`/`.mjs`/… or any `#!` shebang) run in a terminal with the interpreter auto-detected (zero config); office/extracted docs reopen the original in their native app; everything else opens in the system-default app (HTML→browser), or reveals in Finder if CodeDraft is the default. Always saves first; always shows a frosted HUD or error sheet. `SmartRunner.swift`, `RunnerHUD.swift`, hardened `RunnerLauncher` (login shell sources rc so PATH resolves).
 > commits: `54f170d`, `8159f59`

@@ -1,0 +1,17 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "graphql",
+      "gql",
+      "graphqls"
+    ]
+  },
+  "kind" : "code",
+  "metadata" : {
+    "author" : "Tanguy Salmon",
+    "description" : "GraphQL — schema definitions and operations. Covers Shopify extensions (Functions input/run queries, Admin & Storefront API) and Magento GraphQL.",
+    "lastModified" : "2026-06-11",
+    "license" : "Apache-2.0",
+    "version" : "1.0.0"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "keywords" : [
+    {
+      "begin" : "directive"
+    },
+    {
+      "begin" : "enum"
+    },
+    {
+      "begin" : "extend"
+    },
+    {
+      "begin" : "fragment"
+    },
+    {
+      "begin" : "implements"
+    },
+    {
+      "begin" : "input"
+    },
+    {
+      "begin" : "interface"
+    },
+    {
+      "begin" : "mutation"
+    },
+    {
+      "begin" : "on"
+    },
+    {
+      "begin" : "query"
+    },
+    {
+      "begin" : "repeatable"
+    },
+    {
+      "begin" : "scalar"
+    },
+    {
+      "begin" : "schema"
+    },
+    {
+      "begin" : "subscription"
+    },
+    {
+      "begin" : "type"
+    },
+    {
+      "begin" : "union"
+    }
+  ],
+  "types" : [
+    {
+      "begin" : "Boolean"
+    },
+    {
+      "begin" : "Float"
+    },
+    {
+      "begin" : "ID"
+    },
+    {
+      "begin" : "Int"
+    },
+    {
+      "begin" : "String"
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "false"
+    },
+    {
+      "begin" : "null"
+    },
+    {
+      "begin" : "true"
+    }
+  ],
+  "variables" : [
+    {
+      "begin" : "\\$[_A-Za-z][_A-Za-z0-9]*",
+      "regularExpression" : true
+    }
+  ],
+  "attributes" : [
+    {
+      "begin" : "@[_A-Za-z][_A-Za-z0-9]*",
+      "regularExpression" : true
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "\\b-?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?\\b",
+      "regularExpression" : true
+    }
+  ]
+}
