@@ -25,6 +25,13 @@
 
 import AppKit
 import Combine
+import OSLog
+
+private extension Logger {
+    /// Lifecycle breadcrumbs for the minimap. `.notice` so they persist in `log show`
+    /// (visible in Console / `log show`, not just live streaming).
+    static let minimap = Logger(subsystem: "com.coteditor.CotEditor", category: "minimap")
+}
 
 // MARK: - MinimapView
 
@@ -37,6 +44,9 @@ import Combine
 
     private static let maxByteSize: Int = 20 * 1_024 * 1_024  // C1: 20 MB
     private static let maxLineCount: Int = 200_000              // C1: 200 000 lines
+    /// C0: same cutoff as `SyntaxController.maximumHighlightLength`. Above this the document
+    /// is "large": syntax highlighting is already off, so the minimap turns off too.
+    private static let largeDocumentThreshold: Int = 4_000_000  // C0: 4 M characters
     private static let maxReplacementCharRatio: Double = 0.01  // C3: 1 % U+FFFD
     private static let minifiedAvgLineLength: Int = 5_000      // C4: avg line > 5 000 chars
     private static let minifiedMinLines: Int = 5               // C4: < 5 lines with large size
@@ -143,6 +153,8 @@ import Combine
 
         observeTextView(textView)
         updateVisibility()
+
+        Logger.minimap.notice("MinimapView init")
     }
 
 
@@ -152,8 +164,10 @@ import Combine
 
 
     isolated deinit {
+        Logger.minimap.notice("MinimapView deinit begin")
         editDebouncer?.cancel()
         resizeDebouncer?.cancel()
+        Logger.minimap.notice("MinimapView deinit end")
     }
 
     // MARK: - View Lifecycle
@@ -281,6 +295,13 @@ import Combine
 
         let string = textStorage.string
         let charCount = string.utf16.count
+
+        // C0: large document — syntax highlighting is already disabled at this size, so the
+        // minimap (which scans the whole document to render) turns off too to save memory/CPU.
+        guard charCount <= Self.largeDocumentThreshold else {
+            Logger.minimap.notice("minimap disabled: large document (\(charCount, privacy: .public) chars > \(Self.largeDocumentThreshold, privacy: .public))")
+            return false
+        }
 
         // C6: empty / whitespace-only
         guard !string.allSatisfy(\.isWhitespace) else { return false }

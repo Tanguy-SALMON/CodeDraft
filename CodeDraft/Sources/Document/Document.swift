@@ -42,6 +42,34 @@ import URLUtils
 extension NSTextView: EditorCounter.Source { }
 
 
+private extension Logger {
+    /// Document open / memory diagnostics. `.notice`/`.error` so they persist in `log show`.
+    static let document = Logger(subsystem: "com.coteditor.CotEditor", category: "document")
+}
+
+/// Current resident memory footprint of this process in bytes (0 if unavailable).
+private func appMemoryFootprint() -> UInt64 {
+
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let result = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+        }
+    }
+    return result == KERN_SUCCESS ? info.phys_footprint : 0
+}
+
+/// Bytes formatted as a compact MB string for logs.
+private func mb(_ bytes: some BinaryInteger) -> String {
+    String(format: "%.1f MB", Double(bytes) / 1_048_576)
+}
+
+/// Content length (characters) above which a document is treated as "large" — matches
+/// `SyntaxController.maximumHighlightLength`, where syntax highlighting is switched off.
+private let largeDocumentThreshold = 4_000_000
+
+
 @Observable final class Document: DataDocument, AdditionalDocumentPreparing, EncodingChanging {
     
     // MARK: Notification Messages
@@ -322,7 +350,11 @@ extension NSTextView: EditorCounter.Source { }
         
         // [caution] This method may be called from a background thread due to concurrent-opening.
         
+        let memoryBefore = appMemoryFootprint()
         let data = try Data(contentsOf: url)  // FILE_READ
+
+        Logger.document.notice("read begin: \(url.lastPathComponent, privacy: .public) — file \(mb(data.count), privacy: .public), mem \(mb(memoryBefore), privacy: .public)")
+
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))  // FILE_READ
         let extendedAttributes = ExtendedFileAttributes(dictionary: attributes)
         let isInitialized = self.isInitialized.withLock(\.self)
@@ -345,7 +377,12 @@ extension NSTextView: EditorCounter.Source { }
         }()
         
         let (string, fileEncoding) = try String.string(data: data, decodingStrategy: strategy)
-        
+
+        // Memory / large-file diagnostics in the unified log (Console: subsystem com.coteditor.CotEditor, category "document").
+        if string.utf16.count > largeDocumentThreshold {
+            Logger.document.error("LARGE FILE: \(url.lastPathComponent, privacy: .public) — \(string.utf16.count, privacy: .public) chars (> \(largeDocumentThreshold, privacy: .public)); syntax highlighting off, mem now \(mb(appMemoryFootprint()), privacy: .public)")
+        }
+
         // .readingEncoding is only valid once
         self.readingEncoding.withLock { $0 = nil }
         
@@ -381,7 +418,10 @@ extension NSTextView: EditorCounter.Source { }
                 textView.inputContext?.discardMarkedText()
             }
             self.textStorage.replaceCharacters(in: self.textStorage.range, with: string)
-            
+
+            let memoryAfter = appMemoryFootprint()
+            Logger.document.notice("read done: \(url.lastPathComponent, privacy: .public) — mem \(mb(memoryAfter), privacy: .public) (Δ \(mb(Int64(memoryAfter) - Int64(memoryBefore)), privacy: .public))")
+
             self.fileEncoding = fileEncoding
             self.lineEnding = self.lineEndingScanner.lineEndings.majorValue() ?? self.lineEnding  // keep default if no line endings are found
             
