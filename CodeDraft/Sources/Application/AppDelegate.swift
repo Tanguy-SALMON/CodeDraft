@@ -907,67 +907,14 @@ extension AppDelegate: NSMenuDelegate {
     /// same file can't stack overlapping opens (a suspected runaway path).
     private var openingURLs = Set<URL>()
 
-    /// Small spinner shown over the status-bar icon while a long operation runs.
-    private let busySpinner = NSProgressIndicator()
-    private var showSpinnerWork: DispatchWorkItem?
-
-
     init(frame: NSRect, menu: NSMenu) {
 
         self.dropMenu = menu
         super.init(frame: frame)
         self.registerForDraggedTypes([.fileURL])
-
-        self.setUpBusySpinner()
-        self.observeActivity()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-
-    /// Adds the busy spinner, centered over the status-bar icon and hidden until work runs.
-    private func setUpBusySpinner() {
-
-        self.busySpinner.style = .spinning
-        self.busySpinner.controlSize = .small
-        self.busySpinner.isDisplayedWhenStopped = false
-        self.busySpinner.translatesAutoresizingMaskIntoConstraints = false
-        self.addSubview(self.busySpinner)
-        NSLayoutConstraint.activate([
-            self.busySpinner.centerXAnchor.constraint(equalTo: self.centerXAnchor),
-            self.busySpinner.centerYAnchor.constraint(equalTo: self.centerYAnchor),
-        ])
-    }
-
-
-    /// Re-arming observation of the app-wide busy state.
-    private func observeActivity() {
-
-        withObservationTracking {
-            _ = AppActivity.shared.isBusy
-        } onChange: {
-            Task { @MainActor [weak self] in
-                self?.updateBusyIndicator()
-                self?.observeActivity()
-            }
-        }
-    }
-
-
-    /// Shows the spinner after a short delay while busy (so quick opens don't flicker);
-    /// hides it immediately once idle.
-    private func updateBusyIndicator() {
-
-        self.showSpinnerWork?.cancel()
-
-        guard AppActivity.shared.isBusy else {
-            return self.busySpinner.stopAnimation(nil)
-        }
-
-        let work = DispatchWorkItem { [weak self] in self?.busySpinner.startAnimation(nil) }
-        self.showSpinnerWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
-    }
 
 
     override func mouseDown(with event: NSEvent) {
@@ -977,9 +924,6 @@ extension AppDelegate: NSMenuDelegate {
 
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-
-        // Refuse new drops while a long operation is already running — the cursor shows "no drop".
-        guard !AppActivity.shared.isBusy else { return [] }
 
         // Read the pasteboard exactly once per drag session.
         self.acceptsCurrentDrag = self.hasFileURLs(in: sender)
@@ -1001,14 +945,6 @@ extension AppDelegate: NSMenuDelegate {
 
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-
-        // Refuse the drop outright while busy so a slow open (e.g. an .xlsx extraction)
-        // can't be piled on with more work.
-        guard !AppActivity.shared.isBusy else {
-            Logger.drop.notice("drop refused — app busy")
-            NSSound.beep()
-            return false
-        }
 
         defer { self.acceptsCurrentDrag = false }
         let urls = sender.draggingPasteboard
