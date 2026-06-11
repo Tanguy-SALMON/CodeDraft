@@ -37,6 +37,7 @@ import StringUtils
 extension Logger {
 
     static let app = Logger(subsystem: "com.coteditor.CotEditor", category: "application")
+    static let drop = Logger(subsystem: "com.coteditor.CotEditor", category: "drop")
 }
 
 
@@ -900,6 +901,10 @@ extension AppDelegate: NSMenuDelegate {
     /// balloon memory without ever opening a window.
     private var acceptsCurrentDrag = false
 
+    /// URLs whose open is currently in flight, so a repeated/duplicate drop of the
+    /// same file can't stack overlapping opens (a suspected runaway path).
+    private var openingURLs = Set<URL>()
+
 
     init(frame: NSRect, menu: NSMenu) {
 
@@ -943,12 +948,29 @@ extension AppDelegate: NSMenuDelegate {
         defer { self.acceptsCurrentDrag = false }
         let urls = sender.draggingPasteboard
             .readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        Logger.drop.notice("drop: \(urls.count, privacy: .public) url(s): \(urls.map(\.lastPathComponent).joined(separator: ", "), privacy: .public)")
         guard !urls.isEmpty else { return false }
 
+        // Skip any URL whose open is still in flight — guards against a duplicate/looping drop.
+        let fresh = urls.filter { self.openingURLs.insert($0).inserted }
+        if fresh.isEmpty {
+            Logger.drop.notice("drop ignored — all url(s) already opening")
+            return true
+        }
+
         NSApp.activate(ignoringOtherApps: true)
-        for url in urls {
+        for url in fresh {
+            Logger.drop.notice("open begin: \(url.path, privacy: .public)")
             // a directory URL opens as a DirectoryDocument (project mode); a file opens normally
-            Task { _ = try? await NSDocumentController.shared.openDocument(withContentsOf: url, display: true) }
+            Task {
+                do {
+                    _ = try await NSDocumentController.shared.openDocument(withContentsOf: url, display: true)
+                    Logger.drop.notice("open done: \(url.lastPathComponent, privacy: .public)")
+                } catch {
+                    Logger.drop.error("open FAILED: \(url.lastPathComponent, privacy: .public) — \(error.localizedDescription, privacy: .public)")
+                }
+                self.openingURLs.remove(url)
+            }
         }
         return true
     }

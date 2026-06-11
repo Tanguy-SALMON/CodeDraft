@@ -28,6 +28,7 @@ import AppKit
 import Combine
 import SwiftUI
 import UniformTypeIdentifiers
+import OSLog
 import Defaults
 import StringUtils
 import URLUtils
@@ -89,7 +90,9 @@ protocol AdditionalDocumentPreparing: NSDocument {
     // MARK: Document Controller Methods
     
     override func openDocument(withContentsOf url: URL, display displayDocument: Bool) async throws -> (NSDocument, Bool) {
-        
+
+        Logger.drop.notice("openDocument: \(url.lastPathComponent, privacy: .public) (isDir=\((try? url.isDirectory) == true, privacy: .public))")
+
         defer {
             // remove options selected in the open panel after the document opening flow finishes
             PendingOpenOptions.remove(for: url)
@@ -107,7 +110,9 @@ protocol AdditionalDocumentPreparing: NSDocument {
         if url.isFileURL {
             let binaryKind = BinaryFileDetector.classify(url)
             if binaryKind.isExtractable {
+                Logger.drop.notice("binary extract: \(url.lastPathComponent, privacy: .public) kind=\(String(describing: binaryKind), privacy: .public)")
                 let directoryDocument = try await self.openBinaryFile(url, kind: binaryKind, display: displayDocument)
+                Logger.drop.notice("binary extract done: \(url.lastPathComponent, privacy: .public)")
                 return (directoryDocument, false)
             }
         }
