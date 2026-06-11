@@ -523,10 +523,13 @@ private extension Logger {
         let contentBounds = clipView.bounds
         let documentHeight = scrollView.documentView?.frame.height ?? 0
         let viewHeight = bounds.height
+        let contentHeight = minimapContentHeight
 
-        guard documentHeight > 0 else { return }
+        guard documentHeight > 0, contentHeight > 0 else { return }
 
-        let ratio = viewHeight / documentHeight
+        // Map the scroll position into the region the blocks actually occupy (`contentHeight`),
+        // not the full strip — otherwise on short documents the indicator roams blank space.
+        let ratio = contentHeight / documentHeight
         let indicatorH = max(contentBounds.height * ratio, 2)
         // The view is non-flipped (origin bottom-left) but the overview is drawn line-0-at-top.
         // Map the scrolled offset (measured from the document top) to a top-anchored rect.
@@ -550,6 +553,16 @@ private extension Logger {
         max(1.0, min(4.0, viewHeight / CGFloat(max(1, cachedLineCount))))
     }
 
+    /// The pixel height actually occupied by the rendered overview, top-anchored.
+    ///
+    /// Rows are clamped to `[1, 4]`px, so a short document fills only the top of the strip and
+    /// leaves blank space below. The viewport overlay and click mapping map against *this* height
+    /// (not the full strip) so the indicator and click targets stay aligned with the drawn blocks.
+    private var minimapContentHeight: CGFloat {
+        let rowH = effectiveRowHeight(viewHeight: bounds.height)
+        return min(bounds.height, CGFloat(max(1, cachedLineCount)) * rowH)
+    }
+
     /// Returns the minimap background: theme bg blended ~6% toward opposite luminance.
     private func minimapBackground(for theme: Theme) -> NSColor {
         let bg = theme.background.color
@@ -564,10 +577,12 @@ private extension Logger {
         guard let textView,
               let scrollView = textView.enclosingScrollView else { return 0 }
         let documentHeight = scrollView.documentView?.frame.height ?? 0
-        let viewHeight = bounds.height
-        guard viewHeight > 0 else { return 0 }
+        let contentHeight = minimapContentHeight
+        guard contentHeight > 0 else { return 0 }
         // Non-flipped view (y=0 at bottom) → invert so the strip top maps to the document top.
-        return (viewHeight - minimapY) * documentHeight / viewHeight
+        // Map within the occupied block region; clicks in the blank area below clamp to the end.
+        let yFromTop = max(0, min(bounds.height - minimapY, contentHeight))
+        return yFromTop / contentHeight * documentHeight
     }
 
     /// Scrolls the text view so that `docY` is vertically centered in the visible area.
