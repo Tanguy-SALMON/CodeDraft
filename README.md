@@ -20,12 +20,14 @@ Differences from CotEditor (see [FEATURES.md](FEATURES.md) for the full referenc
 - **Reformat code** — Ctrl+Opt+F (Format ▸ Reformat Code) beautifies the current document, routed by language: XML and JSON reformat natively (no tools to install); HTML/JS/CSS/Markdown/YAML use `prettier`, PHP uses `php-cs-fixer`/`phpcbf` (PSR-12), plus `clang-format`, `gofmt`, `rustfmt`, `black`. External tools are resolved from your login-shell PATH (with a `npx -y prettier` fallback) and a clear "install X" message when missing; the whole reformat is one undo step.
 - **Line endings** — When a file mixes line endings, the alert lets you pick the target style — Unix/macOS/Linux (LF), Windows (CRLF), or Classic Mac OS (CR) — instead of forcing the most common one.
 - **AI chat** — A Claude chat panel in the inspector (first tab), backed by the local Claude Code CLI run as a subprocess. Requires the `claude` command on your PATH; the local build disables the App Sandbox so it can be spawned.
-- **Open archives and documents** — Opening a `.zip`, `.tar.gz`, `.deb`, `.jar`, `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.odt`, `.epub`, or similar file extracts it and opens it as a project. Office and PDF files are also converted to text: Word to text, Excel to CSV per sheet, PowerPoint to slide text, PDF to page text.
+- **Open archives and documents** — Opening a `.zip`, `.gz`, `.tar.gz`, `.deb`, `.jar`, `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.odt`, `.epub`, or similar file extracts it and opens it as a project. Single-file gzips such as `.sql.gz` are decompressed and opened directly. Office and PDF files are also converted to text: Word to text, Excel to CSV per sheet, PowerPoint to slide text, PDF to page text.
 - **Fonts** — The font picker lists a fixed set of monospace fonts (JetBrains Mono, Fira Code, Source Code Pro, Hack, Cascadia, Monaspace, Commit Mono, Geist Mono, Departure Mono). See [FONTS.md](FONTS.md) to install them.
 - **Editor grid** — Optional graph-paper grid with square cells, colored from the theme.
 - **Minimap** — A VS Code-style scaled overview of the document on the right edge; on by default, toggle in Settings → Window.
+- **Large files** — Above ~4 MB, syntax highlighting and the minimap switch off automatically so typing stays responsive on very large files (logs, SQL dumps); line numbers and editing keep working.
+- **Busy indicator** — Long operations — extracting a large archive or Office file, opening a big document — show a loading HUD, and drag-and-drop onto the menu-bar item is refused until the work finishes.
 - **Shortcuts** — Reworked key bindings with conflicts removed; a reference is available with Cmd+Shift+/.
-- **Syntax highlighting** — Tree-sitter grammars for 16 languages are vendored in-tree (Bash, C, C++, CSS, Go, HTML, Java, JavaScript, Lua, Make, Markdown, PHP, Python, Rust, Swift, TypeScript). SQL, Scala, LaTeX, Kotlin, C#, and Ruby were dropped to shrink the binary (−34 MB). Other languages fall back to CotEditor's bundled regex definitions (~70 `.cotsyntax` grammars), including a **GraphQL** grammar (`.graphql`, `.gql`, `.graphqls`) added for Shopify extension (Functions, Admin/Storefront API) and Magento development.
+- **Syntax highlighting** — Tree-sitter grammars for 16 languages are vendored in-tree for rich highlighting (Bash, C, C++, CSS, Go, HTML, Java, JavaScript, Lua, Make, Markdown, PHP, Python, Rust, Swift, TypeScript). The SQL, Scala, LaTeX, Kotlin, C#, and Ruby tree-sitter parsers were dropped to shrink the binary (−34 MB). About 70 more languages highlight through CotEditor's bundled regex definitions (`.cotsyntax`), including SQL (restored after the tree-sitter trim) plus grammars added for this fork: **Liquid** and **GraphQL** (`.graphql`, `.gql`, `.graphqls`) for Shopify extension (Functions, Admin/Storefront API) and Magento work, and Vue, Svelte, Objective-C, Zig, Elixir, and V.
 
 ## Removed from CotEditor
 
@@ -38,6 +40,7 @@ To keep CodeDraft small and focused, these CotEditor features were removed (~10,
 - **Regular Expression Reference** — the regex cheat-sheet popover.
 - **Navigation Bar** — the symbol breadcrumb / jump-to-symbol strip below the toolbar.
 - **Services menu** — the macOS Services submenu and CodeDraft's own exposed services (Continuity Camera insert is kept).
+- **Edit-menu clutter** — the macOS-injected Speech, Spelling & Grammar, and AutoFill submenus, plus the Make Upper/Lower Case and Capitalize transforms (spell-check stays available in Settings → Mode and the toolbar spell-check button).
 - **Sparkle auto-updater** — not needed for a locally built fork.
 - **Donation / In-App Purchase** — the tip jar and StoreKit code.
 - **What's New panel** — the post-update changelog window.

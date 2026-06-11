@@ -70,7 +70,7 @@ Each planned or in-progress feature has a PRP (Product Requirements Proposal) in
 | 4 | Feature Cleanup — remove low-value menu items | Planned |
 | 5 | Performance — faster opens, smoother typing | Planned |
 | 6 | Logo Color Change — app icon background color | Planned |
-| 7 | Themes — remove ALL 13 stock themes, ship 9 immersive dark variants | Done |
+| 7 | Themes — remove ALL 13 stock themes, ship 12 immersive dark variants | Done |
 | 8 | Drop to Open — dropping a file opens it instead of pasting its path | Planned |
 | 9 | Logo Mushroom — replace pen with a Picasso-style cubist mushroom | Done |
 | 10 | Inline Find & Replace — VS Code-style bar, ⌘R | Planned |
@@ -84,7 +84,7 @@ Each planned or in-progress feature has a PRP (Product Requirements Proposal) in
 | 18 | Title-Bar Rename — renaming via the title popover renames the file on disk | Planned |
 | 19 | Find & Replace Upgrade — ⌘D multi-cursor, history dropdown, safe Replace-All, case-preserving | Done |
 | 20 | AI Chat Panel — Claude Code CLI chat replaces inspector tab 1 | Done |
-| 21 | Menu Declutter (Edit menu) — strip custom/system Edit-menu items, ~610 lines | Planned |
+| 21 | Menu Declutter (Edit menu) — strip custom/system Edit-menu items, ~610 lines | Partial — removed Speech, Spelling & Grammar, AutoFill, and Make Upper/Lower/Capitalize |
 | 22 | Grammar Trim — drop SQL/Scala/LaTeX/Kotlin/C#/Ruby tree-sitter grammars (−34 MB) | Done |
 | 23 | Smart Open & Run — play button routes by file type (run scripts / open in matching app), always saves first + gives feedback | Done |
 | 24 | Reformat Code — beautify minified files; routes by language (native XML/JSON, prettier, php-cs-fixer, clang-format…), one-step undo | Planned |

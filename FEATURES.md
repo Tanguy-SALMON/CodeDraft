@@ -22,8 +22,9 @@ around a dark, keyboard-driven, "do the obvious thing" workflow.
 - **Editor grid.** Optional graph-paper grid with square cells, colored from the
   theme.
 - **Minimap.** VS Code-style scaled document overview on the right edge; on by
-  default, shown only when the content overflows the window. Toggle in
-  Settings → Window.
+  default, shown only when the content overflows the window, and switched off
+  automatically on very large files (see [Syntax Highlighting](#syntax-highlighting)).
+  Toggle in Settings → Window.
 - **Fonts.** The picker offers a curated set of monospace fonts (JetBrains Mono,
   Fira Code, Source Code Pro, Hack, Cascadia, Monaspace, Commit Mono, Geist Mono,
   Departure Mono). See [FONTS.md](FONTS.md) to install them.
@@ -100,6 +101,10 @@ step, routed by the document's language:
 
 - **Open archives.** Opening a `.zip`, `.tar.gz`, `.gz`, `.deb`, `.jar`, `.epub`,
   etc. extracts it and opens it as a project; failed extractions are recovered.
+  Single-file gzips (e.g. `.sql.gz`) are decompressed and opened directly.
+- **Busy indicator.** Long operations — extracting a large archive or Office file,
+  opening a big document — show a loading HUD, and drag-and-drop onto the menu-bar
+  item is refused until the work finishes, so a slow open can't be stacked up.
 - **Open documents as text.** `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.odt`, … are
   extracted *and* converted to readable text: Word → text, Excel → CSV per sheet,
   PowerPoint → slide text, PDF → page text.
@@ -116,10 +121,21 @@ step, routed by the document's language:
 
 ## Syntax Highlighting
 
-Tree-sitter grammars for **16 languages** are vendored in-tree (faster,
-reproducible builds): Bash, C, C++, CSS, Go, HTML, Java, JavaScript, Lua, Make,
-Markdown, PHP, Python, Rust, Swift, TypeScript. SQL, Scala, LaTeX, Kotlin, C#, and
-Ruby grammars were dropped to shrink the binary (−34 MB).
+Tree-sitter grammars for **16 languages** are vendored in-tree for rich,
+reproducible highlighting: Bash, C, C++, CSS, Go, HTML, Java, JavaScript, Lua,
+Make, Markdown, PHP, Python, Rust, Swift, TypeScript. The SQL, Scala, LaTeX,
+Kotlin, C#, and Ruby tree-sitter grammars were dropped to shrink the binary
+(−34 MB).
+
+About **70 more languages** highlight through CotEditor's bundled regex
+definitions (`.cotsyntax`), including SQL (restored after the tree-sitter trim)
+and grammars added for this fork: **Liquid** and **GraphQL** (`.graphql`, `.gql`,
+`.graphqls`) for Shopify extension / Magento work, plus Vue, Svelte,
+Objective-C, Zig, Elixir, and V.
+
+**Large files.** Above ~4 MB of text, syntax highlighting (and the minimap) turn
+off automatically so typing stays responsive on very large files — logs, SQL
+dumps, minified bundles. Line numbers and editing keep working.
 
 ## Keyboard Shortcuts (quick reference)
 
@@ -165,10 +181,14 @@ To stay small and focused (~10,000+ lines removed):
 - **Navigation Bar** — the symbol breadcrumb strip below the toolbar.
 - **Services menu** — the macOS Services submenu and CodeDraft's own exposed
   services (Continuity Camera "Take Photo / Scan Documents" insert is kept).
+- **Edit-menu clutter** — the macOS-injected Speech, Spelling & Grammar, and
+  AutoFill submenus, plus the Make Upper/Lower Case and Capitalize transforms
+  (spell-check stays in Settings → Mode and the toolbar spell-check button).
 - **Sparkle auto-updater**, **Donation / In-App Purchase**, **What's New panel**.
 - **Bundled help book** (~7.5 MB).
 - **Stock themes** (all 13, replaced by 12 dark themes).
-- **Six tree-sitter grammars** (SQL, Scala, LaTeX, Kotlin, C#, Ruby; −34 MB).
+- **Six tree-sitter grammars** (SQL, Scala, LaTeX, Kotlin, C#, Ruby; −34 MB —
+  SQL still highlights via the regex engine).
 
 ## Roadmap (planned)
 
@@ -180,7 +200,8 @@ Tracked as PRPs (see `PRP/` and the index in `CLAUDE.md`):
 - **Folder-wide line endings** — apply a chosen line-ending style across a whole
   project (a non-destructive per-project default).
 - Other planned cleanups/features: Silent Close (auto-archive drafts), Draft
-  Search panel, Title-Bar Rename, Edit-menu declutter, performance pass.
+  Search panel, Title-Bar Rename, deeper Edit-menu declutter (custom items; the
+  noisy system submenus are already gone), and a broader performance pass.
 
 ---
 
