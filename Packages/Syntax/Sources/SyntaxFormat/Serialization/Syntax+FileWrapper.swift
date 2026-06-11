@@ -34,7 +34,6 @@ public import Foundation
 /// Swift.cotsyntax/
 /// ├─ Info.json
 /// ├─ Edit.json
-/// ├─ Completion.json
 /// └─ Regex/
 ///     ├─ Highlights.json
 ///     └─ Outlines.json
@@ -62,8 +61,7 @@ extension Syntax {
         
         static let info = "Info.json"
         static let edit = "Edit.json"
-        static let completion = "Completion.json"
-        
+
         static let regex = "Regex"
         static let highlights = "Highlights.json"
         static let outlines = "Outlines.json"
@@ -94,10 +92,7 @@ extension Syntax {
         self.stringDelimiters = edit?.stringDelimiters ?? []
         self.characterDelimiters = edit?.characterDelimiters ?? []
         self.indentation = edit?.indentation ?? .init()
-        
-        self.completions = try fileWrapper.fileWrappers?[Filename.completion]?.regularFileContents
-            .map { try decoder.decode([CompletionWord].self, from: $0) } ?? []
-        
+
         // load regex-based definition
         if let wrapper = fileWrapper.fileWrappers?[Filename.regex] {
             self.highlights = try wrapper.fileWrappers?[Filename.highlights]?.regularFileContents
@@ -133,12 +128,7 @@ extension Syntax {
                 let data = try encoder.encode(edit)
                 fileWrapper.addRegularFile(withContents: data, preferredFilename: Filename.edit)
             }
-            
-            if !self.completions.isEmpty {
-                let data = try encoder.encode(self.completions)
-                fileWrapper.addRegularFile(withContents: data, preferredFilename: Filename.completion)
-            }
-            
+
             let hasHighlights = self.highlights.values.contains { !$0.isEmpty }
             if hasHighlights || !self.outlines.isEmpty {
                 let regexWrapper = FileWrapper(directoryWithFileWrappers: [:])

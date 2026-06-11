@@ -134,8 +134,7 @@ extension Syntax: Decodable {
         
         case outlines = "outlineMenu"
         case commentDelimiters
-        case completions
-        
+
         case filenames
         case extensions
         case interpreters
@@ -260,10 +259,7 @@ extension Syntax: Decodable {
         self.stringDelimiters = stringDelimiters
         self.characterDelimiters = characterDelimiters
         self.indentation = Indentation()
-        self.completions = try values.decodeIfPresent([KeyString].self, forKey: .completions)?
-            .compactMap(\.keyString)
-            .compactMap { CompletionWord(text: $0) } ?? []
-        
+
         self.metadata = try values.decodeIfPresent(Metadata.self, forKey: .metadata) ?? .init()
     }
     

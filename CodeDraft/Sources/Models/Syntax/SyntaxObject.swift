@@ -42,7 +42,6 @@ import SyntaxFormat
     typealias BlockComment = Item<Syntax.Comment.Block>
     typealias PairDelimiter = Item<Syntax.PairDelimiter>
     typealias BlockIndent = Item<Syntax.Delimiter>
-    typealias CompletionWord = Item<Syntax.CompletionWord>
     typealias Metadata = Syntax.Metadata
     
     
@@ -89,8 +88,7 @@ import SyntaxFormat
     var indentations: [BlockIndent] = []
     
     var outlines: [Outline] = []
-    var completions: [CompletionWord] = []
-    
+
     var filenames: [KeyString] = []
     var extensions: [KeyString] = []
     var interpreters: [KeyString] = []
@@ -140,9 +138,7 @@ extension SyntaxObject {
               stringDelimiters: self.stringDelimiters.map(\.value),
               characterDelimiters: self.characterDelimiters.map(\.value),
               indentation: .init(blockDelimiters: self.indentations.map(\.value)),
-              
-              completions: self.completions.map(\.value),
-              
+
               metadata: self.metadata)
     }
     
@@ -163,9 +159,7 @@ extension SyntaxObject {
         self.stringDelimiters = value.stringDelimiters.map { .init(value: $0) }
         self.characterDelimiters = value.characterDelimiters.map { .init(value: $0) }
         self.indentations = value.indentation.blockDelimiters.map { .init(value: $0) }
-        
-        self.completions = value.completions.map { .init(value: $0) }
-        
+
         self.extensions = value.fileMap.extensions?.map { .init(value: $0) } ?? []
         self.filenames = value.fileMap.filenames?.map { .init(value: $0) } ?? []
         self.interpreters = value.fileMap.interpreters?.map { .init(value: $0) } ?? []
@@ -254,15 +248,6 @@ extension SyntaxObject.BlockIndent {
 
 
 extension SyntaxObject.PairDelimiter {
-    
-    init() {
-        
-        self.value = .init()
-    }
-}
-
-
-extension SyntaxObject.CompletionWord {
     
     init() {
         
