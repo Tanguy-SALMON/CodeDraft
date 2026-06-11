@@ -107,7 +107,7 @@ private extension Logger {
 
     /// Scroll-position observer, kept in its own slot so re-attaching (on every
     /// `viewDidMoveToWindow`) replaces rather than stacks the subscription.
-    private var scrollObserver: AnyCancellable?
+    private var scrollObservers: Set<AnyCancellable> = []
 
     /// Cached line count, refreshed only when the overview is rebuilt, so `draw(_:)`
     /// (called on every scroll) never walks the whole document.
@@ -251,13 +251,31 @@ private extension Logger {
 
     /// Sets `isHidden` based on both gates (preference + eligibility).
     func updateVisibility() {
-        let eligible = isEligible
-        let visible = isEnabled && eligible
+        // Only show a scroll affordance at all when the content is taller than the
+        // visible editor area; if everything fits, show neither minimap nor scrollbar.
+        let overflows = contentOverflows
+        let visible = isEnabled && isEligible && overflows
         widthConstraint?.constant = visible ? minimapWidth : 0
         isHidden = !visible
+        // The minimap doubles as the scroll indicator, so show the editor's vertical
+        // scrollbar only when the content overflows AND the minimap is not displayed.
+        textView?.enclosingScrollView?.hasVerticalScroller = overflows && !visible
         if visible && overviewImage == nil {
             rebuildOverviewImage()
         }
+    }
+
+    /// Whether the document content is taller than the visible editor area (i.e. scrollable).
+    private var contentOverflows: Bool {
+        guard let textView, let scrollView = textView.enclosingScrollView else { return false }
+        // Large documents always overflow; skip the layout query (the minimap is
+        // disabled for them anyway, and forcing layout would be expensive).
+        if (textView.textStorage?.length ?? 0) > Self.largeDocumentThreshold { return true }
+        guard let layoutManager = textView.layoutManager, let container = textView.textContainer
+        else { return false }
+        layoutManager.ensureLayout(for: container)
+        let textHeight = layoutManager.usedRect(for: container).height + textView.textContainerInset.height * 2
+        return textHeight > scrollView.contentView.bounds.height + 1
     }
 
     // MARK: - Eligibility
@@ -607,14 +625,24 @@ private extension Logger {
     private func attachScrollObserver() {
         guard let scrollView = textView?.enclosingScrollView else { return }
 
-        // Enable scroll notifications on the clip view.
+        // Enable scroll + resize notifications.
         scrollView.contentView.postsBoundsChangedNotifications = true
+        scrollView.postsFrameChangedNotifications = true
 
-        // Assign into the dedicated slot so a re-attach cancels and replaces the
-        // previous subscription instead of accumulating duplicates.
-        scrollObserver = NotificationCenter.default
-            .publisher(for: NSView.boundsDidChangeNotification, object: scrollView.contentView)
-            .sink { [weak self] _ in self?.needsDisplay = true }
+        // Reassign the whole set so a re-attach cancels and replaces the previous
+        // subscriptions instead of accumulating duplicates.
+        scrollObservers = [
+            // Scroll position changed → redraw the viewport overlay.
+            NotificationCenter.default
+                .publisher(for: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+                .sink { [weak self] _ in self?.needsDisplay = true },
+
+            // Editor pane resized (window / split resize) → the visible height changed, so the
+            // content may have crossed the overflow boundary; re-evaluate minimap + scrollbar.
+            NotificationCenter.default
+                .publisher(for: NSView.frameDidChangeNotification, object: scrollView)
+                .sink { [weak self] _ in self?.updateVisibility() },
+        ]
     }
 }
 

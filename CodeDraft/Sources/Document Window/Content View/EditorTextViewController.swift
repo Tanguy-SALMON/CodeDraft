@@ -172,10 +172,6 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
 
             defaults.publisher(for: .showsMinimap, initial: true)
                 .assign(to: \.isEnabled, on: self.minimapView),
-            defaults.publisher(for: .showsMinimap, initial: true)
-                .sink { [weak self] showsMinimap in
-                    self?.textView.enclosingScrollView?.hasVerticalScroller = !showsMinimap
-                },
             defaults.publisher(for: .minimapWidth, initial: true)
                 .map { CGFloat($0) }
                 .assign(to: \.minimapWidth, on: self.minimapView),
