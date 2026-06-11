@@ -894,6 +894,12 @@ extension AppDelegate: NSMenuDelegate {
 
     private let dropMenu: NSMenu
 
+    /// Whether the current drag session carries file URLs. Computed once when the drag
+    /// enters and reused for every `draggingUpdated`, so the pasteboard is never re-read
+    /// on each hover event — repeated reads can re-materialize promised/cloud files and
+    /// balloon memory without ever opening a window.
+    private var acceptsCurrentDrag = false
+
 
     init(frame: NSRect, menu: NSMenu) {
 
@@ -913,18 +919,28 @@ extension AppDelegate: NSMenuDelegate {
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
 
-        self.hasFileURLs(in: sender) ? .copy : []
+        // Read the pasteboard exactly once per drag session.
+        self.acceptsCurrentDrag = self.hasFileURLs(in: sender)
+        return self.acceptsCurrentDrag ? .copy : []
     }
 
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
 
-        self.hasFileURLs(in: sender) ? .copy : []
+        // Reuse the cached verdict — no pasteboard access on hover.
+        self.acceptsCurrentDrag ? .copy : []
+    }
+
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+
+        self.acceptsCurrentDrag = false
     }
 
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
 
+        defer { self.acceptsCurrentDrag = false }
         let urls = sender.draggingPasteboard
             .readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         guard !urls.isEmpty else { return false }
