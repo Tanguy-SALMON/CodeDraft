@@ -1,7 +1,14 @@
 {
   "fileMap" : {
     "filenames" : [
-      ".gitignore"
+      ".gitignore",
+      ".dockerignore",
+      ".npmignore",
+      ".eslintignore",
+      ".prettierignore",
+      ".gcloudignore",
+      ".vercelignore",
+      ".helmignore"
     ]
   },
   "kind" : "code",

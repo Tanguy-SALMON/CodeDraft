@@ -1,0 +1,36 @@
+{
+  "keywords" : [
+    {
+      "begin" : "\\b(?:resource|data|provider|variable|output|module|locals|terraform|backend|provisioner|connection|dynamic|lifecycle|moved|import|check|removed)\\b",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "\\b(?:for|in|if|else|endfor|endif)\\b",
+      "regularExpression" : true
+    }
+  ],
+  "variables" : [
+    {
+      "begin" : "\\b(?:var|local|module|data|each|count|self|path|terraform)\\.[A-Za-z0-9_.\\[\\]\"*]+",
+      "regularExpression" : true
+    }
+  ],
+  "attributes" : [
+    {
+      "begin" : "^\\s*[A-Za-z_][A-Za-z0-9_-]*(?=\\s*=)",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "\\b(?:true|false|null)\\b",
+      "regularExpression" : true
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "(?<![\\w.])-?\\d+(?:\\.\\d+)?\\b",
+      "regularExpression" : true
+    }
+  ]
+}

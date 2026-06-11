@@ -1,0 +1,18 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "prisma"
+    ],
+    "filenames" : [
+      "schema.prisma"
+    ]
+  },
+  "kind" : "code",
+  "metadata" : {
+    "author" : "Tanguy Salmon",
+    "description" : "Prisma ORM schema — blocks (model, enum, datasource, generator), scalar types, and @/@@ attributes.",
+    "lastModified" : "2026-06-11",
+    "license" : "Apache-2.0",
+    "version" : "1.0.0"
+  }
+}

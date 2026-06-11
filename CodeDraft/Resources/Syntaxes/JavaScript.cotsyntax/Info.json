@@ -3,6 +3,7 @@
     "extensions" : [
       "js",
       "mjs",
+      "cjs",
       "pac"
     ]
   },

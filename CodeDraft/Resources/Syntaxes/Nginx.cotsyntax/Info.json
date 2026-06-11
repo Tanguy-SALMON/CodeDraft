@@ -1,0 +1,20 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "nginx",
+      "nginxconf"
+    ],
+    "filenames" : [
+      "nginx.conf",
+      "mime.types"
+    ]
+  },
+  "kind" : "code",
+  "metadata" : {
+    "author" : "Tanguy Salmon",
+    "description" : "Nginx web server configuration — directives, contexts (http/server/location), variables ($host), and units (10m, 30s).",
+    "lastModified" : "2026-06-11",
+    "license" : "Apache-2.0",
+    "version" : "1.0.0"
+  }
+}

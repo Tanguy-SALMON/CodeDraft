@@ -1,0 +1,15 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "log"
+    ]
+  },
+  "kind" : "general",
+  "metadata" : {
+    "author" : "Tanguy Salmon",
+    "description" : "Plain log files — severity levels (ERROR/WARN/INFO/DEBUG), ISO/clock timestamps, IP addresses, and HTTP methods. Works with app, server, and pm2 logs.",
+    "lastModified" : "2026-06-11",
+    "license" : "Apache-2.0",
+    "version" : "1.0.0"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "caddy",
+      "caddyfile"
+    ],
+    "filenames" : [
+      "Caddyfile"
+    ]
+  },
+  "kind" : "code",
+  "metadata" : {
+    "author" : "Tanguy Salmon",
+    "description" : "Caddy web server Caddyfile — directives (reverse_proxy, tls), {placeholders}, and @matchers.",
+    "lastModified" : "2026-06-11",
+    "license" : "Apache-2.0",
+    "version" : "1.0.0"
+  }
+}

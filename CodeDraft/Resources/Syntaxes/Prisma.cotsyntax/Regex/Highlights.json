@@ -1,0 +1,32 @@
+{
+  "keywords" : [
+    {
+      "begin" : "\\b(?:model|enum|datasource|generator|type|view)\\b",
+      "regularExpression" : true
+    }
+  ],
+  "types" : [
+    {
+      "begin" : "\\b(?:String|Boolean|Int|BigInt|Float|Decimal|DateTime|Json|Bytes|Unsupported)\\b",
+      "regularExpression" : true
+    }
+  ],
+  "attributes" : [
+    {
+      "begin" : "@@?[A-Za-z_][A-Za-z0-9_]*",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "\\b(?:true|false|null|env|auto|now|cuid|uuid|autoincrement|dbgenerated)\\b",
+      "regularExpression" : true
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "(?<![\\w.])-?\\d+(?:\\.\\d+)?\\b",
+      "regularExpression" : true
+    }
+  ]
+}

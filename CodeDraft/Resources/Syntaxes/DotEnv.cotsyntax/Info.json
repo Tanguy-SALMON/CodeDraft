@@ -1,0 +1,29 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "env"
+    ],
+    "filenames" : [
+      ".env",
+      ".env.local",
+      ".env.development",
+      ".env.development.local",
+      ".env.production",
+      ".env.production.local",
+      ".env.test",
+      ".env.staging",
+      ".env.example",
+      ".env.sample",
+      ".env.defaults",
+      ".envrc"
+    ]
+  },
+  "kind" : "code",
+  "metadata" : {
+    "author" : "Tanguy Salmon",
+    "description" : "Dotenv environment files (.env) — KEY=value pairs, export, ${VAR} interpolation, and comments. Common to Node, Vite, Docker, and Laravel stacks.",
+    "lastModified" : "2026-06-11",
+    "license" : "Apache-2.0",
+    "version" : "1.0.0"
+  }
+}

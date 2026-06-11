@@ -1,0 +1,17 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "tf",
+      "tfvars",
+      "hcl"
+    ]
+  },
+  "kind" : "code",
+  "metadata" : {
+    "author" : "Tanguy Salmon",
+    "description" : "Terraform / HCL — blocks (resource, module, variable), references (var./local./module.), booleans, and arguments.",
+    "lastModified" : "2026-06-11",
+    "license" : "Apache-2.0",
+    "version" : "1.0.0"
+  }
+}

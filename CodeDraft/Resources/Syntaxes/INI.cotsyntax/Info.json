@@ -2,10 +2,21 @@
   "fileMap" : {
     "extensions" : [
       "ini",
-      "url"
+      "url",
+      "service",
+      "socket",
+      "timer",
+      "target",
+      "mount",
+      "automount",
+      "path",
+      "slice",
+      "scope",
+      "swap"
     ],
     "filenames" : [
-      ".editorconfig"
+      ".editorconfig",
+      ".npmrc"
     ]
   },
   "kind" : "code",

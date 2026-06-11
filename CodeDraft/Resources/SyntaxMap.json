@@ -70,6 +70,15 @@
       "css"
     ]
   },
+  "Caddyfile" : {
+    "extensions" : [
+      "caddy",
+      "caddyfile"
+    ],
+    "filenames" : [
+      "Caddyfile"
+    ]
+  },
   "CoffeeScript" : {
     "extensions" : [
       "coffee"
@@ -117,6 +126,25 @@
       "Dockerfile"
     ]
   },
+  "DotEnv" : {
+    "extensions" : [
+      "env"
+    ],
+    "filenames" : [
+      ".env",
+      ".env.local",
+      ".env.development",
+      ".env.development.local",
+      ".env.production",
+      ".env.production.local",
+      ".env.test",
+      ".env.staging",
+      ".env.example",
+      ".env.sample",
+      ".env.defaults",
+      ".envrc"
+    ]
+  },
   "Elixir" : {
     "extensions" : [
       "ex",
@@ -157,7 +185,14 @@
   },
   "Git Ignore" : {
     "filenames" : [
-      ".gitignore"
+      ".gitignore",
+      ".dockerignore",
+      ".npmignore",
+      ".eslintignore",
+      ".prettierignore",
+      ".gcloudignore",
+      ".vercelignore",
+      ".helmignore"
     ]
   },
   "Go" : {
@@ -191,10 +226,21 @@
   "INI" : {
     "extensions" : [
       "ini",
-      "url"
+      "url",
+      "service",
+      "socket",
+      "timer",
+      "target",
+      "mount",
+      "automount",
+      "path",
+      "slice",
+      "scope",
+      "swap"
     ],
     "filenames" : [
-      ".editorconfig"
+      ".editorconfig",
+      ".npmrc"
     ]
   },
   "JSON" : {
@@ -218,6 +264,7 @@
     "extensions" : [
       "js",
       "mjs",
+      "cjs",
       "pac"
     ]
   },
@@ -247,6 +294,11 @@
     ],
     "interpreters" : [
       "sbcl"
+    ]
+  },
+  "Log" : {
+    "extensions" : [
+      "log"
     ]
   },
   "Lua" : {
@@ -302,6 +354,16 @@
       "mojo"
     ]
   },
+  "Nginx" : {
+    "extensions" : [
+      "nginx",
+      "nginxconf"
+    ],
+    "filenames" : [
+      "nginx.conf",
+      "mime.types"
+    ]
+  },
   "Objective-C" : {
     "extensions" : [
       "m",
@@ -353,6 +415,14 @@
     ],
     "interpreters" : [
       "pwsh"
+    ]
+  },
+  "Prisma" : {
+    "extensions" : [
+      "prisma"
+    ],
+    "filenames" : [
+      "schema.prisma"
     ]
   },
   "Properties" : {
@@ -483,6 +553,13 @@
       "jimsh",
       "tclsh",
       "wish"
+    ]
+  },
+  "Terraform" : {
+    "extensions" : [
+      "tf",
+      "tfvars",
+      "hcl"
     ]
   },
   "Textile" : {

@@ -1,0 +1,32 @@
+{
+  "keywords" : [
+    {
+      "begin" : "\\b(?:reverse_proxy|file_server|root|encode|tls|header|redir|rewrite|respond|handle|handle_path|handle_errors|route|try_files|php_fastcgi|log|basicauth|basic_auth|request_header|header_up|header_down|import|bind|templates|gzip|zstd|uri|map|vars|error|abort|method|path|push|metrics|reverse_proxy|forward_auth|acme_server|fascgi)\\b",
+      "regularExpression" : true
+    }
+  ],
+  "attributes" : [
+    {
+      "begin" : "@[A-Za-z0-9_]+",
+      "regularExpression" : true
+    }
+  ],
+  "variables" : [
+    {
+      "begin" : "\\{[\\w.$:\\-]+\\}",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "\\b(?:on|off)\\b",
+      "regularExpression" : true
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "(?<![\\w.])\\d+(?:\\.\\d+)?\\b",
+      "regularExpression" : true
+    }
+  ]
+}

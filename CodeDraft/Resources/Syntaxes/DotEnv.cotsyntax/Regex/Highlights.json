@@ -1,0 +1,33 @@
+{
+  "keywords" : [
+    {
+      "begin" : "^\\s*(?:export\\s+)?[A-Za-z_][A-Za-z0-9_]*(?=\\s*=)",
+      "regularExpression" : true
+    }
+  ],
+  "commands" : [
+    {
+      "begin" : "^\\s*export\\b",
+      "regularExpression" : true
+    }
+  ],
+  "variables" : [
+    {
+      "begin" : "\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "(?<==)\\s*(?:true|false|null)\\b",
+      "ignoreCase" : true,
+      "regularExpression" : true
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "(?<==)\\s*-?\\d+(?:\\.\\d+)?\\b",
+      "regularExpression" : true
+    }
+  ]
+}
