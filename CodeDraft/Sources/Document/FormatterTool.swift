@@ -24,6 +24,7 @@
 //
 
 import Foundation
+import OSLog
 
 // MARK: - Tool resolver (actor-isolated cache)
 
@@ -82,6 +83,8 @@ enum FormatterTool {
         let resolvedToolName = resolved.toolName  // may differ from spec.tool if a fallback won
         let shellPath = resolved.shellPath
         let usingNpx = resolved.usingNpx
+
+        Logger.formatter.info("Resolved \(spec.language, privacy: .public) → \(resolvedToolName, privacy: .public)\(usingNpx ? " (via npx)" : "", privacy: .public) at \(binaryPath, privacy: .public)")
 
         // 2. Build environment: merge ProcessInfo.processInfo.environment, then inject
         //    the login-shell PATH and HOME so tools that shell out themselves work correctly.
@@ -169,6 +172,7 @@ enum FormatterTool {
         }
 
         // Nothing found — emit a helpful hint.
+        Logger.formatter.error("No formatter binary found for '\(primaryTool, privacy: .public)' (tried: \(candidates.joined(separator: ", "), privacy: .public))")
         throw FormatError.toolNotFound(tool: primaryTool, hint: installHint(for: primaryTool))
     }
 
@@ -340,6 +344,7 @@ enum FormatterTool {
         // but succeeded — in practice the stdin-mode tools above exit 0 on success.
         if result.exitCode != 0 {
             let message = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            Logger.formatter.error("\(resolvedToolName, privacy: .public) exited \(result.exitCode) — \(message, privacy: .public)")
             throw FormatError.toolFailed(
                 tool: resolvedToolName,
                 message: message.isEmpty ? "exited with code \(result.exitCode)" : message
@@ -408,6 +413,7 @@ enum FormatterTool {
 
         if isError {
             let message = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            Logger.formatter.error("\(resolvedToolName, privacy: .public) exited \(result.exitCode) — \(message, privacy: .public)")
             throw FormatError.toolFailed(
                 tool: resolvedToolName,
                 message: message.isEmpty ? "exited with code \(result.exitCode)" : message

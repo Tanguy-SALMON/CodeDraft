@@ -25,6 +25,7 @@
 
 import AppKit
 import Defaults
+import OSLog
 import TextEditing
 
 extension EditorTextView {
@@ -51,9 +52,11 @@ extension EditorTextView {
 
         let syntaxName = self.documentSyntaxName
         let strategy = CodeFormatter.strategy(forSyntax: syntaxName)
+        Logger.formatter.info("Reformat requested for \(syntaxName, privacy: .public) (\(source.count) chars)")
 
         // Unsupported languages get an honest heads-up rather than a dead keypress.
         if case .unsupported(let language) = strategy {
+            Logger.formatter.notice("No formatter for \(language, privacy: .public); skipping")
             let message = String(localized: "Reformat.hud.unsupported", defaultValue: "No formatter for \(language)", table: "MainMenu")
             self.showFormatHUD(symbol: "questionmark.circle", message: message)
             return
@@ -78,8 +81,10 @@ extension EditorTextView {
 
                 self.applyReformattedText(result.text)
                 self.showFormatHUD(symbol: "wand.and.stars", message: result.message)
+                Logger.formatter.info("Reformatted \(syntaxName, privacy: .public): \(source.count) → \(result.text.count) chars")
 
             } catch {
+                Logger.formatter.error("Reformat of \(syntaxName, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 self.presentFormatError(error)
             }
         }

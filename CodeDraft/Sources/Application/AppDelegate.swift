@@ -39,6 +39,7 @@ extension Logger {
 
     static let app = Logger(subsystem: "com.coteditor.CotEditor", category: "application")
     static let drop = Logger(subsystem: "com.coteditor.CotEditor", category: "drop")
+    static let formatter = Logger(subsystem: "com.coteditor.CotEditor", category: "formatter")
 }
 
 
