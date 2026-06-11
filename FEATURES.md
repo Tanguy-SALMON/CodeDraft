@@ -28,8 +28,8 @@ around a dark, keyboard-driven, "do the obvious thing" workflow.
 - **Fonts.** The picker offers a curated set of monospace fonts (JetBrains Mono,
   Fira Code, Source Code Pro, Hack, Cascadia, Monaspace, Commit Mono, Geist Mono,
   Departure Mono). See [FONTS.md](FONTS.md) to install them.
-- **App icon.** Layered "cubist mushroom" mark; the build repaints the gradient
-  with a fresh random color on each build.
+- **App icon.** Layered CodeDraft "C" mark (the C dissolving into a grid of
+  squares); the build repaints the gradient with a fresh random color on each build.
 
 ## Editing
 

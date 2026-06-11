@@ -14,7 +14,7 @@ Same gradient drives both the border ring and the mark.
 import base64, pathlib, re
 from icon_bg import PRESETS
 
-MUSHROOM = pathlib.Path("CodeDraft/Resources/AppIcon.icon/Assets/Mushroom.png")
+LOGO = pathlib.Path("CodeDraft/Resources/AppIcon.icon/Assets/Logo.png")
 OUT = pathlib.Path("icon_previews")
 
 SIZE = 512
@@ -82,7 +82,7 @@ def svg(stops, b64):
 
 def main():
     OUT.mkdir(exist_ok=True)
-    b64 = base64.b64encode(MUSHROOM.read_bytes()).decode()
+    b64 = base64.b64encode(LOGO.read_bytes()).decode()
 
     cards = []
     for num, (name, stops) in PRESETS.items():

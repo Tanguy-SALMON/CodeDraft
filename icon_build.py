@@ -19,7 +19,7 @@ from icon_bg import PRESETS
 ICON_DIR = pathlib.Path("CodeDraft/Resources/AppIcon.icon")
 ICON = ICON_DIR / "icon.json"
 ASSETS = ICON_DIR / "Assets"
-MUSHROOM = ASSETS / "Mushroom.png"
+LOGO = ASSETS / "Logo.png"
 OUTLINE = ASSETS / "Outline.svg"
 KNOCKOUT = ASSETS / "BorderKnockout.png"
 ORIG = pathlib.Path(".icon_orig.json")
@@ -48,7 +48,7 @@ def rsvg(svg_text: str, out: pathlib.Path):
 
 def build_knockout():
     d = squircle_path()
-    b64 = base64.b64encode(MUSHROOM.read_bytes()).decode()
+    b64 = base64.b64encode(LOGO.read_bytes()).decode()
     xform = f"translate({BORDER},{BORDER}) scale({S:.5f})"
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{N}" height="{N}" viewBox="0 0 {N} {N}">
   <defs>
