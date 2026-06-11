@@ -262,11 +262,6 @@ import URLUtils
             return false
         }
         
-        // specific items
-        if menuItem.submenu == NSApp.servicesMenu {
-            return false
-        }
-        
         // specific actions
         switch menuItem.action {
             case #selector((any EncodingChanging).changeEncoding),

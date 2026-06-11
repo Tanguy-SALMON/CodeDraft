@@ -26,11 +26,6 @@
                                             </connections>
                                         </menuItem>
                                         <menuItem isSeparatorItem="YES" id="143"/>
-                                        <menuItem title="Services" id="131">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <menu key="submenu" title="Services" systemMenu="services" id="130"/>
-                                        </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="144"/>
                                         <menuItem title="Hide CodeDraft" keyEquivalent="h" id="134">
                                             <connections>
                                                 <action selector="hide:" target="Ady-hI-5gd" id="JrT-Ri-zBE"/>

@@ -328,25 +328,7 @@ final class FileBrowserViewController: NSViewController, NSMenuItemValidation {
     }
     
     
-    override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?, returnType: NSPasteboard.PasteboardType?) -> Any? {
-        
-        guard sendType == .fileURL, returnType == nil else {
-            return super.validRequestor(forSendType: sendType, returnType: returnType)
-        }
-        
-        let fileURLs = self.targetRows(isContextMenu: self.isContextMenuShown)
-            .compactMap { self.outlineView.item(atRow: $0) as? FileNode }
-            .map(\.file.fileURL)
-        
-        guard !fileURLs.isEmpty else {
-            return super.validRequestor(forSendType: sendType, returnType: returnType)
-        }
-        
-        return FileBrowserServicesRequestor(fileURLs: fileURLs)
-    }
-    
-    
-    // MARK: Public Methods
+// MARK: Public Methods
     
     /// Selects the current document in the outline view.
     func selectCurrentDocument() {
@@ -1373,28 +1355,6 @@ extension FileBrowserViewController: NSMenuDelegate {
 private extension NSUserInterfaceItemIdentifier {
     
     static let node = NSUserInterfaceItemIdentifier("node")
-}
-
-
-private final class FileBrowserServicesRequestor: NSObject, NSServicesMenuRequestor {
-    
-    private let fileURLs: [URL]
-    
-    
-    init(fileURLs: [URL]) {
-        
-        self.fileURLs = fileURLs
-    }
-    
-    
-    nonisolated func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
-        
-        guard types.contains(.fileURL) else { return false }
-        
-        pboard.clearContents()
-        
-        return pboard.writeObjects(self.fileURLs as [NSURL])
-    }
 }
 
 
