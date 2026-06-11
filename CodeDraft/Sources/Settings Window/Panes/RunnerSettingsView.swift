@@ -92,19 +92,43 @@ enum RunnerLauncher {
         if NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.ghosttyBundleID) != nil {
             Self.runOpen(["-na", "Ghostty.app", "--args", "-e", "/bin/zsh", scriptURL.path])
         } else {
-            // Terminal.app always executes a `.command` file passed to it.
-            Self.runOpen(["-a", "Terminal", scriptURL.path])
+            // Terminal.app always executes a `.command` file passed to it. If that ever
+            // fails, fall back to LaunchServices' default handler for `.command`.
+            if !Self.runOpen(["-a", "Terminal", scriptURL.path]) {
+                Self.runOpen([scriptURL.path])
+            }
         }
     }
 
 
     /// Runs `/usr/bin/open` with the given arguments.
-    private static func runOpen(_ arguments: [String]) {
+    ///
+    /// - Returns: `true` if `open` exited cleanly (the target app was found and launched).
+    @discardableResult
+    private static func runOpen(_ arguments: [String]) -> Bool {
 
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/open")
         process.arguments = arguments
+        do {
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        } catch {
+            return false
+        }
+    }
+
+
+    /// Removes the quarantine attribute from a freshly written script so Terminal runs
+    /// it without a Gatekeeper prompt. Harmless if the attribute is absent.
+    private static func stripQuarantine(_ url: URL) {
+
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/xattr")
+        process.arguments = ["-d", "com.apple.quarantine", url.path]
         try? process.run()
+        process.waitUntilExit()
     }
 
 
@@ -119,7 +143,8 @@ enum RunnerLauncher {
         // content can never be misread as escape sequences. The command itself is raw
         // shell — `$FILE` was already shell-quoted by the caller.
         let body = """
-        #!/bin/zsh
+        #!/bin/zsh -l
+        [ -f "$HOME/.zshrc" ] && source "$HOME/.zshrc" 2>/dev/null
         cd \(dir) || { printf '\\033[38;5;203m✗ could not open %s\\033[0m\\n' \(dir); printf 'Press ⏎ to close'; read; rm -f "$0"; exit 1; }
         printf '\\033]0;CodeDraft Runner · %s\\007' \(name)
         printf '\\n\\033[38;5;75m▸ CodeDraft Runner\\033[0m  \\033[38;5;245m%s\\033[0m\\n' \(name)
@@ -144,6 +169,7 @@ enum RunnerLauncher {
         do {
             try body.write(to: url, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+            Self.stripQuarantine(url)
             return url
         } catch {
             return nil
