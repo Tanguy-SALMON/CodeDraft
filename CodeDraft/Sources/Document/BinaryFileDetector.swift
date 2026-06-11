@@ -137,8 +137,10 @@ enum BinaryFileDetector {
         // We intentionally avoid reading the whole file; the caller must not block the main thread
         // for large files, but even on the main thread this read is bounded to 1 KB.
         guard let header = readHeader(of: url, maxBytes: 1024), !header.isEmpty else {
-            // Unreadable file — fall back to unknownBinary so we still produce a hex dump / failure note.
-            return .unknownBinary
+            // Content unreadable (e.g. a not-yet-downloaded cloud / on-demand file, which is a local
+            // placeholder with no bytes): fall back to the filename extension so archives still route
+            // to extraction (the extractor's subprocess materializes the file) instead of a hex dump.
+            return kindFromExtension(url) ?? .unknownBinary
         }
 
         // Layer 1 — magic bytes
@@ -173,6 +175,36 @@ enum BinaryFileDetector {
 
 
     // MARK: Private Helpers
+
+    /// Maps a filename extension to a `BinaryKind`, used when the file content can't be read
+    /// (e.g. a not-yet-downloaded cloud file). Returns `nil` for unrecognized extensions.
+    private static func kindFromExtension(_ url: URL) -> BinaryKind? {
+
+        let name = url.lastPathComponent.lowercased()
+
+        return switch true {
+            case name.hasSuffix(".tar.gz"), name.hasSuffix(".tgz"), name.hasSuffix(".gz"):
+                .gzip
+            case name.hasSuffix(".tar.bz2"), name.hasSuffix(".tbz"), name.hasSuffix(".tbz2"), name.hasSuffix(".bz2"):
+                .bzip2
+            case name.hasSuffix(".tar"):
+                .tar
+            case name.hasSuffix(".zip"), name.hasSuffix(".docx"), name.hasSuffix(".xlsx"), name.hasSuffix(".pptx"),
+                 name.hasSuffix(".odt"), name.hasSuffix(".ods"), name.hasSuffix(".odp"), name.hasSuffix(".epub"):
+                .zip
+            case name.hasSuffix(".7z"):
+                .sevenZip
+            case name.hasSuffix(".rar"):
+                .rar
+            case name.hasSuffix(".xar"), name.hasSuffix(".pkg"):
+                .xar
+            case name.hasSuffix(".pdf"):
+                .pdf
+            default:
+                nil
+        }
+    }
+
 
     /// Reads up to `maxBytes` bytes from the start of `url` without mapping the whole file.
     private static func readHeader(of url: URL, maxBytes: Int) -> Data? {

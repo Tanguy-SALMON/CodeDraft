@@ -64,9 +64,14 @@ struct BinaryFileExtractor {
 
         let destination = resolveDestination(for: url)
 
-        // Reuse an existing extraction rather than redoing the work.
+        // Reuse an existing extraction rather than redoing the work — unless the previous attempt
+        // only produced a hex dump or a failure note, in which case re-extracting may now succeed.
         if (try? destination.isDirectory) == true {
-            return successResult(in: destination)
+            if isStaleExtraction(destination) {
+                try? FileManager.default.removeItem(at: destination)
+            } else {
+                return successResult(in: destination)
+            }
         }
 
         guard (try? FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)) != nil else {
@@ -88,7 +93,9 @@ struct BinaryFileExtractor {
                     return successResult(in: destination)
                 }
                 return archiveResult
-            case .gzip, .bzip2, .tar, .sevenZip, .rar, .xar:
+            case .gzip:
+                return await extractGzip(url: url, destination: destination)
+            case .bzip2, .tar, .sevenZip, .rar, .xar:
                 return await extractArchive(url: url, destination: destination, fallbackToTar: true)
             case .pdf:
                 return await extractPDF(url: url, destination: destination)
@@ -244,6 +251,18 @@ struct BinaryFileExtractor {
 
     // MARK: Private — Extraction Helpers
 
+    /// Whether a previous extraction folder holds only failure artifacts (a hex dump or a failure
+    /// note) and no real content — meaning the earlier attempt failed and re-extracting is worth a try.
+    private func isStaleExtraction(_ folder: URL) -> Bool {
+
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let realContent = names.filter {
+            $0 != "_binary_content.txt" && $0 != "_open_failed.txt" && !$0.hasPrefix(".")
+        }
+        return realContent.isEmpty && !names.isEmpty
+    }
+
+
     /// Resolves the primary extraction destination: a `.extracted/` sibling of `url`.
     /// If that location is not writable, falls back to a per-file cache directory.
     private func resolveDestination(for url: URL) -> URL {
@@ -285,6 +304,70 @@ struct BinaryFileExtractor {
 
         let tried = fallbackToTar ? ["ditto", "tar"] : ["ditto"]
         return failureResult(in: destination, for: url, reason: ditto.stderr, tried: tried)
+    }
+
+
+    /// Decompresses a gzip file.
+    ///
+    /// A `.tar.gz`/`.tgz` is unpacked as a tar archive; a plain single-file gzip (e.g.
+    /// `dump.sql.gz`) is gunzipped to its inner file — streamed straight to disk so a multi-GB
+    /// result never buffers in memory. Running the subprocess also materializes a cloud
+    /// on-demand file that the in-process header read couldn't see.
+    private func extractGzip(url: URL, destination: URL) async -> ExtractionResult {
+
+        let name = url.lastPathComponent.lowercased()
+
+        // tar inside gzip → unpack the whole archive
+        if name.hasSuffix(".tar.gz") || name.hasSuffix(".tgz") {
+            let tar = await ProcessRunner.run(executable: "/usr/bin/tar", arguments: ["-xzf", url.path, "-C", destination.path])
+            if tar.exitCode == 0 { return successResult(in: destination) }
+            return failureResult(in: destination, for: url, reason: tar.stderr, tried: ["tar"])
+        }
+
+        // plain single-file gzip → gunzip to the inner filename (strip the trailing .gz)
+        let innerName = url.deletingPathExtension().lastPathComponent
+        let outURL = destination.appending(component: innerName.isEmpty ? "decompressed" : innerName)
+
+        let result = await runStreamingToFile(executable: "/usr/bin/gzip", arguments: ["-dc", url.path], outputFile: outURL)
+        if result.exitCode == 0 {
+            return .success(folderURL: destination, focusFileURL: outURL)
+        }
+        try? FileManager.default.removeItem(at: outURL)  // discard a partial/failed decompress
+        return failureResult(in: destination, for: url, reason: result.stderr, tried: ["gzip"])
+    }
+
+
+    /// Runs `executable` with its standard output written directly to `outputFile`, so large
+    /// output is streamed to disk rather than buffered in memory. Returns the exit code and stderr.
+    private func runStreamingToFile(executable: String, arguments: [String], outputFile: URL) async -> (exitCode: Int32, stderr: String) {
+
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                FileManager.default.createFile(atPath: outputFile.path, contents: nil)
+                guard let outHandle = try? FileHandle(forWritingTo: outputFile) else {
+                    return continuation.resume(returning: (-1, "Could not create the output file."))
+                }
+                defer { try? outHandle.close() }
+
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: executable)
+                process.arguments = arguments
+                process.standardOutput = outHandle
+                let stderrPipe = Pipe()
+                process.standardError = stderrPipe
+
+                do {
+                    try process.run()
+                } catch {
+                    return continuation.resume(returning: (-1, error.localizedDescription))
+                }
+
+                // Draining stderr to EOF also waits for the process to finish.
+                let stderr = String(data: stderrPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                process.waitUntilExit()
+                continuation.resume(returning: (process.terminationStatus, stderr))
+            }
+        }
     }
 
 
