@@ -1,0 +1,166 @@
+{
+  "attributes" : [
+    {
+      "begin" : "@\\w+",
+      "regularExpression" : true
+    }
+  ],
+  "keywords" : [
+    {
+      "begin" : "def"
+    },
+    {
+      "begin" : "defp"
+    },
+    {
+      "begin" : "defmodule"
+    },
+    {
+      "begin" : "defprotocol"
+    },
+    {
+      "begin" : "defimpl"
+    },
+    {
+      "begin" : "defstruct"
+    },
+    {
+      "begin" : "defmacro"
+    },
+    {
+      "begin" : "defmacrop"
+    },
+    {
+      "begin" : "defguard"
+    },
+    {
+      "begin" : "defdelegate"
+    },
+    {
+      "begin" : "defexception"
+    },
+    {
+      "begin" : "defoverridable"
+    },
+    {
+      "begin" : "do"
+    },
+    {
+      "begin" : "end"
+    },
+    {
+      "begin" : "fn"
+    },
+    {
+      "begin" : "case"
+    },
+    {
+      "begin" : "cond"
+    },
+    {
+      "begin" : "if"
+    },
+    {
+      "begin" : "else"
+    },
+    {
+      "begin" : "unless"
+    },
+    {
+      "begin" : "when"
+    },
+    {
+      "begin" : "with"
+    },
+    {
+      "begin" : "for"
+    },
+    {
+      "begin" : "receive"
+    },
+    {
+      "begin" : "after"
+    },
+    {
+      "begin" : "try"
+    },
+    {
+      "begin" : "catch"
+    },
+    {
+      "begin" : "rescue"
+    },
+    {
+      "begin" : "raise"
+    },
+    {
+      "begin" : "throw"
+    },
+    {
+      "begin" : "import"
+    },
+    {
+      "begin" : "alias"
+    },
+    {
+      "begin" : "require"
+    },
+    {
+      "begin" : "use"
+    },
+    {
+      "begin" : "quote"
+    },
+    {
+      "begin" : "unquote"
+    },
+    {
+      "begin" : "super"
+    },
+    {
+      "begin" : "and"
+    },
+    {
+      "begin" : "or"
+    },
+    {
+      "begin" : "not"
+    },
+    {
+      "begin" : "in"
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "\\b(0x[0-9A-Fa-f]+|0b[01]+|0o[0-7]+|\\d[\\d_]*\\.?\\d*([eE][+-]?\\d+)?)\\b",
+      "regularExpression" : true
+    }
+  ],
+  "types" : [
+    {
+      "begin" : "\\b[A-Z]\\w+",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "true"
+    },
+    {
+      "begin" : "false"
+    },
+    {
+      "begin" : "nil"
+    }
+  ],
+  "variables" : [
+    {
+      "begin" : ":\\w+",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "~[a-zA-Z]",
+      "regularExpression" : true
+    }
+  ]
+}

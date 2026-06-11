@@ -40,7 +40,6 @@ struct SyntaxFileWrapperSerializationTests {
             commentDelimiters: .init(inlines: [.init(begin: "#")]),
             stringDelimiters: [.init(begin: "\"", end: "\"", isMultiline: true, escapeCharacter: "\\")],
             characterDelimiters: [.init(begin: "'", end: "'")],
-            completions: [.init(text: "hello", type: .keywords)],
             metadata: .init(author: "tester")
         )
         

@@ -948,7 +948,7 @@ extension DocumentWindowController: NSToolbarDelegate {
                                       defaultValue: "Run current file with configured runner", table: "Document")
                 item.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: item.label)
                 item.showsIndicator = true
-                item.action = #selector(DocumentWindowController.runWithFirstRunner)
+                item.action = #selector(DocumentWindowController.smartRun)
                 item.menu = self.buildRunnerMenu()
                 return item
 
@@ -958,55 +958,136 @@ extension DocumentWindowController: NSToolbarDelegate {
     }
 
 
-    /// Builds the runner popup menu from stored runner configurations.
+    // MARK: - Smart Open & Run
+
+    static let runnerMenuIdentifier = NSUserInterfaceItemIdentifier("CodeDraftRunnerMenu")
+
+
+    /// Builds the runner popup menu, refreshed per-file via its delegate.
     func buildRunnerMenu() -> NSMenu {
 
         let menu = NSMenu()
-        let runners = UserDefaults.standard[.runners].compactMap(RunnerConfig.init(dictionary:))
-        if runners.isEmpty {
-            let item = NSMenuItem(title: String(localized: "Toolbar.runner.menu.noRunners.label",
-                                                defaultValue: "No runners configured", table: "Document"),
-                                  action: nil, keyEquivalent: "")
-            item.isEnabled = false
+        menu.identifier = Self.runnerMenuIdentifier
+        menu.delegate = self
+        self.populateRunnerMenu(menu)
+        return menu
+    }
+
+
+    /// (Re)builds the runner dropdown contents, reflecting the current file.
+    func populateRunnerMenu(_ menu: NSMenu) {
+
+        menu.removeAllItems()
+
+        // Dynamic top item describing what the play button will do for the current file.
+        if let document = self.fileDocument as? Document, let url = document.fileURL {
+            let isOffice = SmartRunner.originalURL(forExtractedURL: url) != nil
+            let isScript = !isOffice && ScriptCatalog.command(forExtension: url.pathExtension) != nil
+
+            let item: NSMenuItem
+            if isScript {
+                item = NSMenuItem(title: String(localized: "Toolbar.runner.menu.runFile",
+                                                defaultValue: "Run \(url.lastPathComponent)", table: "Document"),
+                                  action: #selector(DocumentWindowController.smartRun), keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: nil)
+            } else {
+                let target = SmartRunner.originalURL(forExtractedURL: url) ?? url
+                let title = Self.defaultAppName(for: target)
+                    .map { String(localized: "Toolbar.runner.menu.openIn", defaultValue: "Open in \($0)", table: "Document") }
+                    ?? String(localized: "Toolbar.runner.menu.openExternally", defaultValue: "Open with Default App", table: "Document")
+                item = NSMenuItem(title: title, action: #selector(DocumentWindowController.smartRun), keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "arrow.up.forward.app", accessibilityDescription: nil)
+            }
             menu.addItem(item)
             menu.addItem(.separator())
-        } else {
+        }
+
+        // Configured runners.
+        let runners = UserDefaults.standard[.runners].compactMap(RunnerConfig.init(dictionary:))
+        if !runners.isEmpty {
             for runner in runners {
                 let item = NSMenuItem(title: runner.name.isEmpty ? runner.command : runner.name,
                                       action: #selector(DocumentWindowController.runWithRunner(_:)),
                                       keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "play.circle", accessibilityDescription: nil)
                 item.representedObject = runner.command
                 menu.addItem(item)
             }
             menu.addItem(.separator())
         }
+
+        // File-agnostic overrides.
+        let openItem = NSMenuItem(title: String(localized: "Toolbar.runner.menu.openExternally",
+                                                defaultValue: "Open with Default App", table: "Document"),
+                                  action: #selector(DocumentWindowController.openWithDefaultApp), keyEquivalent: "")
+        openItem.image = NSImage(systemSymbolName: "arrow.up.forward.app", accessibilityDescription: nil)
+        menu.addItem(openItem)
+
+        let revealItem = NSMenuItem(title: String(localized: "Toolbar.runner.menu.reveal",
+                                                  defaultValue: "Reveal in Finder", table: "Document"),
+                                    action: #selector(DocumentWindowController.smartRevealInFinder), keyEquivalent: "")
+        revealItem.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+        menu.addItem(revealItem)
+
+        menu.addItem(.separator())
+
         let settingsItem = NSMenuItem(title: String(localized: "Toolbar.runner.menu.settings.label",
                                                     defaultValue: "Runner Settings…", table: "Document"),
                                       action: #selector(DocumentWindowController.openRunnerSettings),
                                       keyEquivalent: "")
         menu.addItem(settingsItem)
-        return menu
     }
 
 
-    /// Runs the first configured runner on the current document.
-    @objc func runWithFirstRunner() {
+    /// The play button's primary action: save, then run the file or open it in its
+    /// matching app — whichever fits the type — always with feedback.
+    @objc func smartRun() {
 
-        guard let filePath = self.fileDocument?.fileURL?.path(percentEncoded: false) else { return }
-        let runners = UserDefaults.standard[.runners].compactMap(RunnerConfig.init(dictionary:))
-        guard let first = runners.first else { return }
-        RunnerLauncher.launch(command: first.command, filePath: filePath)
+        self.prepareAndAct { [weak self] url in
+            guard let self else { return }
+
+            // Office/extracted document → reopen the original archive in its native app.
+            if let original = SmartRunner.originalURL(forExtractedURL: url) {
+                self.perform(action: .openExternally(original), name: original.lastPathComponent)
+                return
+            }
+
+            let firstLine = Self.firstLine(of: url)
+            let isSelf = self.defaultAppIsSelf(for: url)
+            let action = SmartRunner.resolveAction(url: url, firstLine: firstLine, defaultAppIsSelf: isSelf)
+            self.perform(action: action, name: url.lastPathComponent)
+        }
     }
 
 
-    /// Runs a specific runner from the toolbar menu.
+    /// Runs a specific configured runner from the dropdown.
     @objc func runWithRunner(_ sender: NSMenuItem) {
 
-        guard
-            let command = sender.representedObject as? String,
-            let filePath = self.fileDocument?.fileURL?.path(percentEncoded: false)
-        else { return }
-        RunnerLauncher.launch(command: command, filePath: filePath)
+        guard let command = sender.representedObject as? String else { return }
+        self.prepareAndAct { [weak self] url in
+            self?.perform(action: .run(command: command), name: url.lastPathComponent)
+        }
+    }
+
+
+    /// Opens the current file in the system-default app (menu override).
+    @objc func openWithDefaultApp() {
+
+        self.prepareAndAct { [weak self] url in
+            guard let self else { return }
+            let target = SmartRunner.originalURL(forExtractedURL: url) ?? url
+            self.perform(action: .openExternally(target), name: target.lastPathComponent)
+        }
+    }
+
+
+    /// Reveals the current file in Finder (runner-menu override).
+    @objc func smartRevealInFinder() {
+
+        self.prepareAndAct { url in
+            let target = SmartRunner.originalURL(forExtractedURL: url) ?? url
+            NSWorkspace.shared.activateFileViewerSelecting([target])
+        }
     }
 
 
@@ -1014,6 +1095,111 @@ extension DocumentWindowController: NSToolbarDelegate {
     @objc func openRunnerSettings() {
 
         (NSApp.delegate as? AppDelegate)?.openSettings(pane: SettingsPane.runner)
+    }
+
+
+    // MARK: Smart Open & Run — helpers
+
+    /// Resolves the current document, saving it first if needed, then invokes `body`
+    /// with the on-disk file URL. Shows a HUD / error sheet instead of failing silently.
+    private func prepareAndAct(_ body: @escaping (URL) -> Void) {
+
+        guard let document = self.fileDocument as? Document else {
+            self.showHUD(symbol: "exclamationmark.triangle",
+                         message: String(localized: "Runner.hud.noFile", defaultValue: "No file to run", table: "Document"),
+                         isError: true)
+            return
+        }
+
+        // Untitled → present Save; the user runs again once it exists on disk.
+        guard document.fileURL != nil else {
+            document.save(self)
+            self.showHUD(symbol: "square.and.arrow.down",
+                         message: String(localized: "Runner.hud.saveFirst", defaultValue: "Save the file, then run again", table: "Document"))
+            return
+        }
+
+        let proceed = {
+            guard let url = document.fileURL else { return }
+            body(url)
+        }
+
+        if document.isDocumentEdited, let url = document.fileURL, let type = document.fileType {
+            document.save(to: url, ofType: type, for: .saveOperation) { error in
+                if let error {
+                    document.presentErrorAsSheet(error)
+                    return
+                }
+                proceed()
+            }
+        } else {
+            proceed()
+        }
+    }
+
+
+    /// Performs a resolved `FileAction` and shows matching feedback.
+    private func perform(action: FileAction, name: String) {
+
+        switch action {
+            case .run(let command):
+                self.showHUD(symbol: "play.fill",
+                             message: String(localized: "Runner.hud.running", defaultValue: "Running \(name)", table: "Document"))
+                guard let url = (self.fileDocument as? Document)?.fileURL else { return }
+                let path = url.path(percentEncoded: false)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    RunnerLauncher.launch(command: command, filePath: path)
+                }
+
+            case .openExternally(let url):
+                let message: String
+                if let appName = Self.defaultAppName(for: url) {
+                    message = String(localized: "Runner.hud.openingIn", defaultValue: "Opening \(name) in \(appName)", table: "Document")
+                } else {
+                    message = String(localized: "Runner.hud.opening", defaultValue: "Opening \(name)", table: "Document")
+                }
+                self.showHUD(symbol: "arrow.up.forward.app", message: message)
+                NSWorkspace.shared.open(url)
+
+            case .revealInFinder(let url, let reason):
+                self.showHUD(symbol: "folder", message: reason)
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+    }
+
+
+    /// Shows a transient HUD over the editor, if a content view is available.
+    private func showHUD(symbol: String, message: String, isError: Bool = false) {
+
+        guard let host = self.window?.contentView else { return }
+        RunnerHUD.show(in: host, symbol: symbol, message: message, isError: isError)
+    }
+
+
+    /// Whether LaunchServices' default app for `url` is CodeDraft itself.
+    private func defaultAppIsSelf(for url: URL) -> Bool {
+
+        guard let appURL = NSWorkspace.shared.urlForApplication(toOpen: url) else { return false }
+        return appURL.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL
+    }
+
+
+    /// The display name of the default app for `url` (e.g. "Safari"), or `nil`.
+    private static func defaultAppName(for url: URL) -> String? {
+
+        guard let appURL = NSWorkspace.shared.urlForApplication(toOpen: url) else { return nil }
+        return appURL.deletingPathExtension().lastPathComponent
+    }
+
+
+    /// Reads the first line of a file (up to 256 bytes) for shebang sniffing.
+    private static func firstLine(of url: URL) -> String? {
+
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        let data = (try? handle.read(upToCount: 256)) ?? Data()
+        guard let text = String(data: data, encoding: .utf8) else { return nil }
+        return text.split(whereSeparator: \.isNewline).first.map(String.init)
     }
 }
 
@@ -1027,6 +1213,8 @@ extension DocumentWindowController: NSMenuDelegate {
                 self.updateDocumentHistoryMenu(menu, forward: false)
             case self.forwardDocumentHistoryMenu:
                 self.updateDocumentHistoryMenu(menu, forward: true)
+            case let runnerMenu where runnerMenu.identifier == Self.runnerMenuIdentifier:
+                self.populateRunnerMenu(runnerMenu)
             default:
                 assertionFailure()
         }

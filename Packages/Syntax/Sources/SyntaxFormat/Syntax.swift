@@ -235,20 +235,6 @@ public struct Syntax: Equatable, Sendable {
     }
     
     
-    public struct CompletionWord: Equatable, Sendable, Codable {
-        
-        public var text: String
-        public var type: SyntaxType?
-        
-        
-        public init(text: String = "", type: SyntaxType? = nil) {
-            
-            self.text = text
-            self.type = type
-        }
-    }
-    
-    
     public struct Metadata: Equatable, Sendable, Codable {
         
         public var version: String?
@@ -283,8 +269,7 @@ public struct Syntax: Equatable, Sendable {
     public var stringDelimiters: [PairDelimiter]
     public var characterDelimiters: [PairDelimiter]
     public var indentation: Indentation
-    public var completions: [CompletionWord]
-    
+
     public var metadata: Metadata
     
     
@@ -299,7 +284,6 @@ public struct Syntax: Equatable, Sendable {
         stringDelimiters: [PairDelimiter] = [],
         characterDelimiters: [PairDelimiter] = [],
         indentation: Indentation = .init(),
-        completions: [CompletionWord] = [],
         metadata: Metadata = .init()
     ) {
         
@@ -311,32 +295,6 @@ public struct Syntax: Equatable, Sendable {
         self.stringDelimiters = stringDelimiters
         self.characterDelimiters = characterDelimiters
         self.indentation = indentation
-        self.completions = completions
         self.metadata = metadata
-    }
-    
-    
-    /// The completion words.
-    public var completionWords: [CompletionWord] {
-        
-        let completions = self.completions.filter { !$0.text.isEmpty }
-        
-        return if !completions.isEmpty {
-            // from completion definition
-            completions
-        } else {
-            // from normal highlighting words
-            SyntaxType.allCases
-                .flatMap { type -> [CompletionWord] in
-                    guard let highlights = self.highlights[type] else { return [] }
-                    
-                    return highlights
-                        .filter { $0.end == nil && !$0.isRegularExpression }
-                        .map { $0.begin.trimmingCharacters(in: .whitespacesAndNewlines) }
-                        .filter { !$0.isEmpty }
-                        .map { CompletionWord(text: $0, type: type) }
-                }
-                .sorted(using: KeyPathComparator(\.text))
-        }
     }
 }

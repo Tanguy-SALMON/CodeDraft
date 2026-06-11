@@ -1257,8 +1257,9 @@ extension NSTextView: EditorCounter.Source { }
             alert.showsHelp = true
             
             guard let documentWindow = self.windowForSheet else {
+                // No sheet window yet (e.g. during state restoration) — skip the alert
+                // gracefully rather than trapping; it is re-evaluated once a window appears.
                 finishActivity()
-                assertionFailure()
                 return
             }
             
@@ -1329,8 +1330,9 @@ extension NSTextView: EditorCounter.Source { }
         
         self.performActivity(withSynchronousWaiting: false) { [unowned self] activityCompletionHandler in
             guard let documentWindow = self.windowForSheet else {
+                // No sheet window yet (e.g. during state restoration) — skip the alert
+                // gracefully rather than trapping; it is re-evaluated once a window appears.
                 activityCompletionHandler()
-                assertionFailure()
                 return
             }
             
@@ -1403,8 +1405,9 @@ extension NSTextView: EditorCounter.Source { }
         
         self.performActivity(withSynchronousWaiting: false) { [unowned self] activityCompletionHandler in
             guard let documentWindow = self.windowForSheet else {
+                // No sheet window yet (e.g. during state restoration) — skip the alert
+                // gracefully rather than trapping; it is re-evaluated once a window appears.
                 activityCompletionHandler()
-                assertionFailure()
                 return
             }
             

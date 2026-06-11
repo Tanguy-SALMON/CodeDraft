@@ -69,11 +69,6 @@ struct SyntaxSanitizationTests {
                 .init(begin: "", end: "'"),
                 .init(begin: "'", end: ""),
                 .init(begin: "'", end: "'"),
-            ],
-            completions: [
-                .init(),
-                .init(text: "Zoo", type: .keywords),
-                .init(text: "apple", type: .keywords),
             ]
         )
         
@@ -93,44 +88,5 @@ struct SyntaxSanitizationTests {
         #expect(sanitized.stringDelimiters == [.init(begin: "\"", end: "\""),
                                                .init(begin: "'''", end: "'''", isMultiline: true)])
         #expect(sanitized.characterDelimiters == [.init(begin: "'", end: "'")])
-        
-        #expect(sanitized.completions.map(\.text) == ["apple", "Zoo"])
-    }
-    
-    
-    @Test func completionWordsFallback() {
-        
-        let syntax = Syntax(
-            highlights: [
-                .keywords: [
-                    .init(begin: " apple "),
-                    .init(begin: "regex", isRegularExpression: true),
-                    .init(begin: "pair", end: "end"),
-                ],
-                .values: [
-                    .init(begin: "beta"),
-                ],
-            ],
-            completions: []
-        )
-        
-        #expect(syntax.completionWords.map(\.text) == ["apple", "beta"])
-        #expect(syntax.completionWords.map(\.type) == [.keywords, .values])
-    }
-    
-    
-    @Test func completionWordsPreferExplicitList() {
-        
-        let syntax = Syntax(
-            highlights: [
-                .keywords: [.init(begin: "keyword")],
-            ],
-            completions: [
-                .init(text: "explicit", type: .keywords),
-                .init(text: ""),
-            ]
-        )
-        
-        #expect(syntax.completionWords.map(\.text) == ["explicit"])
     }
 }

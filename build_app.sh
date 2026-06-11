@@ -127,7 +127,7 @@ osascript -e "tell application \"Finder\" to set extension hidden of (POSIX file
 # ----- 5. keep this version of the app in Documents/CodeDraft-builds/ ---------
 # Retain every build as a runnable .app copy (uncompressed cp -R, ~1-2s — no
 # DMG/zip compression). Each version is timestamped + tagged with its commit.
-BUILDS_DIR="${HOME}/Documents/CodeDraft-builds"
+BUILDS_DIR="${HOME}/Builds/CodeDraft-builds"
 mkdir -p "${BUILDS_DIR}"
 BUILD_STAMP="$(date +%Y%m%d-%H%M%S)"
 VERSIONED_APP="${BUILDS_DIR}/${APP_NAME}-${COMMIT_HASH}-${BUILD_STAMP}.app"

@@ -49,10 +49,7 @@ extension Syntax {
         
         syntax.outlines.removeAll(where: \.isEmpty)
         syntax.outlines.caseInsensitiveSort(\.pattern)
-        
-        syntax.completions.removeAll(where: \.text.isEmpty)
-        syntax.completions.caseInsensitiveSort(\.text)
-        
+
         return syntax
     }
 }

@@ -37,6 +37,7 @@ import StringUtils
 extension Logger {
 
     static let app = Logger(subsystem: "com.coteditor.CotEditor", category: "application")
+    static let drop = Logger(subsystem: "com.coteditor.CotEditor", category: "drop")
 }
 
 
@@ -894,6 +895,16 @@ extension AppDelegate: NSMenuDelegate {
 
     private let dropMenu: NSMenu
 
+    /// Whether the current drag session carries file URLs. Computed once when the drag
+    /// enters and reused for every `draggingUpdated`, so the pasteboard is never re-read
+    /// on each hover event — repeated reads can re-materialize promised/cloud files and
+    /// balloon memory without ever opening a window.
+    private var acceptsCurrentDrag = false
+
+    /// URLs whose open is currently in flight, so a repeated/duplicate drop of the
+    /// same file can't stack overlapping opens (a suspected runaway path).
+    private var openingURLs = Set<URL>()
+
 
     init(frame: NSRect, menu: NSMenu) {
 
@@ -913,26 +924,53 @@ extension AppDelegate: NSMenuDelegate {
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
 
-        self.hasFileURLs(in: sender) ? .copy : []
+        // Read the pasteboard exactly once per drag session.
+        self.acceptsCurrentDrag = self.hasFileURLs(in: sender)
+        return self.acceptsCurrentDrag ? .copy : []
     }
 
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
 
-        self.hasFileURLs(in: sender) ? .copy : []
+        // Reuse the cached verdict — no pasteboard access on hover.
+        self.acceptsCurrentDrag ? .copy : []
+    }
+
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+
+        self.acceptsCurrentDrag = false
     }
 
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
 
+        defer { self.acceptsCurrentDrag = false }
         let urls = sender.draggingPasteboard
             .readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        Logger.drop.notice("drop: \(urls.count, privacy: .public) url(s): \(urls.map(\.lastPathComponent).joined(separator: ", "), privacy: .public)")
         guard !urls.isEmpty else { return false }
 
+        // Skip any URL whose open is still in flight — guards against a duplicate/looping drop.
+        let fresh = urls.filter { self.openingURLs.insert($0).inserted }
+        if fresh.isEmpty {
+            Logger.drop.notice("drop ignored — all url(s) already opening")
+            return true
+        }
+
         NSApp.activate(ignoringOtherApps: true)
-        for url in urls {
+        for url in fresh {
+            Logger.drop.notice("open begin: \(url.path, privacy: .public)")
             // a directory URL opens as a DirectoryDocument (project mode); a file opens normally
-            Task { _ = try? await NSDocumentController.shared.openDocument(withContentsOf: url, display: true) }
+            Task {
+                do {
+                    _ = try await NSDocumentController.shared.openDocument(withContentsOf: url, display: true)
+                    Logger.drop.notice("open done: \(url.lastPathComponent, privacy: .public)")
+                } catch {
+                    Logger.drop.error("open FAILED: \(url.lastPathComponent, privacy: .public) — \(error.localizedDescription, privacy: .public)")
+                }
+                self.openingURLs.remove(url)
+            }
         }
         return true
     }

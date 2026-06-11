@@ -1,0 +1,219 @@
+{
+  "attributes" : [
+    {
+      "begin" : "\\[[a-z_]+\\]",
+      "regularExpression" : true
+    }
+  ],
+  "keywords" : [
+    {
+      "begin" : "fn"
+    },
+    {
+      "begin" : "mut"
+    },
+    {
+      "begin" : "pub"
+    },
+    {
+      "begin" : "struct"
+    },
+    {
+      "begin" : "enum"
+    },
+    {
+      "begin" : "interface"
+    },
+    {
+      "begin" : "union"
+    },
+    {
+      "begin" : "module"
+    },
+    {
+      "begin" : "import"
+    },
+    {
+      "begin" : "const"
+    },
+    {
+      "begin" : "type"
+    },
+    {
+      "begin" : "return"
+    },
+    {
+      "begin" : "if"
+    },
+    {
+      "begin" : "else"
+    },
+    {
+      "begin" : "for"
+    },
+    {
+      "begin" : "match"
+    },
+    {
+      "begin" : "or"
+    },
+    {
+      "begin" : "in"
+    },
+    {
+      "begin" : "is"
+    },
+    {
+      "begin" : "as"
+    },
+    {
+      "begin" : "defer"
+    },
+    {
+      "begin" : "go"
+    },
+    {
+      "begin" : "spawn"
+    },
+    {
+      "begin" : "unsafe"
+    },
+    {
+      "begin" : "assert"
+    },
+    {
+      "begin" : "lock"
+    },
+    {
+      "begin" : "rlock"
+    },
+    {
+      "begin" : "shared"
+    },
+    {
+      "begin" : "atomic"
+    },
+    {
+      "begin" : "static"
+    },
+    {
+      "begin" : "__global"
+    },
+    {
+      "begin" : "asm"
+    },
+    {
+      "begin" : "sql"
+    },
+    {
+      "begin" : "none"
+    },
+    {
+      "begin" : "break"
+    },
+    {
+      "begin" : "continue"
+    },
+    {
+      "begin" : "goto"
+    },
+    {
+      "begin" : "select"
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "\\b(0x[0-9A-Fa-f_]+|0b[01_]+|0o[0-7_]+|\\d[\\d_]*\\.?\\d*([eE][+-]?\\d+)?)\\b",
+      "regularExpression" : true
+    }
+  ],
+  "types" : [
+    {
+      "begin" : "int"
+    },
+    {
+      "begin" : "i8"
+    },
+    {
+      "begin" : "i16"
+    },
+    {
+      "begin" : "i32"
+    },
+    {
+      "begin" : "i64"
+    },
+    {
+      "begin" : "i128"
+    },
+    {
+      "begin" : "u8"
+    },
+    {
+      "begin" : "u16"
+    },
+    {
+      "begin" : "u32"
+    },
+    {
+      "begin" : "u64"
+    },
+    {
+      "begin" : "u128"
+    },
+    {
+      "begin" : "f32"
+    },
+    {
+      "begin" : "f64"
+    },
+    {
+      "begin" : "bool"
+    },
+    {
+      "begin" : "string"
+    },
+    {
+      "begin" : "rune"
+    },
+    {
+      "begin" : "byte"
+    },
+    {
+      "begin" : "char"
+    },
+    {
+      "begin" : "voidptr"
+    },
+    {
+      "begin" : "charptr"
+    },
+    {
+      "begin" : "byteptr"
+    },
+    {
+      "begin" : "isize"
+    },
+    {
+      "begin" : "usize"
+    },
+    {
+      "begin" : "any"
+    },
+    {
+      "begin" : "\\b[A-Z]\\w+",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "true"
+    },
+    {
+      "begin" : "false"
+    },
+    {
+      "begin" : "none"
+    }
+  ]
+}

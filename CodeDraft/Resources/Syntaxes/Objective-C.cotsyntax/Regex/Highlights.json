@@ -1,0 +1,306 @@
+{
+  "attributes" : [
+    {
+      "begin" : "IBOutlet"
+    },
+    {
+      "begin" : "IBAction"
+    },
+    {
+      "begin" : "__weak"
+    },
+    {
+      "begin" : "__strong"
+    },
+    {
+      "begin" : "__block"
+    },
+    {
+      "begin" : "nonatomic"
+    },
+    {
+      "begin" : "atomic"
+    },
+    {
+      "begin" : "strong"
+    },
+    {
+      "begin" : "weak"
+    },
+    {
+      "begin" : "copy"
+    },
+    {
+      "begin" : "assign"
+    },
+    {
+      "begin" : "retain"
+    },
+    {
+      "begin" : "readonly"
+    },
+    {
+      "begin" : "readwrite"
+    }
+  ],
+  "keywords" : [
+    {
+      "begin" : "if"
+    },
+    {
+      "begin" : "else"
+    },
+    {
+      "begin" : "for"
+    },
+    {
+      "begin" : "while"
+    },
+    {
+      "begin" : "do"
+    },
+    {
+      "begin" : "switch"
+    },
+    {
+      "begin" : "case"
+    },
+    {
+      "begin" : "default"
+    },
+    {
+      "begin" : "break"
+    },
+    {
+      "begin" : "continue"
+    },
+    {
+      "begin" : "return"
+    },
+    {
+      "begin" : "goto"
+    },
+    {
+      "begin" : "sizeof"
+    },
+    {
+      "begin" : "typedef"
+    },
+    {
+      "begin" : "struct"
+    },
+    {
+      "begin" : "union"
+    },
+    {
+      "begin" : "enum"
+    },
+    {
+      "begin" : "const"
+    },
+    {
+      "begin" : "static"
+    },
+    {
+      "begin" : "extern"
+    },
+    {
+      "begin" : "void"
+    },
+    {
+      "begin" : "inline"
+    },
+    {
+      "begin" : "volatile"
+    },
+    {
+      "begin" : "register"
+    },
+    {
+      "begin" : "auto"
+    },
+    {
+      "begin" : "@interface"
+    },
+    {
+      "begin" : "@implementation"
+    },
+    {
+      "begin" : "@protocol"
+    },
+    {
+      "begin" : "@property"
+    },
+    {
+      "begin" : "@end"
+    },
+    {
+      "begin" : "@synthesize"
+    },
+    {
+      "begin" : "@dynamic"
+    },
+    {
+      "begin" : "@selector"
+    },
+    {
+      "begin" : "@class"
+    },
+    {
+      "begin" : "@encode"
+    },
+    {
+      "begin" : "@synchronized"
+    },
+    {
+      "begin" : "@autoreleasepool"
+    },
+    {
+      "begin" : "@try"
+    },
+    {
+      "begin" : "@catch"
+    },
+    {
+      "begin" : "@finally"
+    },
+    {
+      "begin" : "@throw"
+    },
+    {
+      "begin" : "@public"
+    },
+    {
+      "begin" : "@private"
+    },
+    {
+      "begin" : "@protected"
+    },
+    {
+      "begin" : "@optional"
+    },
+    {
+      "begin" : "@required"
+    },
+    {
+      "begin" : "self"
+    },
+    {
+      "begin" : "super"
+    },
+    {
+      "begin" : "in"
+    },
+    {
+      "begin" : "out"
+    },
+    {
+      "begin" : "inout"
+    },
+    {
+      "begin" : "bycopy"
+    },
+    {
+      "begin" : "byref"
+    },
+    {
+      "begin" : "oneway"
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "\\b(0x[0-9A-Fa-f]+|\\d+\\.?\\d*([eE][+-]?\\d+)?)[fFlLuU]*\\b",
+      "regularExpression" : true
+    }
+  ],
+  "types" : [
+    {
+      "begin" : "id"
+    },
+    {
+      "begin" : "instancetype"
+    },
+    {
+      "begin" : "Class"
+    },
+    {
+      "begin" : "SEL"
+    },
+    {
+      "begin" : "IMP"
+    },
+    {
+      "begin" : "BOOL"
+    },
+    {
+      "begin" : "int"
+    },
+    {
+      "begin" : "long"
+    },
+    {
+      "begin" : "short"
+    },
+    {
+      "begin" : "char"
+    },
+    {
+      "begin" : "float"
+    },
+    {
+      "begin" : "double"
+    },
+    {
+      "begin" : "unsigned"
+    },
+    {
+      "begin" : "signed"
+    },
+    {
+      "begin" : "NSInteger"
+    },
+    {
+      "begin" : "NSUInteger"
+    },
+    {
+      "begin" : "CGFloat"
+    },
+    {
+      "begin" : "\\bNS[A-Z]\\w+",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "\\bUI[A-Z]\\w+",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "nil"
+    },
+    {
+      "begin" : "Nil"
+    },
+    {
+      "begin" : "YES"
+    },
+    {
+      "begin" : "NO"
+    },
+    {
+      "begin" : "NULL"
+    },
+    {
+      "begin" : "true"
+    },
+    {
+      "begin" : "false"
+    }
+  ],
+  "variables" : [
+    {
+      "begin" : "^\\s*#\\w+",
+      "regularExpression" : true
+    }
+  ]
+}

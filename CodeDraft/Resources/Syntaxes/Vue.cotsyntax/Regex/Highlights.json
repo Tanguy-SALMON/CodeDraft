@@ -1,0 +1,203 @@
+{
+  "attributes" : [
+    {
+      "begin" : "v-[\\w-]+",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "@[\\w.-]+",
+      "regularExpression" : true
+    },
+    {
+      "begin" : ":[\\w.-]+",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "\\b[a-zA-Z-]+(?==)",
+      "regularExpression" : true
+    }
+  ],
+  "commands" : [
+    {
+      "begin" : "</?[A-Za-z][\\w-]*",
+      "regularExpression" : true
+    }
+  ],
+  "keywords" : [
+    {
+      "begin" : "async"
+    },
+    {
+      "begin" : "await"
+    },
+    {
+      "begin" : "break"
+    },
+    {
+      "begin" : "case"
+    },
+    {
+      "begin" : "catch"
+    },
+    {
+      "begin" : "class"
+    },
+    {
+      "begin" : "computed"
+    },
+    {
+      "begin" : "const"
+    },
+    {
+      "begin" : "continue"
+    },
+    {
+      "begin" : "default"
+    },
+    {
+      "begin" : "defineComponent"
+    },
+    {
+      "begin" : "defineEmits"
+    },
+    {
+      "begin" : "defineProps"
+    },
+    {
+      "begin" : "delete"
+    },
+    {
+      "begin" : "do"
+    },
+    {
+      "begin" : "else"
+    },
+    {
+      "begin" : "export"
+    },
+    {
+      "begin" : "extends"
+    },
+    {
+      "begin" : "finally"
+    },
+    {
+      "begin" : "for"
+    },
+    {
+      "begin" : "from"
+    },
+    {
+      "begin" : "function"
+    },
+    {
+      "begin" : "get"
+    },
+    {
+      "begin" : "if"
+    },
+    {
+      "begin" : "import"
+    },
+    {
+      "begin" : "in"
+    },
+    {
+      "begin" : "instanceof"
+    },
+    {
+      "begin" : "let"
+    },
+    {
+      "begin" : "new"
+    },
+    {
+      "begin" : "of"
+    },
+    {
+      "begin" : "onMounted"
+    },
+    {
+      "begin" : "onUnmounted"
+    },
+    {
+      "begin" : "reactive"
+    },
+    {
+      "begin" : "ref"
+    },
+    {
+      "begin" : "return"
+    },
+    {
+      "begin" : "set"
+    },
+    {
+      "begin" : "setup"
+    },
+    {
+      "begin" : "static"
+    },
+    {
+      "begin" : "super"
+    },
+    {
+      "begin" : "switch"
+    },
+    {
+      "begin" : "throw"
+    },
+    {
+      "begin" : "try"
+    },
+    {
+      "begin" : "typeof"
+    },
+    {
+      "begin" : "var"
+    },
+    {
+      "begin" : "void"
+    },
+    {
+      "begin" : "watch"
+    },
+    {
+      "begin" : "while"
+    },
+    {
+      "begin" : "yield"
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "\\b\\d+\\.?\\d*([eE][+-]?\\d+)?\\b",
+      "regularExpression" : true
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "false"
+    },
+    {
+      "begin" : "Infinity"
+    },
+    {
+      "begin" : "NaN"
+    },
+    {
+      "begin" : "null"
+    },
+    {
+      "begin" : "true"
+    },
+    {
+      "begin" : "undefined"
+    }
+  ],
+  "variables" : [
+    {
+      "begin" : "this"
+    }
+  ]
+}

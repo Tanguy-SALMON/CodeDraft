@@ -85,6 +85,8 @@ Each planned or in-progress feature has a PRP (Product Requirements Proposal) in
 | 19 | Find & Replace Upgrade — ⌘D multi-cursor, history dropdown, safe Replace-All, case-preserving | Done |
 | 20 | AI Chat Panel — Claude Code CLI chat replaces inspector tab 1 | Done |
 | 21 | Menu Declutter (Edit menu) — strip custom/system Edit-menu items, ~610 lines | Planned |
+| 22 | Grammar Trim — drop SQL/Scala/LaTeX/Kotlin/C#/Ruby tree-sitter grammars (−34 MB) | Done |
+| 23 | Smart Open & Run — play button routes by file type (run scripts / open in matching app), always saves first + gives feedback | Done |
 
 ---
 
