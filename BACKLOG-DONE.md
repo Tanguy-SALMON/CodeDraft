@@ -1,5 +1,44 @@
 # Done
 
+## PRP #23 — Smart Open & Run
+Toolbar play button routes by file type instead of failing silently: scripts (`.py`/`.sh`/`.mjs`/… or any `#!` shebang) run in a terminal with the interpreter auto-detected (zero config); office/extracted docs reopen the original in their native app; everything else opens in the system-default app (HTML→browser), or reveals in Finder if CodeDraft is the default. Always saves first; always shows a frosted HUD or error sheet. `SmartRunner.swift`, `RunnerHUD.swift`, hardened `RunnerLauncher` (login shell sources rc so PATH resolves).
+> commits: `54f170d`, `8159f59`
+
+## PRP #22 — Grammar Trim
+Dropped the SQL, Scala, LaTeX, Kotlin, C#, and Ruby tree-sitter grammars (Package.swift deps + products + `.cotsyntax`), shrinking the release binary by ~34 MB (SQL alone was 13 MB). 16 grammars remain. Also dropped dead completion data and repaired the package tests.
+> commits: `4da9c22`, `30e22b4`, `d4d8d83`
+
+## PRP #20 — AI Chat Panel
+Claude chat panel in the inspector (first tab), backed by the local `claude` CLI run as a subprocess. `ClaudeService.swift`. (Local build disables the App Sandbox so the subprocess can spawn.)
+> commits: `5f25fe2`, `e5af5c3`, `46f599a`
+
+## PRP #19 — Find & Replace Upgrade
+⌘D multi-cursor (next occurrence) + ⌘⇧L (all occurrences); history dropdown; find across all open documents; case-preserving replace; safe Replace-All with a live count and one-step undo; theme-accent toggles; keeps clear of the minimap.
+> commits: `36c283b`, `bd6c244`, `bc230db`, `3693504`, `1073a57`
+
+## PRP #16 — Minimap
+VS Code-style scaled document overview on the right edge; on by default, toggle in Settings → Window. Vertical scrollbar hidden when shown.
+> commits: `930dfd5`, `8f5d96b`
+
+## PRP #7 — Themes (dark-only)
+Removed all 13 stock CotEditor themes; ship 12 dark variants in four families (Black Magic Forest, Future Neon, LSD Harmonic, Sand and Sun), all on a single dark background. Default: LSD Harmonic — Aurora.
+> commit: `7ba50e2`
+
+## PRP #6 — App icon (bordered gradient)
+Layered `.icon`: full-bleed gradient with a slim gradient border ring and the C+dots mark knocked out. Per-build random gradient (`icon_random_gradient.py`); border thinned ~75%. Tooling: `icon_build.py`, `icon_bg.py`, `icon_svg.py`. Companion `icon_marks.py` / `icon_marks_d1.py` generate golden-ratio mark galleries (incl. a D1 mark for MyD1).
+> commits: `9efbaaa`, `b636edf`
+
+## Lint cleanup / code reduction
+Stripped legacy features and dead code (~2.8k LOC) and removed the bundled CotEditor help book (~7.5 MB). Includes the Print subsystem, Scripts/AppleScript, Multiple Replace, the legacy Find panel, the regex reference, and the navigation bar.
+> commits: `0cb5c9c`, `02ca39b`, `dfb65fb`, `a1d7837`, `c39c8a5`, `d3e6ddb`
+
+## Fixes — launch & drop stability
+- Two debug-only crashes during document state restoration: the line-ending/encoding alerts trapped when `windowForSheet` was nil; `MinimapView.deinit` triggered first-time init of `lazy` debouncers on a deallocating view. > commit: `44149b9`
+- Status-bar file drop re-read the pasteboard on every hover event, re-materializing promised files and ballooning memory; now reads once and caches, with an in-flight open guard + `os_log` instrumentation (`category: "drop"`). > commit: `bae95d4`
+
+## Housekeeping
+Cleaned all timestamped `CodeDraft-<hash>-<timestamp>.app` build archives and purged their stale LaunchServices "Open With" registrations (rebuilt the LS database).
+
 ## PRP #12 — Favorite Files in Status Bar
 ★ Favorites section in the status bar menu. One-click open, ⌘⇧B pins the current file, ⌥-hold = remove mode. Up to 20 files via security-scoped bookmarks. `FavoritesManager.swift`.
 > commit: `a14f358`

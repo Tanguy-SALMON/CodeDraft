@@ -1,7 +1,8 @@
 # Backlog
 
-> Done: PRP #12 (Favorites in status bar), PRP #13 (keyboard shortcuts),
-> PRP #15 (office/Adobe readable extraction) — implemented; see BACKLOG-DONE.md.
+> Done: PRP #6 (app icon), #7 (dark themes), #12 (Favorites), #13 (shortcuts),
+> #15 (office extraction), #16 (minimap), #19 (find & replace upgrade),
+> #20 (AI chat), #22 (grammar trim), #23 (Smart Open & Run) — see BACKLOG-DONE.md.
 
 ## Paste-to-draft — auto-detect language, save to a drafts folder, runner-ready
 When the user pastes a snippet of code into a new/empty document, automatically:
@@ -10,9 +11,6 @@ When the user pastes a snippet of code into a new/empty document, automatically:
 3. **Make it runner-ready** — since it's now a real file on disk with a known language, the toolbar Runner can run it immediately (pick the right runner by extension).
 
 Goal: paste code → it's instantly a named, saved, syntax-highlighted, runnable draft with zero clicks.
-
-## HTML files — Run opens in the browser
-When the current document is an HTML file and the user clicks **Run** (the toolbar Runner), open the file in the default web browser instead of running it through a language runner. Detect by extension (`.html`/`.htm`) and `open` the file URL in the browser.
 
 ## Repack button — recompress extracted documents
 After opening a PDF/Office file via decompression (PRP #11 Smart Binary Open, PRP #15 Office Extraction), the user edits the readable text. Add a **Repack** button/action that recompresses the edited content back into the original container format (docx/xlsx/pptx/pdf/zip) and saves it. Must preserve the original archive structure and only swap the edited parts.
@@ -27,13 +25,10 @@ Go through every settings pane and rate usefulness. Remove or hide low-value opt
 Investigate faster linker (e.g. `lld`), incremental build improvements, or other xcodebuild flags to reduce compile time.
 
 ## Tree-sitter: review arrangement + update to latest
-Check if the current tree-sitter integration is optimal (parser list, grammar versions). Update to the latest available version of every component.
+Check if the current tree-sitter integration is optimal (parser list, grammar versions). Update to the latest available version of every component. (Partly done: PRP #22 trimmed 6 unused grammars; 6 dead grammar source dirs still linger under `Packages/Grammars/` and can be deleted.)
 
-## PRP #10 — Inline Find & Replace (PRP file is empty)
-`PRP/10.PRP-Inline-Find-Replace.md` exists but is empty. Write the PRP and validate the current implementation covers it fully.
-
-## CMD+D behavior — review or remove
-Unclear what Cmd+D does today. Audit: if it's a stale Vim-style binding with no value, remove it.
+## PRP #24 — Reformat / beautify code
+Beautify minified or poorly-formatted files, routed by language: native for XML/JSON, `prettier` for web, `php-cs-fixer`, `clang-format`, etc. One-step undo. (Planned; see CLAUDE.md PRP index.)
 
 ## General "make app premium" pass
 Global code quality and UX review. Remove rough edges, tighten interactions, polish animations and transitions.
