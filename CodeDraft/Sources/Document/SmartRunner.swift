@@ -148,7 +148,10 @@ enum SmartRunner {
         var folder = url
         while folder.pathExtension != "extracted" {
             let parent = folder.deletingLastPathComponent()
-            guard parent != folder else { return nil }  // reached the root without finding it
+            // `deletingLastPathComponent()` appends ".." at the root instead of staying put
+            // (e.g. "/" -> "/../"), so `parent != folder` never trips there — it would loop
+            // forever allocating URLs. Stop as soon as the path stops getting shorter.
+            guard parent.pathComponents.count < folder.pathComponents.count else { return nil }
             folder = parent
         }
 
