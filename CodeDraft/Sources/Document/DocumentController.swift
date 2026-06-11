@@ -454,6 +454,11 @@ protocol AdditionalDocumentPreparing: NSDocument {
     /// - Returns: The `DirectoryDocument` representing the extracted folder.
     private func openBinaryFile(_ url: URL, kind: BinaryKind, display: Bool) async throws -> NSDocument {
 
+        // Show the loader only for this genuinely slow path (extraction runs off the main
+        // thread, so the HUD animates). Plain-text opens never reach here.
+        await MainActor.run { ExtractionHUD.shared.show(filename: url.lastPathComponent) }
+        defer { Task { @MainActor in ExtractionHUD.shared.hide() } }
+
         let extractor = BinaryFileExtractor()
         let result = await extractor.extract(url, kind: kind)
 
