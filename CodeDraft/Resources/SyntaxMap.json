@@ -48,14 +48,6 @@
       "h"
     ]
   },
-  "C#" : {
-    "extensions" : [
-      "cs"
-    ],
-    "interpreters" : [
-      "csharp"
-    ]
-  },
   "C++" : {
     "extensions" : [
       "c++",
@@ -221,23 +213,6 @@
       "julia"
     ]
   },
-  "Kotlin" : {
-    "extensions" : [
-      "kt",
-      "kts"
-    ],
-    "interpreters" : [
-      "kotlin",
-      "kotlinc"
-    ]
-  },
-  "LaTeX" : {
-    "extensions" : [
-      "tex",
-      "sty",
-      "cls"
-    ]
-  },
   "Lisp" : {
     "extensions" : [
       "lisp",
@@ -382,18 +357,6 @@
       "Rscript"
     ]
   },
-  "Ruby" : {
-    "extensions" : [
-      "rb",
-      "erb"
-    ],
-    "filenames" : [
-      "Gemfile"
-    ],
-    "interpreters" : [
-      "ruby"
-    ]
-  },
   "Rust" : {
     "extensions" : [
       "rs",
@@ -403,24 +366,9 @@
       "rustx"
     ]
   },
-  "SQL" : {
-    "extensions" : [
-      "sql",
-      "mysql",
-      "pgsql"
-    ]
-  },
   "SVG" : {
     "extensions" : [
       "svg"
-    ]
-  },
-  "Scala" : {
-    "extensions" : [
-      "scala"
-    ],
-    "interpreters" : [
-      "scala"
     ]
   },
   "Scheme" : {
