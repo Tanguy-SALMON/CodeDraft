@@ -32,20 +32,6 @@ import Defaults
 import StringUtils
 import TextEditing
 
-@Observable final class SplitState {
-    
-    var isVertical: Bool
-    var canClose: Bool
-    
-    
-    init(isVertical: Bool = false, canClose: Bool = false) {
-        
-        self.isVertical = isVertical
-        self.canClose = canClose
-    }
-}
-
-
 final class DocumentViewController: NSSplitViewController, ThemeChanging, NSToolbarItemValidation {
     
     private enum SerializationKey {
@@ -60,11 +46,7 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
     
     
     // MARK: Private Properties
-    
-    private static let maximumNumberOfSplitEditors = 4
-    
-    private let splitState = SplitState()
-    
+
     private weak var focusedChild: EditorViewController?
     
     private var themeName: String?
@@ -107,9 +89,8 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
         
         super.viewDidLoad()
         
-        self.splitView.isVertical = UserDefaults.standard[.splitViewVertical]
-        self.splitState.isVertical = self.splitView.isVertical
-        
+        self.splitView.isVertical = false
+
         // set first editor view
         self.addEditorView()
         
@@ -213,9 +194,7 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
             #keyPath(showsIndentGuides),
             #keyPath(showsInvisibles),
             #keyPath(wrapsLines),
-            #keyPath(verticalLayoutOrientation),
             #keyPath(isAutoTabExpandEnabled),
-            #keyPath(writingDirection),
         ]
     }
     
@@ -228,9 +207,7 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
                 #keyPath(showsIndentGuides),
                 #keyPath(showsInvisibles),
                 #keyPath(wrapsLines),
-                #keyPath(verticalLayoutOrientation),
-                #keyPath(isAutoTabExpandEnabled),
-                #keyPath(writingDirection):
+                #keyPath(isAutoTabExpandEnabled):
                 // -> Bool is also an NSNumber
                 [NSNumber.self]
             default:
@@ -360,48 +337,10 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
                 let monospacedFont = UserDefaults.standard.font(for: .monospaced)
                 (item as? NSMenuItem)?.state = (self.font == monospacedFont) ? .on : .off
                 
-            case #selector(makeLayoutOrientationHorizontal):
-                (item as? any StatableItem)?.state = self.verticalLayoutOrientation ? .off : .on
-                
-            case #selector(makeLayoutOrientationVertical):
-                (item as? any StatableItem)?.state = self.verticalLayoutOrientation ? .on : .off
-                
-            case #selector(makeWritingDirectionLeftToRight):
-                (item as? any StatableItem)?.state = (self.writingDirection == .leftToRight) ? .on : .off
-                
-            case #selector(makeWritingDirectionRightToLeft):
-                (item as? any StatableItem)?.state = (self.writingDirection == .rightToLeft) ? .on : .off
-                
-            case #selector(changeWritingDirection):
-                (item as? NSToolbarItemGroup)?.selectedIndex = switch self.writingDirection {
-                    case _ where self.verticalLayoutOrientation: -1
-                    case .rightToLeft: 1
-                    default: 0
-                }
-                
-            case #selector(changeOrientation):
-                (item as? NSToolbarItemGroup)?.selectedIndex = self.verticalLayoutOrientation ? 1 : 0
-                
             case #selector(changeTheme):
                 if let item = item as? NSMenuItem {
                     item.state = (self.themeName == item.title) ? .on : .off
                 }
-                
-            case #selector(toggleSplitOrientation):
-                (item as? NSMenuItem)?.title = self.splitView.isVertical
-                    ? String(localized: "Stack Editors Horizontally", table: "MainMenu")
-                    : String(localized: "Stack Editors Vertically", table: "MainMenu")
-                (item as? NSMenuItem)?.image = self.splitView.isVertical
-                    ? NSImage(systemSymbolName: "rectangle.split.1x2", accessibilityDescription: nil)
-                    : NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: nil)
-                
-            case #selector(openSplitTextView):
-                (item as? NSMenuItem)?.image = self.splitView.isVertical
-                    ? NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: nil)
-                    : NSImage(systemSymbolName: "rectangle.split.1x2", accessibilityDescription: nil)
-                
-            case #selector(closeSplitTextView):
-                return self.splitViewItems.count > 1
                 
             default: break
         }
@@ -505,32 +444,6 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
         didSet {
             for textView in self.textViews {
                 textView.showsInvisibles = showsInvisibles
-            }
-        }
-    }
-    
-    
-    /// Whether the text orientation in the text views is vertical.
-    @objc dynamic var verticalLayoutOrientation: Bool = false {
-        
-        didSet {
-            self.document.isVerticalText = verticalLayoutOrientation
-            
-            let orientation: NSLayoutManager.TextLayoutOrientation = verticalLayoutOrientation ? .vertical : .horizontal
-            
-            for textView in self.textViews {
-                textView.setLayoutOrientation(orientation)
-            }
-        }
-    }
-    
-    
-    /// The writing direction of the text views.
-    @objc dynamic var writingDirection: NSWritingDirection = .leftToRight {
-        
-        didSet {
-            for textView in self.textViews where textView.baseWritingDirection != writingDirection {
-                textView.baseWritingDirection = writingDirection
             }
         }
     }
@@ -694,128 +607,6 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
     }
     
     
-    /// Makes text layout orientation horizontal.
-    @IBAction func makeLayoutOrientationHorizontal(_ sender: Any?) {
-        
-        self.verticalLayoutOrientation = false
-    }
-    
-    
-    /// Makes the text layout orientation vertical.
-    @IBAction func makeLayoutOrientationVertical(_ sender: Any?) {
-        
-        self.verticalLayoutOrientation = true
-    }
-    
-    
-    /// Makes the entire writing direction left-to-right.
-    @IBAction func makeWritingDirectionLeftToRight(_ sender: Any?) {
-        
-        self.writingDirection = .leftToRight
-    }
-    
-    
-    /// Makes the entire writing direction right-to-left.
-    @IBAction func makeWritingDirectionRightToLeft(_ sender: Any?) {
-        
-        self.verticalLayoutOrientation = false
-        self.writingDirection = .rightToLeft
-    }
-    
-    
-    /// Changes writing direction by a grouped toolbar item.
-    @IBAction func changeWritingDirection(_ sender: NSToolbarItemGroup) {
-        
-        assertionFailure("This is a dummy action designed to be used just for the segmentation selection validation.")
-    }
-    
-    
-    /// Changes layout orientation by a grouped toolbar item.
-    @IBAction func changeOrientation(_ sender: NSToolbarItemGroup) {
-        
-        assertionFailure("This is a dummy action designed to be used just for the segmentation selection validation.")
-    }
-    
-    
-    /// Toggles divider orientation.
-    @IBAction func toggleSplitOrientation(_ sender: Any?) {
-        
-        self.splitView.isVertical.toggle()
-        self.splitState.isVertical = self.splitView.isVertical
-        
-        UserDefaults.standard[.splitViewVertical] = self.splitView.isVertical
-    }
-    
-    
-    /// Moves focus to the next text view.
-    @IBAction func focusNextEditor(_ sender: Any?) {
-        
-        self.focusNextSplitEditor()
-    }
-    
-    
-    /// Moves focus to the previous text view.
-    @IBAction func focusPreviousEditor(_ sender: Any?) {
-        
-        self.focusNextSplitEditor(reverse: true)
-    }
-    
-    
-    /// Splits editor view.
-    @IBAction func openSplitTextView(_ sender: Any?) {
-        
-        guard self.splitViewItems.count < Self.maximumNumberOfSplitEditors else { return NSSound.beep() }
-        
-        guard let currentEditorViewController = self.baseEditorViewController(for: sender) else { return assertionFailure() }
-        
-        let newEditorViewController = self.addEditorView(below: currentEditorViewController)
-        
-        // adjust visible areas
-        if let selectedRange = currentEditorViewController.textView?.selectedRange {
-            newEditorViewController.textView?.selectedRange = selectedRange
-            currentEditorViewController.textView?.scrollRangeToVisible(selectedRange)
-            newEditorViewController.textView?.scrollRangeToVisible(selectedRange)
-        }
-        
-        self.splitState.canClose = true
-        
-        // move focus to the new editor
-        self.view.window?.makeFirstResponderDiscardingMarkedText(newEditorViewController.textView)
-    }
-    
-    
-    /// Closes one of the split editors.
-    @IBAction func closeSplitTextView(_ sender: Any?) {
-        
-        guard
-            self.splitViewItems.count > 1,
-            let currentEditorViewController = self.baseEditorViewController(for: sender)
-        else { return }
-        
-        if let textView = currentEditorViewController.textView {
-            self.textSelectionObservers[ObjectIdentifier(textView)] = nil
-            textView.undoManager?.removeAllActions(withTarget: textView)
-        }
-        
-        // end current editing
-        NSTextInputContext.current?.discardMarkedText()
-        
-        // move focus to the next text view if the view to close has a focus
-        if self.focusedChild == currentEditorViewController {
-            let children = self.editorViewControllers
-            let deleteIndex = children.firstIndex(of: currentEditorViewController) ?? 0
-            let newFocusEditorViewController = children[safe: deleteIndex - 1] ?? children.last!
-            
-            self.view.window?.makeFirstResponder(newFocusEditorViewController.textView)
-        }
-        
-        // close
-        currentEditorViewController.removeFromParent()
-        
-        self.splitState.canClose = self.splitViewItems.count > 1
-    }
-    
-    
     // MARK: Private Methods
     
     /// The array of all child editor view controllers.
@@ -825,91 +616,33 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
     }
     
     
-    /// Creates a new split editor.
+    /// Creates the editor view.
     ///
-    /// - Parameter otherViewController: The view controller of the reference editor located above the editor to add.
     /// - Returns: The editor view controller created.
-    @discardableResult private func addEditorView(below otherViewController: EditorViewController? = nil) -> sending EditorViewController {
-        
-        let viewController = EditorViewController(document: self.document, splitState: self.splitState)
-        
+    @discardableResult private func addEditorView() -> sending EditorViewController {
+
+        let viewController = EditorViewController(document: self.document)
+
         let splitViewItem = NSSplitViewItem(viewController: viewController)
         splitViewItem.minimumThickness = 100
-        
-        // add to the split view
-        let index = otherViewController.flatMap(self.children.firstIndex(of:))?.advanced(by: 1) ?? 0
-        self.insertSplitViewItem(splitViewItem, at: index)
-        
+        self.insertSplitViewItem(splitViewItem, at: 0)
+
         let textView = viewController.textView!
-        
+
         // observe cursor
         self.textSelectionObservers[ObjectIdentifier(textView)] = NotificationCenter.default.addObserver(of: textView, for: .didLiveChangeSelection) { [weak self] _ in
             self?.document.counter.invalidateSelection()
         }
-        
+
         // setup textView
         textView.isEditable = self.document.isEditable
         textView.wrapsLines = self.wrapsLines
         textView.showsInvisibles = self.showsInvisibles
-        textView.setLayoutOrientation(self.verticalLayoutOrientation ? .vertical : .horizontal)
         textView.showsPageGuide = self.showsPageGuide
         textView.showsIndentGuides = self.showsIndentGuides
-        viewController.showsLineNumber = self.showsLineNumber  // need to be set after setting text orientation
-        
-        // copy base textView states
-        if let baseTextView = otherViewController?.textView {
-            textView.font = baseTextView.font
-            textView.usesAntialias = baseTextView.usesAntialias
-            textView.ligature = baseTextView.ligature
-            textView.theme = baseTextView.theme
-            textView.tabWidth = baseTextView.tabWidth
-            textView.isAutomaticTabExpansionEnabled = baseTextView.isAutomaticTabExpansionEnabled
-            
-            // copy parsed syntax highlight
-            if let highlights = baseTextView.layoutManager?.syntaxHighlights(), !highlights.isEmpty {
-                textView.layoutManager?.apply(highlights: highlights, theme: self.theme, in: textView.string.range)
-            }
-        }
-        
-        if textView.baseWritingDirection != self.writingDirection {
-            textView.baseWritingDirection = self.writingDirection
-        }
-        
+        viewController.showsLineNumber = self.showsLineNumber
+
         return viewController
-    }
-    
-    
-    /// Finds the base `EditorViewController` for split editor management actions.
-    ///
-    /// - Parameter sender: The action sender.
-    /// - Returns: An editor view controller, or `nil` if not found.
-    private func baseEditorViewController(for sender: Any?) -> EditorViewController? {
-        
-        if let view = sender as? NSView,
-           let controller = self.editorViewControllers.first(where: { view.isDescendant(of: $0.view) })
-        {
-            controller
-        } else {
-            self.focusedChild
-        }
-    }
-    
-    
-    /// Moves focus to the next/previous text view, or if not split, refocuses the current text view.
-    ///
-    /// - Parameter reverse: If `true`, move to the previous editor.
-    private func focusNextSplitEditor(reverse: Bool = false) {
-        
-        let children = self.editorViewControllers
-        
-        guard let focusedChild = self.focusedChild,
-              let focusIndex = children.firstIndex(of: focusedChild),
-              let nextChild = reverse
-                ? children[safe: focusIndex - 1] ?? children.last
-                : children[safe: focusIndex + 1] ?? children.first
-        else { return assertionFailure() }
-        
-        self.view.window?.makeFirstResponderDiscardingMarkedText(nextChild.textView)
     }
     
     

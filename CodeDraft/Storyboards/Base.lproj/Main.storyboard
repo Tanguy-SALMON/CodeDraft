@@ -10,10 +10,10 @@
                 <application id="hnw-xV-0zn" sceneMemberID="viewController">
                     <menu key="mainMenu" title="Main Menu" systemMenu="main" id="29">
                         <items>
-                            <menuItem title="CotEditor" id="56">
-                                <menu key="submenu" title="CotEditor" systemMenu="apple" id="57">
+                            <menuItem title="CodeDraft" id="56">
+                                <menu key="submenu" title="CodeDraft" systemMenu="apple" id="57">
                                     <items>
-                                        <menuItem title="About CotEditor" id="58">
+                                        <menuItem title="About CodeDraft" id="58">
                                             <modifierMask key="keyEquivalentModifierMask"/>
                                             <connections>
                                                 <action selector="showAboutPanel:" target="Ady-hI-5gd" id="u8D-Wn-gmq"/>
@@ -31,7 +31,7 @@
                                             <menu key="submenu" title="Services" systemMenu="services" id="130"/>
                                         </menuItem>
                                         <menuItem isSeparatorItem="YES" id="144"/>
-                                        <menuItem title="Hide CotEditor" keyEquivalent="h" id="134">
+                                        <menuItem title="Hide CodeDraft" keyEquivalent="h" id="134">
                                             <connections>
                                                 <action selector="hide:" target="Ady-hI-5gd" id="JrT-Ri-zBE"/>
                                             </connections>
@@ -49,7 +49,7 @@
                                             </connections>
                                         </menuItem>
                                         <menuItem isSeparatorItem="YES" id="149"/>
-                                        <menuItem title="Quit CotEditor" keyEquivalent="q" id="136">
+                                        <menuItem title="Quit CodeDraft" keyEquivalent="q" id="136">
                                             <connections>
                                                 <action selector="terminate:" target="Ady-hI-5gd" id="e2R-9T-s5O"/>
                                             </connections>
@@ -206,20 +206,9 @@
                                                 <action selector="copy:" target="Ady-hI-5gd" id="ZJX-P6-uk7"/>
                                             </connections>
                                         </menuItem>
-                                        <menuItem title="Copy as Rich Text" keyEquivalent="C" id="j3t-7l-xSy">
-                                            <connections>
-                                                <action selector="copyWithStyle:" target="Ady-hI-5gd" id="Qjh-6h-JAT"/>
-                                            </connections>
-                                        </menuItem>
                                         <menuItem title="Paste" keyEquivalent="v" id="171">
                                             <connections>
                                                 <action selector="paste:" target="Ady-hI-5gd" id="kbL-4C-ha8"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Paste Exactly" secondaryImage="document.on.clipboard" catalog="system" alternate="YES" keyEquivalent="v" id="MTm-Qg-WjY">
-                                            <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
-                                            <connections>
-                                                <action selector="pasteAsIs:" target="Ady-hI-5gd" id="57J-qE-dkT"/>
                                             </connections>
                                         </menuItem>
                                         <menuItem title="Delete" id="164">
@@ -301,122 +290,6 @@ Gw
                                             <connections>
                                                 <action selector="complete:" target="Ady-hI-5gd" id="xdV-uV-Chm"/>
                                             </connections>
-                                        </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="ngg-iN-BYh"/>
-                                        <menuItem title="Insert Backslash" secondaryImage="character.cursor.ibeam" catalog="system" id="631">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="inputBackSlash:" target="Ady-hI-5gd" id="PpN-Zj-7Zc"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Insert Yen Mark" id="633">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="inputYenMark:" target="Ady-hI-5gd" id="4HI-qU-zlg"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Insert from iPhone or iPad" identifier="NSMenuItemImportFromDeviceIdentifier" id="srI-0X-faq">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                        </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="660"/>
-                                        <menuItem title="Spelling and Grammar" id="2QI-XD-7pJ">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <menu key="submenu" title="Spelling" id="rKZ-vK-0OH">
-                                                <items>
-                                                    <menuItem title="Show Spelling and Grammar" keyEquivalent=":" id="uXu-vF-RqZ">
-                                                        <connections>
-                                                            <action selector="showGuessPanel:" target="Ady-hI-5gd" id="Taf-WL-neT"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Check Document Now" keyEquivalent=";" id="hIk-Nu-0X3">
-                                                        <connections>
-                                                            <action selector="checkSpelling:" target="Ady-hI-5gd" id="buf-zn-8Rn"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem isSeparatorItem="YES" id="iyg-ax-qLv"/>
-                                                    <menuItem title="Check Spelling While Typing" id="9ny-sN-pmO">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="toggleContinuousSpellChecking:" target="Ady-hI-5gd" id="gbi-4x-H1U"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Check Grammar With Spelling" id="5eg-wx-S4p">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="toggleGrammarChecking:" target="Ady-hI-5gd" id="rM1-qY-ezs"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Correct Spelling Automatically" id="kQ8-FM-Cgx">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="toggleAutomaticSpellingCorrection:" target="Ady-hI-5gd" id="ev9-bD-rA1"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                </items>
-                                            </menu>
-                                        </menuItem>
-                                        <menuItem title="Substitutions" id="yN3-iT-4Lq">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <menu key="submenu" title="Substitutions" id="2wy-A5-6kZ">
-                                                <items>
-                                                    <menuItem title="Replace Quotes" id="7NX-1r-Wq7">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="replaceQuotesInSelection:" target="Ady-hI-5gd" id="yj0-7q-gLA"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Straighten Quotes" id="9gl-1h-Yit">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="straightenQuotesInSelection:" target="Ady-hI-5gd" id="ERO-GK-a6I"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Replace Dashes" id="hMS-qd-BCS">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="replaceDashesInSelection:" target="Ady-hI-5gd" id="j6d-Ei-Z9e"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Replace Text" id="ue7-85-H8l">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="replaceTextInSelection:" target="Ady-hI-5gd" id="Eik-PZ-k8e"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem isSeparatorItem="YES" id="BFQ-h9-EMW"/>
-                                                    <menuItem title="Show Substitutions" id="gqI-2M-XIx">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="orderFrontSubstitutionsPanel:" target="Ady-hI-5gd" id="Ilk-jG-pmw"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem isSeparatorItem="YES" id="Z0o-sa-NOa"/>
-                                                    <menuItem title="Smart Copy/Paste" id="QKD-ue-EQp">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="toggleSmartInsertDelete:" target="Ady-hI-5gd" id="IgS-HS-6kl"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Smart Quotes" id="sza-9T-f4h">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="toggleAutomaticQuoteSubstitution:" target="Ady-hI-5gd" id="UN1-Oc-T18"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Smart Dashes" id="cIp-rb-QPk">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="toggleAutomaticDashSubstitution:" target="Ady-hI-5gd" id="xis-qh-6Wr"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Text Replacement" id="PSn-PG-o9k">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="toggleAutomaticTextReplacement:" target="Ady-hI-5gd" id="CVX-7M-Klo"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                </items>
-                                            </menu>
                                         </menuItem>
                                     </items>
                                 </menu>
@@ -567,44 +440,6 @@ Gw
                                             </connections>
                                         </menuItem>
                                         <menuItem isSeparatorItem="YES" id="397"/>
-                                        <menuItem title="Writing Direction" secondaryImage="arrow.left.arrow.right" catalog="system" id="mEh-BD-ZlV">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <menu key="submenu" title="Writing Direction" id="hxr-2A-KYT">
-                                                <items>
-                                                    <menuItem title="Orientation" enabled="NO" id="6eV-nI-heo" customClass="HeadingMenuItem" customModule="CotEditor" customModuleProvider="target">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                    </menuItem>
-                                                    <menuItem title="Horizontal" state="on" secondaryImage="text.alignleft" catalog="system" id="jQ7-hG-AjA">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="makeLayoutOrientationHorizontal:" target="Ady-hI-5gd" id="WVo-ax-oWO"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Vertical" secondaryImage="text.vertical" id="bTd-nG-jjc">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="makeLayoutOrientationVertical:" target="Ady-hI-5gd" id="540-j1-Xm4"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem isSeparatorItem="YES" id="GcI-ed-8Zi"/>
-                                                    <menuItem title="Direction" enabled="NO" id="ICu-yD-nVi" customClass="HeadingMenuItem" customModule="CotEditor" customModuleProvider="target">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                    </menuItem>
-                                                    <menuItem title="Left to Right" state="on" secondaryImage="text.alignleft" catalog="system" id="7pw-5S-ekC">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="makeWritingDirectionLeftToRight:" target="Ady-hI-5gd" id="fgd-0N-MoV"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Right to Left" secondaryImage="text.alignright" catalog="system" id="clG-Ph-Iyz">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="makeWritingDirectionRightToLeft:" target="Ady-hI-5gd" id="a1M-Oj-Kf6"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                </items>
-                                            </menu>
-                                        </menuItem>
                                         <menuItem title="Wrap Lines" secondaryImage="text.append" catalog="system" id="286">
                                             <modifierMask key="keyEquivalentModifierMask"/>
                                             <connections>
@@ -642,11 +477,6 @@ Gw
                                             </connections>
                                         </menuItem>
                                         <menuItem isSeparatorItem="YES" id="WNT-nz-Qhz"/>
-                                        <menuItem title="Show Quick Actions…" secondaryImage="filemenu.and.selection" catalog="system" keyEquivalent="k" id="7Su-OV-TgR">
-                                            <connections>
-                                                <action selector="showQuickActions:" target="Ady-hI-5gd" id="6AA-OS-m64"/>
-                                            </connections>
-                                        </menuItem>
                                         <menuItem title="Search Drafts…" keyEquivalent="K" id="Ds9-qR-mHv">
                                             <connections>
                                                 <action selector="showDraftSearch:" target="Ady-hI-5gd" id="Ax3-zT-pW8"/>
@@ -689,18 +519,6 @@ Gw
                                                             <action selector="showDocumentInspector:" target="Ady-hI-5gd" id="Asb-Bw-W0C"/>
                                                         </connections>
                                                     </menuItem>
-                                                    <menuItem title="Outline" secondaryImage="list.bullet.indent" catalog="system" id="Gch-XD-tRl">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="showOutlineInspector:" target="Ady-hI-5gd" id="HtH-vV-miv"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Warnings" secondaryImage="exclamationmark.triangle" catalog="system" id="679">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="showWarningsInspector:" target="Ady-hI-5gd" id="tsP-25-icL"/>
-                                                        </connections>
-                                                    </menuItem>
                                                     <menuItem isSeparatorItem="YES" id="XF7-Qo-Y5g"/>
                                                     <menuItem title="Show Inspector" secondaryImage="sidebar.trailing" catalog="system" keyEquivalent="i" id="I2p-KB-gxR">
                                                         <connections>
@@ -723,36 +541,6 @@ Gw
                                             </connections>
                                         </menuItem>
                                         <menuItem isSeparatorItem="YES" id="366"/>
-                                        <menuItem title="Move Focus to Next Editor" secondaryImage="inset.filled.bottomhalf.tophalf.rectangle" catalog="system" keyEquivalent="`" id="794">
-                                            <modifierMask key="keyEquivalentModifierMask" control="YES"/>
-                                            <connections>
-                                                <action selector="focusNextEditor:" target="Ady-hI-5gd" id="dKM-na-6Sj"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Move Focus to Previous Editor" secondaryImage="inset.filled.tophalf.bottomhalf.rectangle" catalog="system" alternate="YES" keyEquivalent="`" id="795">
-                                            <modifierMask key="keyEquivalentModifierMask" shift="YES" control="YES"/>
-                                            <connections>
-                                                <action selector="focusPreviousEditor:" target="Ady-hI-5gd" id="JvA-uY-8af"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Split Editor" secondaryImage="rectangle.split.1x2" catalog="system" keyEquivalent="\" id="793">
-                                            <connections>
-                                                <action selector="openSplitTextView:" target="Ady-hI-5gd" id="PUY-re-c9S"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Close Split Editor" secondaryImage="rectangle" catalog="system" keyEquivalent="\" id="796">
-                                            <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
-                                            <connections>
-                                                <action selector="closeSplitTextView:" target="Ady-hI-5gd" id="WOu-7F-Qgg"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem title="Stack Editors Vertically" secondaryImage="rectangle.split.2x1" catalog="system" id="u46-te-4c4">
-                                            <modifierMask key="keyEquivalentModifierMask"/>
-                                            <connections>
-                                                <action selector="toggleSplitOrientation:" target="Ady-hI-5gd" id="pcm-6w-AoI"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="611"/>
                                         <menuItem title="Enter Full Screen" keyEquivalent="f" id="2da-fK-Nkg">
                                             <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
                                             <connections>
@@ -1135,7 +923,7 @@ Gw
                             <menuItem title="Help" id="103">
                                 <menu key="submenu" title="Help" id="106">
                                     <items>
-                                        <menuItem title="CotEditor Help" keyEquivalent="?" id="111">
+                                        <menuItem title="CodeDraft Help" keyEquivalent="?" id="111">
                                             <connections>
                                                 <action selector="showHelp:" target="Ady-hI-5gd" id="gQQ-iI-cNI"/>
                                             </connections>
@@ -1159,7 +947,7 @@ Gw
                                                 <action selector="reportBug:" target="Ady-hI-5gd" id="cDG-26-UaZ"/>
                                             </connections>
                                         </menuItem>
-                                        <menuItem title="CotEditor Web Site" secondaryImage="arrow.forward.circle" catalog="system" id="g34-YV-E6o">
+                                        <menuItem title="CodeDraft Web Site" secondaryImage="arrow.forward.circle" catalog="system" id="g34-YV-E6o">
                                             <modifierMask key="keyEquivalentModifierMask"/>
                                             <connections>
                                                 <action selector="openWebSite:" target="Ady-hI-5gd" id="EVb-Xf-aoz"/>

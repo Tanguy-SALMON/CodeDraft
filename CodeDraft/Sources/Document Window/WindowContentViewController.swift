@@ -256,13 +256,7 @@ final class WindowContentViewController: NSSplitViewController, NSToolbarItemVal
                 
             case #selector(showDocumentInspector):
                 (item as? NSMenuItem)?.state = self.isInspectorShown(pane: .document) ? .on : .off
-                
-            case #selector(showOutlineInspector):
-                (item as? NSMenuItem)?.state = self.isInspectorShown(pane: .outline) ? .on : .off
-                
-            case #selector(showWarningsInspector):
-                (item as? NSMenuItem)?.state = self.isInspectorShown(pane: .warnings) ? .on : .off
-                
+
             case #selector(toggleStatusBar):
                 (item as? NSMenuItem)?.title = UserDefaults.standard[.showStatusBar]
                     ? String(localized: "Hide Status Bar", table: "MainMenu")
@@ -308,24 +302,6 @@ final class WindowContentViewController: NSSplitViewController, NSToolbarItemVal
     
     // MARK: Action Messages
     
-    /// Moves the focus to the editor.
-    ///
-    /// - Note: The selector name should be the same as one in `DocumentViewController`.
-    @IBAction func focusNextEditor(_ sender: Any?) {
-        
-        self.focusEditor()
-    }
-    
-    
-    /// Moves the focus to the editor.
-    ///
-    /// - Note: The selector name should be the same as one in `DocumentViewController`.
-    @IBAction func focusPreviousEditor(_ sender: Any?) {
-        
-        self.focusEditor()
-    }
-    
-    
     /// Moves the focus to the file browser.
     @IBAction func showFileBrowser(_ sender: Any?) {
         
@@ -344,20 +320,6 @@ final class WindowContentViewController: NSSplitViewController, NSToolbarItemVal
     @IBAction func showDocumentInspector(_ sender: Any?) {
         
         self.showInspector(pane: .document)
-    }
-    
-    
-    /// Shows the outline pane.
-    @IBAction func showOutlineInspector(_ sender: Any?) {
-        
-        self.showInspector(pane: .outline)
-    }
-    
-    
-    /// Shows the warnings pane.
-    @IBAction func showWarningsInspector(_ sender: Any?) {
-        
-        self.showInspector(pane: .warnings)
     }
     
     

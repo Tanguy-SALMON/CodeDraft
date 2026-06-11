@@ -228,24 +228,6 @@ private struct ModeOptionsView: View {
                 }
             }
             .padding(.bottom, 12)
-            
-            LabeledContent(String(localized: "Completion:", table: "ModeSettings")) {
-                VStack(alignment: .leading) {
-                    Text("Completion list includes:", tableName: "ModeSettings")
-                        .foregroundStyle(self.isEnabled ? .primary : .tertiary)
-                    Group {
-                        Toggle(String(localized: "Standard words", table: "ModeSettings"),
-                               isOn: $options.completionWordTypes.bind(.standard))
-                        Toggle(String(localized: "Words in document", table: "ModeSettings"),
-                               isOn: $options.completionWordTypes.bind(.document))
-                        Toggle(String(localized: "Words defined in syntax", table: "ModeSettings"),
-                               isOn: $options.completionWordTypes.bind(.syntax))
-                    }.padding(.leading, 20)
-                    Toggle(String(localized: "Suggest completions while typing", table: "ModeSettings"),
-                           isOn: $options.automaticCompletion)
-                    .disabled(self.options.completionWordTypes.isEmpty)
-                }
-            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(10)

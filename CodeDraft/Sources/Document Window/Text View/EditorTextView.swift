@@ -90,7 +90,6 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     var theme: Theme?  { didSet { self.applyTheme() } }
     
     var isAutomaticSymbolBalancingEnabled = false
-    var isAutomaticCompletionEnabled = false
     var isAutomaticIndentEnabled = false
     var isAutomaticPeriodSubstitutionEnabled = false  { didSet { self.invalidateAutomaticPeriodSubstitution() } }
     var isAutomaticTabExpansionEnabled = false
@@ -104,9 +103,7 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     var appendsCommentSpacer: Bool = false
     var quoteDelimiters: [Syntax.PairDelimiter] = []  { didSet { self.invalidateQuotePairs() } }
     var indentTokens: [IndentToken] = []
-    var syntaxCompletionWords: [Syntax.CompletionWord] = []
-    var completionWordTypes: CompletionWordTypes = []
-    
+
     var showsPageGuide = false  { didSet { self.setNeedsDisplay(self.frame, avoidAdditionalLayout: true) } }
     var pageGuideColumn: Int = 80  { didSet { self.setNeedsDisplay(self.frame, avoidAdditionalLayout: true)} }
     var overscrollRate: Double = 0  { didSet { self.invalidateOverscrollRate() } }
@@ -149,9 +146,7 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     private static let textContainerInset = NSSize(width: 4, height: 6)
     
     private let minimumNonContiguousLayoutLength = 5_000_000
-    private let automaticCompletionDelay = 0.25
-    private let minimumAutomaticCompletionLength = 3
-    
+
     let textFinder = TextFinder()
     
     private var spaceWidth: Double = 0
@@ -174,11 +169,6 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     var searchMatchHighlightColor: NSColor {
         (self.theme?.effectiveAccentColor ?? .controlAccentColor).withAlphaComponent(0.85)
     }
-    
-    private var needsRecompletion = false
-    private var isShowingCompletion = false
-    private var partialCompletionWord: String?
-    private lazy var completionDebouncer = Debouncer { [weak self] in self?.performCompletion() }
     
     private lazy var trimTrailingWhitespaceTask = Debouncer { [weak self] in self?.trimTrailingWhitespace(keepingEditingPoint: true) }
     
@@ -476,12 +466,6 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
         if self.isAutomaticWhitespaceTrimmingEnabled {
             self.trimTrailingWhitespaceTask.schedule(delay: .seconds(3))
         }
-        
-        // retry completion if needed
-        // -> Flag is set in `insertCompletion(_:forPartialWordRange:movement:isFinal:)`.
-        if self.needsRecompletion {
-            self.completionDebouncer.schedule(delay: .milliseconds(50))
-        }
     }
     
     
@@ -546,16 +530,6 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
         }
         
         super.insertText(plainString, replacementRange: replacementRange)
-        
-        // auto completion
-        if self.isAutomaticCompletionEnabled {
-            if self.rangeForUserCompletion.length >= self.minimumAutomaticCompletionLength {
-                let delay: TimeInterval = self.automaticCompletionDelay
-                self.completionDebouncer.schedule(delay: .seconds(delay))
-            } else {
-                self.completionDebouncer.cancel()
-            }
-        }
     }
     
     
@@ -730,7 +704,7 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
             }
         }
         
-        if !stillSelectingFlag, !self.isShowingCompletion {
+        if !stillSelectingFlag {
             // highlight matching symbol
             if self.highlightsBraces {
                 self.highlightMatchingSymbol(candidates: SymbolPair.braces)
@@ -828,15 +802,6 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
                 $0.action == #selector(changeLayoutOrientation) ||  // Layout Orientation submenu
                 $0.action == #selector(NSFontManager.orderFrontFontPanel)  // Font submenu
             } ?? false
-        }
-        
-        // add "Copy as Rich Text" menu item
-        let copyIndex = menu.indexOfItem(withTarget: nil, andAction: #selector(copy(_:)))
-        if copyIndex >= 0 {  // -1 == not found
-            menu.insertItem(withTitle: String(localized: "Copy as Rich Text", table: "MainMenu"),
-                            action: #selector(copyWithStyle),
-                            keyEquivalent: "",
-                            at: copyIndex + 1)
         }
         
         // add "Select All" menu item
@@ -1127,8 +1092,7 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         
         switch item.action {
-            case #selector(pasteAsIs),
-                 #selector(shiftRight),
+            case #selector(shiftRight),
                  #selector(shiftLeft),
                  #selector(shift),
                  #selector(convertIndentationToSpaces),
@@ -1155,9 +1119,7 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
                  #selector(exchangeHalfwidth),
                  #selector(exchangeFullwidthRoman),
                  #selector(exchangeHalfwidthRoman),
-                 #selector(normalizeUnicode(_:)),
-                 #selector(inputBackSlash),
-                 #selector(inputYenMark):
+                 #selector(normalizeUnicode(_:)):
                 return self.isEditable
 
             case #selector(selectNextOccurrence),
@@ -1207,9 +1169,6 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
             case #selector(performTextFinderAction):
                 guard let action = TextFinder.Action(rawValue: item.tag) else { return false }
                 return self.textFinder.validateAction(action)
-                
-            case #selector(copyWithStyle):
-                return !self.selectedRange.isEmpty
                 
             case #selector(straightenQuotesInSelection):
                 // -> Although `straightenQuotesInSelection(:_)` actually works also when selections are empty,
@@ -1369,55 +1328,6 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     
     
     // MARK: Action Messages
-    
-    /// Copies the selections with syntax highlight and font style.
-    @IBAction func copyWithStyle(_ sender: Any?) {
-        
-        let selectedRanges = self.selectedRanges.map(\.rangeValue)
-        
-        guard !selectedRanges.allSatisfy(\.isEmpty) else { return NSSound.beep() }
-        
-        // substring all selected attributed strings
-        let selections: [NSAttributedString] = selectedRanges
-            .map { selectedRange in
-                let plainText = (self.string as NSString).substring(with: selectedRange)
-                let styledText = NSMutableAttributedString(string: plainText, attributes: self.typingAttributes)
-                
-                // apply syntax highlight that is set as temporary attributes in layout manager to attributed string
-                self.layoutManager?.enumerateTemporaryAttribute(.foregroundColor, type: NSColor.self, in: selectedRange) { color, range, _ in
-                    let localRange = range.shifted(by: -selectedRange.location)
-                    
-                    styledText.addAttribute(.foregroundColor, value: color, range: localRange)
-                }
-                
-                return styledText
-            }
-        
-        // prepare objects for rectangular selection
-        let pasteboardString = selections.joined(separator: self.lineEnding.string)
-        let propertyList = selections.map { $0.string.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).count }
-        
-        // set to paste board
-        let pboard = NSPasteboard.general
-        pboard.clearContents()
-        pboard.declareTypes([.rtf] + self.writablePasteboardTypes, owner: nil)
-        if pboard.canReadItem(withDataConformingToTypes: [NSPasteboard.PasteboardType.multipleTextSelection.rawValue]) {
-            pboard.setPropertyList(propertyList, forType: .multipleTextSelection)
-        }
-        pboard.writeObjects([pasteboardString])
-    }
-    
-    
-    /// Pastes clipboard text without any modification.
-    @IBAction func pasteAsIs(_ sender: Any?) {
-        
-        self.isApprovedTextChange = true
-        
-        super.pasteAsPlainText(sender)
-        
-        self.isApprovedTextChange = false
-    }
-    
     
     /// Selects the content of the enclosing paired symbols, such as brackets or quotation marks.
     @IBAction func selectEnclosingSymbols(_ sender: Any?) {
@@ -1780,166 +1690,5 @@ extension EditorTextView: TextFinderClient {
     @IBAction func incrementalSearch(_ sender: Any?) {
         
         self.textFinder.incrementalSearch()
-    }
-}
-
-
-// MARK: - Word Completion
-
-extension EditorTextView {
-    
-    // MARK: Text View Methods
-    
-    override var rangeForUserCompletion: NSRange {
-        
-        let range = super.rangeForUserCompletion
-        
-        guard !self.string.isEmpty else { return range }
-        
-        let firstSyntaxLetters = self.syntaxCompletionWords.compactMap(\.text.unicodeScalars.first)
-        let wordCompletionSet = CharacterSet(firstSyntaxLetters).union(.alphanumerics).union(.init(["_"]))
-        
-        // expand range until hitting a character that isn't in the word completion candidates
-        let searchRange = NSRange(location: 0, length: range.upperBound)
-        let invalidRange = (self.string as NSString).rangeOfCharacter(from: wordCompletionSet.inverted, options: .backwards, range: searchRange)
-        
-        guard !invalidRange.isNotFound else { return range }
-        
-        return NSRange(invalidRange.upperBound..<range.upperBound)
-    }
-    
-    
-    override func completions(forPartialWordRange charRange: NSRange, indexOfSelectedItem index: UnsafeMutablePointer<Int>) -> [String]? {
-        
-        guard
-            !charRange.isEmpty,
-            !self.completionWordTypes.isEmpty
-        else { return nil }
-        
-        let string = self.string as NSString
-        let partialWord = string.substring(with: charRange)
-        
-        var candidateWords: [String] = []
-        
-        // add words in document
-        if self.completionWordTypes.contains(.document),
-           // do nothing if the partial word is a symbol
-           charRange.length > 1 || partialWord.first?.isLetter == true
-        {
-            let pattern = "\\b" + NSRegularExpression.escapedPattern(for: partialWord) + "\\w+\\b"
-            
-            candidateWords += try! NSRegularExpression(pattern: pattern)
-                .matches(in: self.string, range: self.string.range)
-                .map(\.range)
-                .map(string.substring(with:))
-        }
-        
-        // add words defined in syntax
-        if self.completionWordTypes.contains(.syntax) {
-            candidateWords += self.syntaxCompletionWords
-                .map(\.text)
-                .filter { $0.range(of: partialWord, options: [.caseInsensitive, .anchored]) != nil }
-        }
-        
-        // add the standard words from default completion words
-        if self.completionWordTypes.contains(.standard) {
-            candidateWords += super.completions(forPartialWordRange: charRange, indexOfSelectedItem: index) ?? []
-        }
-        
-        candidateWords.unique()
-        
-        // provide nothing if there is only a candidate which is same as input word
-        if let word = candidateWords.first,
-           candidateWords.count == 1,
-           word.caseInsensitiveCompare(partialWord) == .orderedSame
-        {
-            return []
-        }
-        
-        return candidateWords
-    }
-    
-    
-    override func insertCompletion(_ word: String, forPartialWordRange charRange: NSRange, movement: Int, isFinal flag: Bool) {
-        
-        self.completionDebouncer.cancel()
-        self.needsRecompletion = false
-        
-        self.isShowingCompletion = !flag
-        
-        // store original string
-        if self.partialCompletionWord == nil {
-            self.partialCompletionWord = (self.string as NSString).substring(with: charRange)
-        }
-        
-        // raise a flag to proceed word completion again if a normal key input occurs while the completion list is shown.
-        // -> The flag will be used in `didChangeText()`.
-        var movement = movement
-        if flag,
-           let event = self.window?.currentEvent,
-           event.type == .keyDown,
-           !event.modifierFlags.contains(.command),
-           event.charactersIgnoringModifiers == event.characters  // exclude key-bindings
-        {
-            // fix that underscore is treated as the right arrow key
-            if event.characters == "_", movement == NSRightTextMovement {
-                movement = NSIllegalTextMovement
-            }
-            if movement == NSIllegalTextMovement,
-               let character = event.characters?.utf16.first,
-               character < 0xF700, character != Int16(NSDeleteCharacter)
-            {  // standard key-input
-                self.needsRecompletion = true
-            }
-        }
-        
-        var word = word
-        var didComplete = false
-        if flag {
-            switch movement {
-                case NSIllegalTextMovement, NSRightTextMovement:  // treat as cancelled
-                    // restore original input
-                    // -> In case if the letter case is changed from the original.
-                    if let originalWord = self.partialCompletionWord {
-                        word = originalWord
-                    }
-                default:
-                    didComplete = true
-            }
-            
-            // discard stored original word
-            self.partialCompletionWord = nil
-        }
-        
-        super.insertCompletion(word, forPartialWordRange: charRange, movement: movement, isFinal: flag)
-        
-        guard didComplete else { return }
-        
-        // select inside of "()" if completion word has ()
-        var rangeToSelect = (word as NSString).range(of: "(?<=\\().*(?=\\))", options: .regularExpression)
-        if rangeToSelect.location != NSNotFound {
-            rangeToSelect.location += charRange.location
-            self.selectedRange = rangeToSelect
-        }
-    }
-    
-    
-    // MARK: Private Methods
-    
-    /// Displays the word completion candidates list.
-    private func performCompletion() {
-        
-        // abort if:
-        guard
-            self.isAutomaticCompletionEnabled,
-            self.rangeForUserCompletion.length >= self.minimumAutomaticCompletionLength,
-            !self.hasMarkedText(),  // input is not specified (for Japanese input)
-            self.selectedRange.isEmpty,  // selected
-            let lastCharacter = self.string.character(before: self.selectedRange), !CharacterSet.whitespacesAndNewlines.contains(lastCharacter)  // previous character is blank
-        else { return }
-        
-        if let nextCharacter = self.string.character(after: self.selectedRange), CharacterSet.alphanumerics.contains(nextCharacter) { return }  // cursor is (probably) at the middle of a word
-        
-        self.complete(self)
     }
 }

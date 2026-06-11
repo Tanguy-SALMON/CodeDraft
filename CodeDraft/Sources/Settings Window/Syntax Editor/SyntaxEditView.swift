@@ -37,8 +37,7 @@ struct SyntaxEditView: View {
         case fileMapping
         case delimiters
         case outline
-        case completion
-        
+
         case keywords
         case commands
         case types
@@ -56,7 +55,7 @@ struct SyntaxEditView: View {
         case builtIn
         
         
-        static let features: [Self] = [.fileMapping, .delimiters, .outline, .completion]
+        static let features: [Self] = [.fileMapping, .delimiters, .outline]
         static let highlights: [Self] = [.keywords, .commands, .types, .attributes, .variables, .values, .numbers, .strings, .characters, .comments]
         static let syntaxData: [Self] = [.syntaxInfo, .validation]
     }
@@ -213,10 +212,6 @@ struct SyntaxEditView: View {
                 } else {
                     SyntaxBuiltInView()
                 }
-            case .completion:
-                SyntaxCompletionEditView(items: $syntax.completions,
-                                         canCustomizeHighlight: self.customizableFeatures.contains(.highlight))
-                
             case .keywords:
                 SyntaxHighlightEditView(items: $syntax.highlights.keywords)
             case .commands:
@@ -347,12 +342,6 @@ extension SyntaxEditView.Pane {
                        defaultValue: "Outline",
                        table: "SyntaxEditor",
                        comment: "syntax definition type")
-            case .completion:
-                String(localized: "Syntax.key.completions.label",
-                       defaultValue: "Completion",
-                       table: "SyntaxEditor",
-                       comment: "syntax definition type")
-                
             case .syntaxInfo:
                 String(localized: "Information",
                        table: "SyntaxEditor",

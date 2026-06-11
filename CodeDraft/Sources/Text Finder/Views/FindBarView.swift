@@ -160,17 +160,25 @@ struct FindBarView: View {
             .animation(.spring(response: 0.22, dampingFraction: 0.82), value: model.showReplace)
         }
         .background {
-            RoundedRectangle(cornerRadius: 6)
+            Rectangle()
                 .fill(.ultraThinMaterial)
+                .overlay {
+                    // Subtle tint over the frosted glass: mint normally, shifting to
+                    // red when the query has no results. Replaces the old border.
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: hasNoResults
+                                    ? [Color.red.opacity(0.22), Color.red.opacity(0.04)]
+                                    : [themeAccent.opacity(0.07), Color.clear],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .allowsHitTesting(false)
+                }
                 .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 6)
-                .stroke(
-                    hasNoResults ? Color.red.opacity(0.7) : Color.primary.opacity(0.12),
-                    lineWidth: 0.5
-                )
-                .animation(.easeInOut(duration: 0.2), value: hasNoResults)
+                .animation(.easeInOut(duration: 0.25), value: hasNoResults)
         }
         .frame(width: 420)
         .onKeyPress(.escape) {
@@ -455,10 +463,11 @@ struct FindBarView: View {
         } label: {
             Image(systemName: findInAllDocuments ? "doc.on.doc.fill" : "doc.on.doc")
                 .font(.system(size: 11))
-                .frame(width: 22, height: 22)
+                .foregroundStyle(findInAllDocuments ? Color.black.opacity(0.85) : Color.primary)
+                .frame(width: 24, height: 22)
                 .background(
-                    findInAllDocuments ? themeAccent.opacity(0.25) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 3)
+                    findInAllDocuments ? themeAccent : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 6)
                 )
                 .animation(.easeInOut(duration: 0.1), value: findInAllDocuments)
                 .contentTransition(.symbolEffect(.replace))
@@ -477,10 +486,11 @@ struct FindBarView: View {
             .toggleStyle(.button)
             .buttonStyle(.plain)
             .pointerStyle(.link)
-            .frame(width: 22, height: 22)
+            .foregroundStyle(isOn.wrappedValue ? Color.black.opacity(0.85) : Color.primary)
+            .frame(width: 24, height: 22)
             .background(
-                isOn.wrappedValue ? themeAccent.opacity(0.25) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 3)
+                isOn.wrappedValue ? themeAccent : Color.clear,
+                in: RoundedRectangle(cornerRadius: 6)
             )
             .animation(.easeInOut(duration: 0.1), value: isOn.wrappedValue)
             .help(help)
@@ -518,10 +528,14 @@ struct FindBarView: View {
         }
         .buttonStyle(.plain)
             .pointerStyle(.link)
-        .font(.system(size: 11))
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 3))
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(hasQuery ? themeAccent : Color.secondary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(
+            (hasQuery ? themeAccent.opacity(0.15) : Color.primary.opacity(0.06)),
+            in: RoundedRectangle(cornerRadius: 6)
+        )
         .scaleEffect(pressedButton == identifier ? 0.97 : 1.0)
         .animation(.spring(response: 0.12, dampingFraction: 0.7), value: pressedButton)
         .help(help)

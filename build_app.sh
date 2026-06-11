@@ -69,6 +69,12 @@ else
     echo "==> skipping icon regen (rsvg-convert missing or SVG absent) — using existing Mushroom.png"
 fi
 
+# ----- 0b. repaint the app-icon gradient with a fresh random color ------------
+# Every build gets a new vivid gradient on the logo (mark + border).
+if command -v python3 >/dev/null 2>&1 && [[ -f "icon_random_gradient.py" ]]; then
+    python3 icon_random_gradient.py || echo "==> gradient randomize failed (keeping previous)"
+fi
+
 # ----- 1. build via xcodebuild ------------------------------------------------
 echo "==> xcodebuild -scheme ${SCHEME} -configuration ${CONFIG} (commit: ${COMMIT_HASH})"
 

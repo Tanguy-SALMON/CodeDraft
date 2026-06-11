@@ -39,17 +39,15 @@ final class EditorViewController: NSSplitViewController {
     // MARK: Private Properties
 
     private let document: Document
-    private let splitState: SplitState
 
     private lazy var textViewController = EditorTextViewController(document: self.document)
 
 
     // MARK: Lifecycle
 
-    init(document: Document, splitState: SplitState) {
+    init(document: Document) {
 
         self.document = document
-        self.splitState = splitState
 
         super.init(nibName: nil, bundle: nil)
     }

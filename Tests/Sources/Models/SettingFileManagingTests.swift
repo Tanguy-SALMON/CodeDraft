@@ -26,60 +26,10 @@
 import Foundation
 import UniformTypeIdentifiers
 import Testing
-import TextFind
 import SyntaxFormat
 @testable import CotEditor
 
 @MainActor struct SettingFileManagingTests {
-    
-    @Test func overwriteImportedNativeSettingReplacesExistingFile() throws {
-        
-        let manager = TestReplacementManager()
-        let name = "Native Import \(UUID().uuidString)"
-        
-        try self.cleanUp(manager)
-        defer { try? self.cleanUp(manager) }
-        
-        try manager.save(setting: MultipleReplace(replacements: [.init(findString: "before", replacementString: "old")]), name: name)
-        
-        let importedSetting = MultipleReplace(replacements: [.init(findString: "after", replacementString: "new")])
-        let url = try self.createReplacementFile(setting: importedSetting, type: .cotReplacement)
-        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        
-        try manager.importSetting(.url(url), name: name, type: .cotReplacement, overwrite: true)
-        
-        manager.cachedSettings.removeAll()
-        #expect(try manager.setting(name: name) == importedSetting)
-    }
-    
-    
-    @Test func overwriteImportedTSVAfterConfirmationKeepsSourceType() throws {
-        
-        let manager = TestReplacementManager()
-        let name = "TSV Import 日本語 \(UUID().uuidString)"
-        
-        try self.cleanUp(manager)
-        defer { try? self.cleanUp(manager) }
-        
-        try manager.save(setting: MultipleReplace(replacements: [.init(findString: "cat", replacementString: "dog")]), name: name)
-        
-        let importedSetting = MultipleReplace(replacements: [.init(findString: "hello", replacementString: "こんにちは")])
-        let url = try self.createTSVFile(text: "hello\tこんにちは\n")
-        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        
-        let error = #expect(throws: ImportDuplicationError.self) {
-            try manager.importSetting(.url(url), name: name, type: .tabSeparatedText, overwrite: false)
-        }
-        
-        let duplicationError = try #require(error)
-        #expect(duplicationError.type == UTType.tabSeparatedText)
-        
-        try manager.importSetting(duplicationError.item, name: duplicationError.name, type: duplicationError.type, overwrite: true)
-        
-        manager.cachedSettings.removeAll()
-        #expect(try manager.setting(name: name) == importedSetting)
-    }
-    
     
     @Test func importLegacyYAMLSyntaxConvertsAndSavesInNativeFormat() throws {
         
@@ -203,45 +153,7 @@ import SyntaxFormat
     }
     
     
-    @Test func renamingWithSurroundingWhitespaceInvalidatesSanitizedCacheEntry() throws {
-        
-        let manager = TestReplacementManager()
-        let sourceName = "Rename Source \(UUID().uuidString)"
-        let destinationName = "Rename Destination \(UUID().uuidString)"
-        let originalSetting = MultipleReplace(replacements: [.init(findString: "old", replacementString: "new")])
-        let staleSetting = MultipleReplace(replacements: [.init(findString: "stale", replacementString: "value")])
-        
-        try self.cleanUp(manager)
-        defer { try? self.cleanUp(manager) }
-        
-        try manager.save(setting: originalSetting, name: sourceName)
-        manager.cachedSettings[destinationName] = staleSetting
-        
-        let renamedName = try manager.renameSetting(name: sourceName, to: "  \(destinationName)  ")
-        
-        #expect(renamedName == destinationName)
-        #expect(manager.settingNames.contains(destinationName))
-        #expect(!manager.settingNames.contains("  \(destinationName)  "))
-        #expect(try manager.setting(name: destinationName) == originalSetting)
-    }
-    
-    
     // MARK: Private Methods
-    
-    private func createReplacementFile(setting: MultipleReplace, type: UTType) throws -> URL {
-        
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        
-        return try self.createTemporaryFile(type: type, data: encoder.encode(setting))
-    }
-    
-    
-    private func createTSVFile(text: String) throws -> URL {
-        
-        try self.createTemporaryFile(type: .tabSeparatedText, data: Data(text.utf8))
-    }
-    
     
     private func createYAMLFile(text: String) throws -> URL {
         
@@ -303,47 +215,6 @@ import SyntaxFormat
         
         manager.cachedSettings.removeAll()
         manager.settingNames = manager.listAvailableSettings()
-    }
-}
-
-
-@MainActor private final class TestReplacementManager: SettingFileManaging {
-    
-    typealias Setting = MultipleReplace
-    
-    static let directoryName = "TestReplacements-\(UUID().uuidString)"
-    static let constantSettings: [String: Setting] = [:]
-    
-    let reservedNames: [String] = []
-    let bundledSettingNames: [String] = []
-    var settingNames: [String] = []
-    var cachedSettings: [String: Setting] = [:]
-    
-    
-    init() {
-        
-        self.settingNames = self.listAvailableSettings()
-    }
-    
-    
-    func save(setting: Setting, name: String) throws {
-        
-        try self.write(setting: setting, name: name)
-        
-        self.cachedSettings[name] = setting
-        
-        let change: SettingChange = self.settingNames.contains(name)
-            ? .updated(from: name, to: name)
-            : .added(name)
-        self.updateSettingList(change: change)
-    }
-    
-    
-    nonisolated func listAvailableSettings() -> [String] {
-        
-        self.userSettingFileURLs
-            .map(Self.settingName(from:))
-            .sorted(using: .localizedStandard)
     }
 }
 

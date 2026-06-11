@@ -1,221 +1,233 @@
 {
-  "sourceLanguage" : "en",
-  "strings" : {
-    "New CotEditor Window Containing Selection" : {
-      "comment" : "Refer to how Apple translates “New TextEdit Window Containing Selection”",
-      "extractionState" : "manual",
-      "localizations" : {
-        "bg" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нов CotEditor прозорец, съдържащ селекция"
+  "sourceLanguage": "en",
+  "strings": {
+    "New CotEditor Window Containing Selection": {
+      "comment": "Refer to how Apple translates “New TextEdit Window Containing Selection”",
+      "extractionState": "manual",
+      "localizations": {
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нов CodeDraft прозорец, съдържащ селекция"
           }
         },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nové okno CotEditoru s výběrem"
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nové okno CodeDraftu s výběrem"
           }
         },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auswahl in neuem CotEditor-Fenster"
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahl in neuem CodeDraft-Fenster"
           }
         },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New CotEditor Window Containing Selection"
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New CodeDraft Window Containing Selection"
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir fichero en CotEditor"
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New CodeDraft Window Containing Selection"
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Nouveau document CotEditor avec la sélection"
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir fichero en CodeDraft"
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nuova finestra TextEdit contenente selezione"
+        "fr": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nouveau document CodeDraft avec la sélection"
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選択部分を含む新しいCotEditorウインドウを開く"
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuova finestra TextEdit contenente selezione"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새로운 CotEditor 윈도우에서 선택 부분 열기"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択部分を含む新しいCodeDraftウインドウを開く"
           }
         },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nieuw CotEditor-venster met selectie"
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로운 CodeDraft 윈도우에서 선택 부분 열기"
           }
         },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nowe okno CotEditora zawierające zaznaczenie"
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuw CodeDraft-venster met selectie"
           }
         },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nova Janela do CotEditor Contendo Seleção"
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowe okno CodeDrafta zawierające zaznaczenie"
           }
         },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новое окно CotEditor, которое содержит выделенное"
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nova Janela do CodeDraft Contendo Seleção"
           }
         },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seçimi İçeren Yeni CotEditor Belgesi"
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое окно CodeDraft, которое содержит выделенное"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用选中内容创建新的CotEditor 窗口"
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçimi İçeren Yeni CodeDraft Belgesi"
           }
         },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用選中的內容創建新的CotEditor文件"
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增包括所選範圍的CodeDraft視窗"
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新增包括所選範圍的CotEditor視窗"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用选中内容创建新的CodeDraft 窗口"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用選中的內容創建新的CodeDraft文件"
           }
         }
       }
     },
-    "Open in CotEditor" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "bg" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отвори в CotEditor"
+    "Open in CotEditor": {
+      "extractionState": "manual",
+      "localizations": {
+        "bg": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвори в CodeDraft"
           }
         },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Otevřít v CotEditoru"
+        "cs": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otevřít v CodeDraftu"
           }
         },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In CotEditor öffnen"
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In CodeDraft öffnen"
           }
         },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open in CotEditor"
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in CodeDraft"
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir en CotEditor"
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in CodeDraft"
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrir dans CotEditor"
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en CodeDraft"
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apri in CotEditor"
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir dans CodeDraft"
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CotEditorで開く"
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri in CodeDraft"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CotEditor에서 열기"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CodeDraftで開く"
           }
         },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open in CotEditor"
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CodeDraft에서 열기"
           }
         },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Otwórz w CotEditorze"
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in CodeDraft"
           }
         },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir no CotEditor"
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz w CodeDraftze"
           }
         },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Открыть в CotEditor"
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir no CodeDraft"
           }
         },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CotEditor’de Aç"
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в CodeDraft"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在CotEditor中打开"
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CodeDraft’de Aç"
           }
         },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在CotEditor中開啟"
+        "zh-HK": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在CodeDraft中開啟"
           }
         },
-        "zh-HK" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在CotEditor中開啟"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在CodeDraft中打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在CodeDraft中開啟"
           }
         }
       }
     }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

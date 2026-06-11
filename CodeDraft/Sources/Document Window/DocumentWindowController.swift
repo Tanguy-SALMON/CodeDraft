@@ -529,15 +529,7 @@ private extension NSToolbarItem.Identifier {
     static let textSize = Self(Self.prefix + "textSize")
     static let smaller = Self(Self.prefix + "smaller")
     static let bigger = Self(Self.prefix + "bigger")
-    
-    static let writingDirection = Self(Self.prefix + "writingDirection")
-    static let leftToRight = Self(Self.prefix + "leftToRight")
-    static let rightToLeft = Self(Self.prefix + "rightToLeft")
-    
-    static let textOrientation = Self(Self.prefix + "textOrientation")
-    static let horizontalText = Self(Self.prefix + "horizontalText")
-    static let verticalText = Self(Self.prefix + "verticalText")
-    
+
     static let indent = Self(Self.prefix + "indent")
     static let shiftLeft = Self(Self.prefix + "shiftLeft")
     static let shiftRight = Self(Self.prefix + "shiftRight")
@@ -604,8 +596,6 @@ extension DocumentWindowController: NSToolbarDelegate {
             .syntax,
             .inspector,
             .textSize,
-            .writingDirection,
-            .textOrientation,
             .indent,
             .comment,
             .tabStyle,
@@ -745,64 +735,6 @@ extension DocumentWindowController: NSToolbarDelegate {
                 item.toolTip = String(localized: "Toolbar.textSize.tooltip",
                                       defaultValue: "Change text size", table: "Document")
                 item.subitems = [smallerItem, biggerItem]
-                return item
-                
-            case .writingDirection:
-                let ltrItem = NSToolbarItem(itemIdentifier: .leftToRight)
-                ltrItem.label = String(localized: "Toolbar.writingDirection.leftToRight.label",
-                                       defaultValue: "Left to Right", table: "Document")
-                ltrItem.toolTip = String(localized: "Toolbar.writingDirection.leftToRight.tooltip",
-                                         defaultValue: "Left to right", table: "Document")
-                ltrItem.image = NSImage(systemSymbolName: "text.alignleft", accessibilityDescription: ltrItem.label)
-                ltrItem.action = #selector(DocumentViewController.makeWritingDirectionLeftToRight)
-                
-                let rtlItem = NSToolbarItem(itemIdentifier: .rightToLeft)
-                rtlItem.label = String(localized: "Toolbar.writingDirection.rightToLeft.label",
-                                       defaultValue: "Right to Left", table: "Document")
-                rtlItem.toolTip = String(localized: "Toolbar.writingDirection.rightToLeft.tooltip",
-                                         defaultValue: "Right to left", table: "Document")
-                rtlItem.image = NSImage(systemSymbolName: "text.alignright", accessibilityDescription: rtlItem.label)
-                rtlItem.action = #selector(DocumentViewController.makeWritingDirectionRightToLeft)
-                
-                let item = NSToolbarItemGroup(itemIdentifier: itemIdentifier)
-                item.isBordered = true
-                item.controlRepresentation = .expanded
-                item.selectionMode = .selectOne
-                item.label = String(localized: "Toolbar.writingDirection.label",
-                                    defaultValue: "Writing Direction", table: "Document")
-                item.toolTip = String(localized: "Toolbar.writingDirection.tooltip",
-                                      defaultValue: "Change writing direction", table: "Document")
-                item.action = #selector(DocumentViewController.changeWritingDirection)
-                item.subitems = [ltrItem, rtlItem]
-                return item
-                
-            case .textOrientation:
-                let horizontalItem = NSToolbarItem(itemIdentifier: .horizontalText)
-                horizontalItem.label = String(localized: "Toolbar.textOrientation.horizontalText.label",
-                                              defaultValue: "Horizontal", table: "Document")
-                horizontalItem.toolTip = String(localized: "Toolbar.textOrientation.horizontalText.tooltip",
-                                                defaultValue: "Horizontal", table: "Document")
-                horizontalItem.image = NSImage(systemSymbolName: "text.alignleft", accessibilityDescription: horizontalItem.label)
-                horizontalItem.action = #selector(DocumentViewController.makeLayoutOrientationHorizontal)
-                
-                let verticalItem = NSToolbarItem(itemIdentifier: .verticalText)
-                verticalItem.label = String(localized: "Toolbar.textOrientation.verticalText.label",
-                                            defaultValue: "Vertical", table: "Document")
-                verticalItem.toolTip = String(localized: "Toolbar.textOrientation.verticalText.tooltip",
-                                              defaultValue: "Vertical", table: "Document")
-                verticalItem.image = NSImage(resource: .textVertical)
-                verticalItem.action = #selector(DocumentViewController.makeLayoutOrientationVertical)
-                
-                let item = NSToolbarItemGroup(itemIdentifier: itemIdentifier)
-                item.isBordered = true
-                item.controlRepresentation = .expanded
-                item.selectionMode = .selectOne
-                item.label = String(localized: "Toolbar.textOrientation.label",
-                                    defaultValue: "Text Orientation", table: "Document")
-                item.toolTip = String(localized: "Toolbar.textOrientation.tooltip",
-                                      defaultValue: "Switch text orientation", table: "Document")
-                item.action = #selector(DocumentViewController.changeOrientation)
-                item.subitems = [horizontalItem, verticalItem]
                 return item
                 
             case .indent:

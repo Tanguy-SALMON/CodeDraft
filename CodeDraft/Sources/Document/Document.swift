@@ -59,7 +59,6 @@ extension NSTextView: EditorCounter.Source { }
         static let allowsLossySaving = "allowsLossySaving"
         static let isEditable = "isEditable"
         static let isTransient = "isTransient"
-        static let isVerticalText = "isVerticalText"
         static let suppressesInconsistentLineEndingAlert = "suppressesInconsistentLineEndingAlert"
         static let syntax = "syntax"
         static let originalContentString = "originalContentString"
@@ -71,15 +70,8 @@ extension NSTextView: EditorCounter.Source { }
     
     @objc var isEditable = true  { didSet { self.invalidateRestorableState() } }
     var isTransient = false  // untitled & empty document that was created automatically
-    
-    nonisolated var isVerticalText: Bool {
-        
-        get { self._isVerticalText.withLock(\.self) }
-        set { self._isVerticalText.withLock { $0 = newValue } }
-    }
-    private let _isVerticalText: Mutex<Bool> = .init(false)
-    
-    
+
+
     // MARK: Readonly Properties
     
     let textStorage = NSTextStorage()
@@ -163,7 +155,6 @@ extension NSTextView: EditorCounter.Source { }
         coder.encode(self.allowsLossySaving, forKey: SerializationKey.allowsLossySaving)
         coder.encode(self.isEditable, forKey: SerializationKey.isEditable)
         coder.encode(self.isTransient, forKey: SerializationKey.isTransient)
-        coder.encode(self.isVerticalText, forKey: SerializationKey.isVerticalText)
         coder.encode(self.suppressesInconsistentLineEndingAlert, forKey: SerializationKey.suppressesInconsistentLineEndingAlert)
         coder.encode(self.syntaxName, forKey: SerializationKey.syntax)
         
@@ -187,9 +178,6 @@ extension NSTextView: EditorCounter.Source { }
         }
         if coder.containsValue(forKey: SerializationKey.isTransient) {
             self.isTransient = coder.decodeBool(forKey: SerializationKey.isTransient)
-        }
-        if coder.containsValue(forKey: SerializationKey.isVerticalText) {
-            self.isVerticalText = coder.decodeBool(forKey: SerializationKey.isVerticalText)
         }
         if coder.containsValue(forKey: SerializationKey.suppressesInconsistentLineEndingAlert) {
             self.suppressesInconsistentLineEndingAlert = coder.decodeBool(forKey: SerializationKey.suppressesInconsistentLineEndingAlert)
@@ -324,7 +312,6 @@ extension NSTextView: EditorCounter.Source { }
         document.setSyntax(name: self.syntaxName)
         document.lineEnding = self.lineEnding
         document.fileEncoding = self.fileEncoding
-        document.isVerticalText = self.isVerticalText
         document.isExecutable = self.isExecutable
         
         return document
@@ -382,12 +369,6 @@ extension NSTextView: EditorCounter.Source { }
             
             // do not save `com.apple.TextEncoding` extended attribute if it doesn't exists
             self.shouldSaveEncodingXattr = (extendedAttributes.encoding != nil)
-            
-            // set text orientation state
-            // -> Ignore if no metadata found to avoid restoring to the horizontal layout while editing unwontedly.
-            if UserDefaults.standard[.savesTextOrientation], extendedAttributes.isVerticalText {
-                self.isVerticalText = true
-            }
             
             if extendedAttributes.allowsInconsistentLineEndings {
                 self.suppressesInconsistentLineEndingAlert = true
@@ -520,13 +501,6 @@ extension NSTextView: EditorCounter.Source { }
         try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
         
         if saveOperation != .autosaveElsewhereOperation {
-            // set/remove flag for vertical text orientation
-            // -> Need to set it directly to the file instead of providing it in `additionalFileAttributes(for:)`
-            //    to remove the existing attribute.
-            if UserDefaults.standard[.savesTextOrientation] {
-                try? url.setExtendedAttribute(data: self.isVerticalText ? Data([1]) : nil, for: ExtendedFileAttributeName.verticalText)
-            }
-            
             guard saveOperation.updatesDocumentFile else { return }
             
             // get the latest file attributes
@@ -762,11 +736,7 @@ extension NSTextView: EditorCounter.Source { }
                 Task { @MainActor in
                     self.allowsLossySaving = true
                 }
-            case 1:  // == Show Incompatible Characters
-                Task {
-                    await self.showWarningInspector()
-                }
-            case 2:  // == Cancel
+            case 1:  // == Cancel
                 break
             default:
                 preconditionFailure()
@@ -1195,13 +1165,8 @@ extension NSTextView: EditorCounter.Source { }
     /// Transfers the file information to UI.
     private func applyContentToWindow() {
         
-        guard let viewController = self.viewController else { return }
-        
-        // update view
-        if self.isVerticalText {
-            viewController.verticalLayoutOrientation = true
-        }
-        
+        guard self.viewController != nil else { return }
+
         // show alert if line endings are inconsistent
         if !self.lineEndingScanner.inconsistentLineEndings.isEmpty, !self.isBrowsingVersions {
             self.showInconsistentLineEndingAlert()
@@ -1306,7 +1271,6 @@ extension NSTextView: EditorCounter.Source { }
                             self.presentErrorAsSheet(error) { [unowned self] didRecover in
                                 if didRecover {
                                     self.changeEncoding(to: fileEncoding)
-                                    self.showWarningInspector()
                                 }
                                 finishActivity()
                             }
@@ -1385,8 +1349,6 @@ extension NSTextView: EditorCounter.Source { }
                 alert.addButton(withTitle: String(localized: "InconsistentLineEndingAlert.button.convert",
                                                   defaultValue: "Convert"))
             }
-            alert.addButton(withTitle: String(localized: "InconsistentLineEndingAlert.button.review",
-                                              defaultValue: "Review"))
             alert.addButton(withTitle: String(localized: "InconsistentLineEndingAlert.button.ignore",
                                               defaultValue: "Ignore"))
 
@@ -1421,10 +1383,7 @@ extension NSTextView: EditorCounter.Source { }
                     case (.alertFirstButtonReturn, true):  // == Convert
                         self.changeLineEnding(to: self.lineEnding)
                     case (.alertSecondButtonReturn, true),
-                         (.alertFirstButtonReturn, false):  // == Review
-                        self.showWarningInspector()
-                    case (.alertThirdButtonReturn, true),
-                         (.alertSecondButtonReturn, false):  // == Ignore
+                         (.alertFirstButtonReturn, false):  // == Ignore
                         break
                     default:
                         fatalError()
@@ -1454,13 +1413,13 @@ extension NSTextView: EditorCounter.Source { }
             let alert = NSAlert()
             alert.messageText = self.isDocumentEdited
                 ? String(localized: "UpdatedByExternalProcessAlert.message.edited",
-                         defaultValue: "The file has been changed by another application. There are also unsaved changes in CotEditor.")
+                         defaultValue: "The file has been changed by another application. There are also unsaved changes in CodeDraft.")
                 : String(localized: "UpdatedByExternalProcessAlert.message",
                          defaultValue: "The file has been changed by another application.")
             alert.informativeText = String(localized: "UpdatedByExternalProcessAlert.informativeText",
-                                           defaultValue: "Do you want to keep CotEditor’s version or update it to the modified version?")
+                                           defaultValue: "Do you want to keep CodeDraft’s version or update it to the modified version?")
             alert.addButton(withTitle: String(localized: "UpdatedByExternalProcessAlert.button.keep",
-                                              defaultValue: "Keep CotEditor’s Version"))
+                                              defaultValue: "Keep CodeDraft’s Version"))
             alert.addButton(withTitle: String(localized: "UpdatedByExternalProcessAlert.button.update",
                                               defaultValue: "Update"))
             
@@ -1489,11 +1448,6 @@ extension NSTextView: EditorCounter.Source { }
     }
     
     
-    /// Opens the Warnings inspector pane in the document window.
-    private func showWarningInspector() {
-        
-        (self.windowController?.contentViewController as? WindowContentViewController)?.showInspector(pane: .warnings)
-    }
 }
 
 
@@ -1689,8 +1643,6 @@ private struct DocumentSavingError: LocalizedError, CustomNSError {
             case .lossyEncoding:
                 [String(localized: "DocumentSavingError.lossyEncoding.recoveryOption.save",
                         defaultValue: "Save Available Text", comment: "button label"),
-                 String(localized: "DocumentSavingError.lossyEncoding.recoveryOption.review",
-                        defaultValue: "Review Incompatible Characters", comment: "button label"),
                  String(localized: .cancel)]
         }
     }

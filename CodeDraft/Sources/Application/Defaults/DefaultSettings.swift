@@ -162,11 +162,9 @@ struct DefaultSettings {
             .selectedInspectorPaneIndex: 0,
             .recentSyntaxNames: [String](),
             .showStatusBar: true,
-            .splitViewVertical: false,
 
             // hidden settings
             .largeFileAlertThreshold: 200 * pow(1024, 2),  // 200 MB
-            .savesTextOrientation: true,
             .maximumRecentSyntaxCount: 6,
         ]
     }
