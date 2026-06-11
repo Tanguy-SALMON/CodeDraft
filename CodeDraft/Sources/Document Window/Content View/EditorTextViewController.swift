@@ -636,7 +636,6 @@ private extension EditorTextView {
             IndentToken(begin: $0.begin, end: $0.end, ignoreCase: $0.ignoreCase)
         }
         self.quoteDelimiters = syntax.stringDelimiters + syntax.characterDelimiters
-        self.syntaxCompletionWords = syntax.completionWords
     }
 
 
@@ -658,9 +657,6 @@ private extension EditorTextView {
         self.isContinuousSpellCheckingEnabled = mode.continuousSpellChecking
         self.isGrammarCheckingEnabled = mode.grammarChecking
         self.isAutomaticSpellingCorrectionEnabled = mode.automaticSpellingCorrection
-
-        self.completionWordTypes = mode.completionWordTypes
-        self.isAutomaticCompletionEnabled = mode.automaticCompletion && !mode.completionWordTypes.isEmpty
     }
 }
 

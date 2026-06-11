@@ -114,7 +114,7 @@ struct GeneralSettingsView: View {
                                 self.enablesAutosaveInPlace.toggle()
                             }
                         } message: {
-                            Text(String(localized: "NextSessionApplicationConfirmation.message", defaultValue: "Do you want to restart CotEditor now?", table: "GeneralSettings"))
+                            Text(String(localized: "NextSessionApplicationConfirmation.message", defaultValue: "Do you want to restart CodeDraft now?", table: "GeneralSettings"))
                         }
                     
                     Text("A system feature that automatically overwrites your files while editing. Even if turned off, CotEditor covertly creates a backup in case it unexpectedly quits.", tableName: "GeneralSettings")
@@ -263,7 +263,7 @@ private extension CommandLineToolManager.Status {
                 nil
             case .differentTarget:
                 String(localized: "CommandLineToolManager.Status.differentTarget.message",
-                       defaultValue: "The current `cot` symbolic link doesn’t target the running CotEditor.",
+                       defaultValue: "The current `cot` symbolic link doesn’t target the running CodeDraft.",
                        table: "GeneralSettings")
             case .invalidTarget:
                 String(localized: "CommandLineToolManager.Status.invalidTarget.message",
@@ -302,7 +302,7 @@ private extension DocumentConflictOption {
         switch self {
             case .ignore:
                 String(localized: "DocumentConflictOption.ignore.label",
-                       defaultValue: "Keep CotEditor’s version",
+                       defaultValue: "Keep CodeDraft’s version",
                        table: "GeneralSettings")
             case .notify:
                 String(localized: "DocumentConflictOption.notify.label",

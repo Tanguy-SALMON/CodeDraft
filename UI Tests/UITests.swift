@@ -91,7 +91,6 @@ import XCTest
         app.buttons["Format"].firstMatch.click()
         app.buttons["Snippets"].firstMatch.click()
         app.buttons["Key Bindings"].firstMatch.click()
-        app.buttons["Donation"].firstMatch.click()
     }
     
     

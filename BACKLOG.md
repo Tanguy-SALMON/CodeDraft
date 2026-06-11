@@ -11,6 +11,9 @@ When the user pastes a snippet of code into a new/empty document, automatically:
 
 Goal: paste code → it's instantly a named, saved, syntax-highlighted, runnable draft with zero clicks.
 
+## HTML files — Run opens in the browser
+When the current document is an HTML file and the user clicks **Run** (the toolbar Runner), open the file in the default web browser instead of running it through a language runner. Detect by extension (`.html`/`.htm`) and `open` the file URL in the browser.
+
 ## Repack button — recompress extracted documents
 After opening a PDF/Office file via decompression (PRP #11 Smart Binary Open, PRP #15 Office Extraction), the user edits the readable text. Add a **Repack** button/action that recompresses the edited content back into the original container format (docx/xlsx/pptx/pdf/zip) and saves it. Must preserve the original archive structure and only swap the edited parts.
 

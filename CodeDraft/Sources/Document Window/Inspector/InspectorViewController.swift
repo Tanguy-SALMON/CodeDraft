@@ -32,8 +32,6 @@ import ControlUI
 enum InspectorPane: Int, CaseIterable {
     
     case document
-    case outline
-    case warnings
 }
 
 
@@ -141,10 +139,6 @@ final class InspectorViewController: NSTabViewController {
             switch item.viewController {
                 case let viewController as InspectorPaneHostingController<DocumentInspectorView>:
                     viewController.rootView.document = self.document
-                case let viewController as InspectorPaneHostingController<OutlineInspectorView>:
-                    viewController.rootView.document = self.document
-                case let viewController as InspectorPaneHostingController<WarningInspectorView>:
-                    viewController.rootView.document = self.document
                 default:
                     preconditionFailure()
             }
@@ -162,12 +156,6 @@ private extension InspectorPane {
             case .document:
                 String(localized: "InspectorPane.document.label",
                        defaultValue: "Document Inspector", table: "Document")
-            case .outline:
-                String(localized: "InspectorPane.outline.label",
-                       defaultValue: "Outline", table: "Document")
-            case .warnings:
-                String(localized: "InspectorPane.warnings.label",
-                       defaultValue: "Warnings", table: "Document")
         }
     }
     
@@ -177,8 +165,6 @@ private extension InspectorPane {
         
         switch self {
             case .document: "bubble.left.and.bubble.right"
-            case .outline: "list.bullet.indent"
-            case .warnings: "exclamationmark.triangle"
         }
     }
     
@@ -192,10 +178,6 @@ private extension InspectorPane {
         switch self {
             case .document:
                 InspectorPaneHostingController(rootView: DocumentInspectorView(document: document))
-            case .outline:
-                InspectorPaneHostingController(rootView: OutlineInspectorView(document: document))
-            case .warnings:
-                InspectorPaneHostingController(rootView: WarningInspectorView(document: document))
         }
     }
 }

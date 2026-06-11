@@ -153,20 +153,6 @@ extension NSTextView {
     }
     
     
-    // MARK: Actions
-    
-    /// Inputs a backslash (\\) to the insertion points.
-    @IBAction final func inputBackSlash(_ sender: Any?) {
-        
-        self.insertText("\\", replacementRange: .notFound)
-    }
-    
-    
-    /// Inputs an Yen sign (¥) to the insertion points.
-    @IBAction final func inputYenMark(_ sender: Any?) {
-        
-        self.insertText("¥", replacementRange: .notFound)
-    }
 }
 
 

@@ -164,12 +164,10 @@ extension DefaultKeys {
     static let selectedInspectorPaneIndex = DefaultKey<Int>("selectedInspectorPaneIndex")
     static let recentSyntaxNames = DefaultKey<[String]>("recentStyleNames")
     static let showStatusBar = DefaultKey<Bool>("showStatusArea")
-    static let splitViewVertical = DefaultKey<Bool>("splitViewVertical")
     static let regexPatternSortHistory = DefaultKey<[String]>("regexPatternSortHistory")
     
     // hidden settings
     static let largeFileAlertThreshold = DefaultKey<Int>("largeFileAlertThreshold")
-    static let savesTextOrientation = DefaultKey<Bool>("savesTextOrientation")
     static let maximumRecentSyntaxCount = DefaultKey<Int>("maximumRecentSyntaxCount")
     
     static let lastVersion = DefaultKey<String?>("lastVersion")

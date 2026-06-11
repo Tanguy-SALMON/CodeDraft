@@ -124,6 +124,12 @@ extension Logger {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
 
+        // Suppress the Edit-menu items macOS injects automatically — this is a code
+        // editor, not a place for dictation, the emoji palette, or password autofill.
+        UserDefaults.standard.set(true, forKey: "NSDisabledDictationMenuItem")
+        UserDefaults.standard.set(true, forKey: "NSDisabledCharacterPaletteMenuItem")
+        UserDefaults.standard.set(true, forKey: "NSDisabledAutoFillMenuItem")
+
         // CodeDraft is dark-only: force the whole app to Dark so every panel the app
         // presents — Save/Open dialogs, alerts, menus, Settings — is dark regardless of
         // the system's light/dark setting.
@@ -419,17 +425,6 @@ extension Logger {
                 title: String(localized: "Import Settings", table: "SettingsPorting")
             )
             panel.makeKeyAndOrderFront(nil)
-        }
-    }
-
-
-    /// Shows the Quick Action command bar.
-    @IBAction func showQuickActions(_ sender: Any?) {
-
-        if CommandBarWindowController.shared.window?.isVisible == true {
-            CommandBarWindowController.shared.close()
-        } else {
-            CommandBarWindowController.shared.showWindow(sender)
         }
     }
 

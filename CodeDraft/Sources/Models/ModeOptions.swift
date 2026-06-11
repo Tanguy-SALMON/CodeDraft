@@ -39,19 +39,6 @@ struct ModeOptions: Equatable, Codable {
     var continuousSpellChecking: Bool = false
     var grammarChecking: Bool = false
     var automaticSpellingCorrection: Bool = false
-    
-    var completionWordTypes: CompletionWordTypes = []
-    var automaticCompletion: Bool = false
-}
-
-
-struct CompletionWordTypes: OptionSet, Codable {
-    
-    var rawValue: Int
-    
-    static let standard = Self(rawValue: 1 << 0)
-    static let document = Self(rawValue: 1 << 1)
-    static let syntax = Self(rawValue: 1 << 2)
 }
 
 
@@ -72,9 +59,7 @@ extension Syntax.Kind {
                     automaticSymbolBalancing: false,
                     continuousSpellChecking: true,
                     grammarChecking: false,
-                    automaticSpellingCorrection: false,
-                    completionWordTypes: [.standard, .document],
-                    automaticCompletion: false
+                    automaticSpellingCorrection: false
                 )
                 
             case .code:
@@ -88,9 +73,7 @@ extension Syntax.Kind {
                     automaticSymbolBalancing: true,
                     continuousSpellChecking: false,
                     grammarChecking: false,
-                    automaticSpellingCorrection: false,
-                    completionWordTypes: [.document, .syntax],
-                    automaticCompletion: false
+                    automaticSpellingCorrection: false
                 )
         }
     }
@@ -124,9 +107,6 @@ extension ModeOptions {
         self.continuousSpellChecking = dictionary[.continuousSpellChecking] as? Bool ?? false
         self.grammarChecking = dictionary[.grammarChecking] as? Bool ?? false
         self.automaticSpellingCorrection = dictionary[.automaticSpellingCorrection] as? Bool ?? false
-        
-        self.completionWordTypes = CompletionWordTypes(rawValue: dictionary[.completionWordTypes] as? Int ?? 0)
-        self.automaticCompletion = dictionary[.automaticCompletion] as? Bool ?? false
     }
     
     
@@ -159,9 +139,6 @@ extension ModeOptions {
          .continuousSpellChecking: self.continuousSpellChecking,
          .grammarChecking: self.grammarChecking,
          .automaticSpellingCorrection: self.automaticSpellingCorrection,
-         
-         .completionWordTypes: self.completionWordTypes.rawValue,
-         .automaticCompletion: self.automaticCompletion,
         ]
     }
 }

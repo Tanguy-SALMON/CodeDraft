@@ -45,10 +45,8 @@ extension NSAttributedString.Key {
     private(set) var syntaxName: String
     
     var theme: Theme?
-    
-    private(set) var outlineItems: [OutlineItem]?
-    
-    
+
+
     // MARK: Private Properties
     
     private let textStorage: NSTextStorage
@@ -56,7 +54,6 @@ extension NSAttributedString.Key {
     private var outlineParser: (any OutlineParsing)?
     
     private var highlightParseTask: Task<Void, any Error>?
-    private var outlineParseTask: Task<Void, any Error>?
     private var invalidRanges: EditedRangeSet = .init()
     private var isReady = false
     
@@ -108,7 +105,6 @@ extension NSAttributedString.Key {
                 await parser.update(content: content)
             }
             self?.performInitialHighlight()
-            self?.updateOutline(withDelay: false)
         }
     }
     
@@ -118,8 +114,6 @@ extension NSAttributedString.Key {
         
         self.highlightParseTask?.cancel()
         self.highlightParseTask = nil
-        self.outlineParseTask?.cancel()
-        self.outlineParseTask = nil
     }
     
     
@@ -184,7 +178,6 @@ extension NSAttributedString.Key {
         assert(self.isReady)
         
         self.highlightIfNeeded(withDelay: true)
-        self.updateOutline(withDelay: true)
     }
     
     
@@ -196,7 +189,6 @@ extension NSAttributedString.Key {
         self.invalidRanges.update(editedRange: self.textStorage.range)
         
         self.highlightIfNeeded(withDelay: false)
-        self.updateOutline(withDelay: false)
     }
     
     
@@ -304,40 +296,6 @@ extension NSAttributedString.Key {
     }
     
     
-    /// Parses the document outline and publishes the result.
-    ///
-    /// - Parameters:
-    ///   - withDelay: If `true`, applies a short debounce before parsing.
-    private func updateOutline(withDelay: Bool = false) {
-        
-        self.outlineParseTask?.cancel()
-        
-        guard
-            !self.textStorage.range.isEmpty,
-            let parser = self.outlineParser
-        else {
-            self.outlineItems = []
-            return
-        }
-        
-        self.outlineParseTask = Task { [weak self] in
-            if withDelay {
-                try await Task.sleep(for: .seconds(0.6))  // debounce
-            }
-            // Highlight parsing is expected to run first to provide accurate invalidation ranges.
-            try? await self?.highlightParseTask?.value
-            try Task.checkCancellation()
-            
-            guard let self else { return }
-            
-            self.outlineItems = nil
-            let string = self.textStorage.string.immutable
-            let outlineItems = try await parser.parseOutline(in: string)
-            try Task.checkCancellation()
-            
-            self.outlineItems = outlineItems
-        }
-    }
 }
 
 
