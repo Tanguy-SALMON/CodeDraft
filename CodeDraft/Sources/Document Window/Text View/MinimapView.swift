@@ -103,15 +103,13 @@ import Combine
     /// (called on every scroll) never walks the whole document.
     private var cachedLineCount: Int = 1
 
-    /// Debouncer for edit-triggered regeneration (~150 ms).
-    private lazy var editDebouncer = Debouncer(delay: .milliseconds(150)) { [weak self] in
-        self?.recomputeEligibilityAndInvalidate()
-    }
+    /// Debouncer for edit-triggered regeneration (~150 ms). Set up in `init` (not `lazy`)
+    /// so `deinit` never triggers a first-time initialization that would try to form a
+    /// weak reference to an already-deallocating view (which traps).
+    private var editDebouncer: Debouncer!
 
-    /// Debouncer for live-resize regeneration (~100 ms).
-    private lazy var resizeDebouncer = Debouncer(delay: .milliseconds(100)) { [weak self] in
-        self?.recomputeEligibilityAndInvalidate()
-    }
+    /// Debouncer for live-resize regeneration (~100 ms). See `editDebouncer`.
+    private var resizeDebouncer: Debouncer!
 
     /// Cached document-level eligibility verdict (everything except C5).
     private var documentIsEligible: Bool = false
@@ -127,6 +125,15 @@ import Combine
         self.textView = textView
 
         super.init(frame: .zero)
+
+        // Create the debouncers now (not lazily) so `deinit` can cancel them safely
+        // without ever triggering a first-time init on a deallocating view.
+        self.editDebouncer = Debouncer(delay: .milliseconds(150)) { [weak self] in
+            self?.recomputeEligibilityAndInvalidate()
+        }
+        self.resizeDebouncer = Debouncer(delay: .milliseconds(100)) { [weak self] in
+            self?.recomputeEligibilityAndInvalidate()
+        }
 
         // Own width constraint so the stack view can collapse us when hidden.
         translatesAutoresizingMaskIntoConstraints = false
@@ -145,8 +152,8 @@ import Combine
 
 
     isolated deinit {
-        editDebouncer.cancel()
-        resizeDebouncer.cancel()
+        editDebouncer?.cancel()
+        resizeDebouncer?.cancel()
     }
 
     // MARK: - View Lifecycle
