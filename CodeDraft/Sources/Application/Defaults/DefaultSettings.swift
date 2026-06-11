@@ -116,6 +116,12 @@ struct DefaultSettings {
             // Runner
             .runners: [[String: String]](),
 
+            // Reformat Code (Beautify)
+            .formatIndentWidth: 2,
+            .formatUseTabs: false,
+            .formatHTMLPrintWidth: 100,
+            .formatCommandOverrides: [String: String](),
+
             // Favorites
             .favoriteFiles: [Data](),
 

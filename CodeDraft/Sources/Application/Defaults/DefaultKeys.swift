@@ -118,6 +118,12 @@ extension DefaultKeys {
     // Runner
     static let runners = DefaultKey<[[String: String]]>("runners")
 
+    // Reformat Code (Beautify)
+    static let formatIndentWidth = DefaultKey<Int>("formatIndentWidth")
+    static let formatUseTabs = DefaultKey<Bool>("formatUseTabs")
+    static let formatHTMLPrintWidth = DefaultKey<Int>("formatHTMLPrintWidth")
+    static let formatCommandOverrides = DefaultKey<[String: String]>("formatCommandOverrides")
+
     // Favorites
     static let favoriteFiles = DefaultKey<[Data]>("favoriteFiles")
     

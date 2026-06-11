@@ -33,6 +33,13 @@ enum ProcessRunner {
         let stderr: String
     }
 
+    /// Full result type that also captures standard output; used by the formatter layer.
+    struct RunResult {
+        let exitCode: Int32
+        let stdout: String
+        let stderr: String
+    }
+
 
     /// Runs an external process asynchronously and returns its exit code and standard error.
     ///
@@ -72,6 +79,99 @@ enum ProcessRunner {
                 let stderr = String(data: stderrPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
 
                 continuation.resume(returning: Output(exitCode: process.terminationStatus, stderr: stderr))
+            }
+        }
+    }
+
+
+    /// Runs an external process with optional stdin input, capturing both stdout and stderr.
+    ///
+    /// Deadlock-safe design for large buffers:
+    /// 1. Launch the process.
+    /// 2. Write + close stdin on a separate background thread so the calling thread is never
+    ///    blocked waiting for the child to consume input while the child is blocked waiting
+    ///    for us to drain its stdout pipe.
+    /// 3. Read stdout to end-of-file on the current thread (child can freely write because
+    ///    we are actively draining it and because stdin is being consumed concurrently).
+    /// 4. Read stderr (small in practice — error messages only).
+    /// 5. waitUntilExit.
+    ///
+    /// A 60-second wall-clock timeout terminates the process if it hangs.
+    static func run(
+        executable: String,
+        arguments: [String],
+        stdin: String? = nil,
+        environment: [String: String]? = nil
+    ) async -> RunResult {
+
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: executable)
+                process.arguments = arguments
+
+                if let environment {
+                    process.environment = environment
+                }
+
+                let stdoutPipe = Pipe()
+                let stderrPipe = Pipe()
+                process.standardOutput = stdoutPipe
+                process.standardError = stderrPipe
+
+                // Set up stdin pipe only when we have input to send.
+                let stdinPipe: Pipe?
+                if stdin != nil {
+                    let pipe = Pipe()
+                    process.standardInput = pipe
+                    stdinPipe = pipe
+                } else {
+                    stdinPipe = nil
+                }
+
+                do {
+                    try process.run()
+                } catch {
+                    continuation.resume(returning: RunResult(exitCode: -1, stdout: "", stderr: error.localizedDescription))
+                    return
+                }
+
+                let timeoutWork = DispatchWorkItem {
+                    if process.isRunning { process.terminate() }
+                }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: timeoutWork)
+
+                // Step 2: Write stdin on a background thread so it never blocks us.
+                // The child starts consuming stdin immediately after launch, so this
+                // races correctly with step 3's stdout drain — no deadlock possible.
+                if let stdinPipe, let stdinData = stdin?.data(using: .utf8) {
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        stdinPipe.fileHandleForWriting.write(stdinData)
+                        // Close so the child sees EOF and knows input is done.
+                        stdinPipe.fileHandleForWriting.closeFile()
+                    }
+                }
+
+                // Step 3: Drain stdout — blocks until child closes its write end.
+                // Because stdin is being written+closed concurrently, the child can
+                // finish reading its input and start writing output freely.
+                let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+
+                // Step 4: stderr is small (error messages); safe to read sequentially.
+                let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+
+                // Step 5: reap the process.
+                process.waitUntilExit()
+                timeoutWork.cancel()
+
+                let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
+                let stderr = String(data: stderrData, encoding: .utf8) ?? ""
+
+                continuation.resume(returning: RunResult(
+                    exitCode: process.terminationStatus,
+                    stdout: stdout,
+                    stderr: stderr
+                ))
             }
         }
     }

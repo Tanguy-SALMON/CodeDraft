@@ -50,12 +50,16 @@ struct FormatSettingsView: View {
     @Namespace private var accessibility
     
     @AppStorage(.lineEndCharCode) private var lineEnding
-    
+
     @AppStorage(.encoding) private var encoding
     @AppStorage(.saveUTF8BOM) private var saveUTF8BOM
     @AppStorage(.referToEncodingTag) private var referToEncodingTag
-    
+
     @AppStorage(.syntax) private var syntax
+
+    @AppStorage(.formatIndentWidth) private var formatIndentWidth
+    @AppStorage(.formatUseTabs) private var formatUseTabs
+    @AppStorage(.formatHTMLPrintWidth) private var formatHTMLPrintWidth
     
     private var syntaxManager: SyntaxManager = .shared
     
@@ -190,6 +194,15 @@ struct FormatSettingsView: View {
                     .accessibilityLabeledPair(role: .content, id: "availableSyntaxes", in: self.accessibility)
             }
             
+            Divider()
+                .padding(.vertical, 6)
+
+            BeautifySettingsSection(
+                formatIndentWidth: $formatIndentWidth,
+                formatUseTabs: $formatUseTabs,
+                formatHTMLPrintWidth: $formatHTMLPrintWidth
+            )
+
             HStack {
                 Spacer()
                 HelpLink(anchor: "settings_format")
@@ -204,6 +217,74 @@ struct FormatSettingsView: View {
             
             self.handledEncodingListRequestID = requestID
             self.isEncodingListPresented = true
+        }
+    }
+}
+
+
+// MARK: - Reformat Code Section
+
+private struct BeautifySettingsSection: View {
+
+    @Namespace private var accessibility
+
+    @Binding var formatIndentWidth: Int
+    @Binding var formatUseTabs: Bool
+    @Binding var formatHTMLPrintWidth: Int
+
+
+    var body: some View {
+
+        GridRow {
+            Text("Reformat Code:", tableName: "FormatSettings")
+                .gridColumnAlignment(.trailing)
+                .accessibilityLabeledPair(role: .label, id: "reformat", in: self.accessibility)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(String(localized: "BeautifySection.caption",
+                            defaultValue: "Used by the Reformat Code command (⌃⌥F) to beautify the current document.",
+                            table: "FormatSettings"))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(alignment: .firstTextBaseline) {
+                    Text(String(localized: "BeautifySection.indentWidth.label",
+                                defaultValue: "Indent width:",
+                                table: "FormatSettings"))
+                        .accessibilityLabeledPair(role: .label, id: "formatIndentWidth", in: self.accessibility)
+                    StepperNumberField(value: $formatIndentWidth,
+                                       default: UserDefaults.standard[initial: .formatIndentWidth],
+                                       in: 1...8)
+                        .accessibilityLabeledPair(role: .content, id: "formatIndentWidth", in: self.accessibility)
+                    Text(String(localized: "BeautifySection.indentWidth.unit",
+                                defaultValue: "spaces",
+                                table: "FormatSettings"))
+                }
+
+                Toggle(String(localized: "BeautifySection.useTabs.label",
+                              defaultValue: "Use tabs instead of spaces",
+                              table: "FormatSettings"),
+                       isOn: $formatUseTabs)
+
+                HStack(alignment: .firstTextBaseline) {
+                    Text(String(localized: "BeautifySection.htmlPrintWidth.label",
+                                defaultValue: "HTML line width:",
+                                table: "FormatSettings"))
+                        .accessibilityLabeledPair(role: .label, id: "formatHTMLPrintWidth", in: self.accessibility)
+                    StepperNumberField(value: $formatHTMLPrintWidth,
+                                       default: UserDefaults.standard[initial: .formatHTMLPrintWidth],
+                                       in: 40...200)
+                        .accessibilityLabeledPair(role: .content, id: "formatHTMLPrintWidth", in: self.accessibility)
+                }
+
+                Text(String(localized: "BeautifySection.htmlPrintWidth.caption",
+                            defaultValue: "Wrap long HTML/JS/CSS lines at this column.",
+                            table: "FormatSettings"))
+                    .foregroundStyle(.secondary)
+                    .controlSize(.small)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityLabeledPair(role: .content, id: "reformat", in: self.accessibility)
         }
     }
 }

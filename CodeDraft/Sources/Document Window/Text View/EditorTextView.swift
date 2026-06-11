@@ -1192,7 +1192,10 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
                 
             case #selector(uncomment(_:)):
                 return self.isEditable && self.canUncomment(partly: true)
-                
+
+            case #selector(reformatCode):
+                return self.isEditable && !self.string.isEmpty
+
             default: break
         }
         

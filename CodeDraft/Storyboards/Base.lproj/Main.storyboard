@@ -320,6 +320,13 @@ Gw
                                             </connections>
                                         </menuItem>
                                         <menuItem isSeparatorItem="YES" id="453"/>
+                                        <menuItem title="Reformat Code" secondaryImage="wand.and.stars" catalog="system" keyEquivalent="f" id="Rfc-Cd-100">
+                                            <modifierMask key="keyEquivalentModifierMask" option="YES" control="YES"/>
+                                            <connections>
+                                                <action selector="reformatCode:" target="Ady-hI-5gd" id="Rfc-Cd-101"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="Rfc-Cd-102"/>
                                         <menuItem title="Font" secondaryImage="textformat" catalog="system" id="410">
                                             <modifierMask key="keyEquivalentModifierMask"/>
                                             <menu key="submenu" title="Font" systemMenu="font" id="418">
