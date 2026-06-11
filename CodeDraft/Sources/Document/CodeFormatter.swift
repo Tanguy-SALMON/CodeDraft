@@ -206,20 +206,26 @@ extension NativeFormatter {
             pretty = String(pretty.dropLast())
         }
 
-        // XMLDocument always uses 2-space indentation.
-        // If the requested config matches that, we are done.
-        let needsReindent = config.useTabs || config.indentWidth != 2
-        guard needsReindent else { return pretty }
-
-        // Re-indent: measure leading spaces (2 per level), replace with desired unit.
-        let indentUnit: String = config.useTabs ? "\t" : String(repeating: " ", count: config.indentWidth)
+        // XMLDocument's own per-level indent unit is fixed but version-dependent
+        // (macOS has shipped both 2- and 4-space variants). Detect the actual unit
+        // from the shallowest indented line, then renormalize every line to the
+        // requested indentation — so output is deterministic and always honors `config`.
+        func leadingWhitespaceCount(_ line: String) -> Int {
+            line.prefix(while: { $0 == " " || $0 == "\t" }).count
+        }
 
         let lines = pretty.components(separatedBy: "\n")
+        let baseWidth = lines.lazy
+            .map(leadingWhitespaceCount)
+            .filter { $0 > 0 }
+            .min() ?? 0
+        guard baseWidth > 0 else { return pretty }  // flat document — nothing to indent
+
+        let indentUnit = config.useTabs ? "\t" : String(repeating: " ", count: config.indentWidth)
         let reindented = lines.map { line -> String in
-            let leadingSpaces = line.prefix(while: { $0 == " " }).count
-            let level = leadingSpaces / 2
-            let rest = line.dropFirst(leadingSpaces)
-            return String(repeating: indentUnit, count: level) + rest
+            let width = leadingWhitespaceCount(line)
+            let level = width / baseWidth
+            return String(repeating: indentUnit, count: level) + line.dropFirst(width)
         }
 
         return reindented.joined(separator: "\n")
