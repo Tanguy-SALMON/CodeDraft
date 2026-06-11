@@ -1,0 +1,16 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "eml",
+      "mime"
+    ]
+  },
+  "kind" : "code",
+  "metadata" : {
+    "author" : "Tanguy Salmon",
+    "description" : "Email message — RFC 822 / MIME headers and body (.eml export from Gmail, Apple Mail, Outlook).",
+    "lastModified" : "2026-06-11",
+    "license" : "Apache-2.0",
+    "version" : "1.0.0"
+  }
+}

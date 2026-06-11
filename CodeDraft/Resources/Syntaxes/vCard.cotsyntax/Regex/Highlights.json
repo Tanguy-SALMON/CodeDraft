@@ -1,0 +1,242 @@
+{
+  "keywords" : [
+    {
+      "begin" : "BEGIN"
+    },
+    {
+      "begin" : "END"
+    }
+  ],
+  "types" : [
+    {
+      "begin" : "VCARD"
+    }
+  ],
+  "attributes" : [
+    {
+      "begin" : "ADR"
+    },
+    {
+      "begin" : "AGENT"
+    },
+    {
+      "begin" : "ANNIVERSARY"
+    },
+    {
+      "begin" : "BDAY"
+    },
+    {
+      "begin" : "CALADRURI"
+    },
+    {
+      "begin" : "CALURI"
+    },
+    {
+      "begin" : "CATEGORIES"
+    },
+    {
+      "begin" : "CLIENTPIDMAP"
+    },
+    {
+      "begin" : "EMAIL"
+    },
+    {
+      "begin" : "FBURL"
+    },
+    {
+      "begin" : "FN"
+    },
+    {
+      "begin" : "GENDER"
+    },
+    {
+      "begin" : "GEO"
+    },
+    {
+      "begin" : "IMPP"
+    },
+    {
+      "begin" : "KEY"
+    },
+    {
+      "begin" : "KIND"
+    },
+    {
+      "begin" : "LABEL"
+    },
+    {
+      "begin" : "LANG"
+    },
+    {
+      "begin" : "LOGO"
+    },
+    {
+      "begin" : "MAILER"
+    },
+    {
+      "begin" : "MEMBER"
+    },
+    {
+      "begin" : "NICKNAME"
+    },
+    {
+      "begin" : "NOTE"
+    },
+    {
+      "begin" : "N"
+    },
+    {
+      "begin" : "ORG"
+    },
+    {
+      "begin" : "PHOTO"
+    },
+    {
+      "begin" : "PRODID"
+    },
+    {
+      "begin" : "RELATED"
+    },
+    {
+      "begin" : "REV"
+    },
+    {
+      "begin" : "ROLE"
+    },
+    {
+      "begin" : "SORT-STRING"
+    },
+    {
+      "begin" : "SOUND"
+    },
+    {
+      "begin" : "SOURCE"
+    },
+    {
+      "begin" : "TEL"
+    },
+    {
+      "begin" : "TITLE"
+    },
+    {
+      "begin" : "TZ"
+    },
+    {
+      "begin" : "UID"
+    },
+    {
+      "begin" : "URL"
+    },
+    {
+      "begin" : "VERSION"
+    },
+    {
+      "begin" : "XML"
+    },
+    {
+      "begin" : "X-[A-Z0-9-]+(?=[:;])",
+      "regularExpression" : true
+    }
+  ],
+  "variables" : [
+    {
+      "begin" : "ALTID"
+    },
+    {
+      "begin" : "CALSCALE"
+    },
+    {
+      "begin" : "CHARSET"
+    },
+    {
+      "begin" : "ENCODING"
+    },
+    {
+      "begin" : "LANGUAGE"
+    },
+    {
+      "begin" : "MEDIATYPE"
+    },
+    {
+      "begin" : "PID"
+    },
+    {
+      "begin" : "PREF"
+    },
+    {
+      "begin" : "SORT-AS"
+    },
+    {
+      "begin" : "TYPE"
+    },
+    {
+      "begin" : "VALUE"
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "CELL"
+    },
+    {
+      "begin" : "FAX"
+    },
+    {
+      "begin" : "HOME"
+    },
+    {
+      "begin" : "INTERNET"
+    },
+    {
+      "begin" : "MAIN"
+    },
+    {
+      "begin" : "PAGER"
+    },
+    {
+      "begin" : "PREF"
+    },
+    {
+      "begin" : "TEXTPHONE"
+    },
+    {
+      "begin" : "TEXT"
+    },
+    {
+      "begin" : "VIDEO"
+    },
+    {
+      "begin" : "VOICE"
+    },
+    {
+      "begin" : "WORK"
+    },
+    {
+      "begin" : "female"
+    },
+    {
+      "begin" : "group"
+    },
+    {
+      "begin" : "individual"
+    },
+    {
+      "begin" : "location"
+    },
+    {
+      "begin" : "male"
+    },
+    {
+      "begin" : "org"
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "(?<=VERSION:)[0-9.]+",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "[0-9]{8}T[0-9]{6}Z?",
+      "regularExpression" : true
+    }
+  ]
+}

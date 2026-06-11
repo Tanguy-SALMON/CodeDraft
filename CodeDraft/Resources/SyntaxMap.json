@@ -154,6 +154,12 @@
       "elixir"
     ]
   },
+  "Email" : {
+    "extensions" : [
+      "eml",
+      "mime"
+    ]
+  },
   "Erlang" : {
     "extensions" : [
       "erl"
@@ -611,7 +617,9 @@
       "xslt",
       "xsd",
       "rlx",
-      "rdf"
+      "rdf",
+      "kml",
+      "gpx"
     ]
   },
   "Xcode Project" : {
@@ -649,6 +657,12 @@
     "extensions" : [
       "rest",
       "rst"
+    ]
+  },
+  "vCard" : {
+    "extensions" : [
+      "vcf",
+      "vcard"
     ]
   }
 }

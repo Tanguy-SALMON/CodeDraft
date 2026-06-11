@@ -1,0 +1,110 @@
+{
+  "attributes" : [
+    {
+      "begin" : "^[A-Za-z][A-Za-z0-9-]*(?=[ \\t]*:)",
+      "regularExpression" : true
+    }
+  ],
+  "keywords" : [
+    {
+      "begin" : "^--[^\\s]+--?$",
+      "regularExpression" : true
+    }
+  ],
+  "strings" : [
+    {
+      "begin" : "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}",
+      "regularExpression" : true
+    },
+    {
+      "begin" : "<[^<>\\s]+>",
+      "regularExpression" : true
+    }
+  ],
+  "variables" : [
+    {
+      "begin" : "boundary"
+    },
+    {
+      "begin" : "charset"
+    },
+    {
+      "begin" : "delsp"
+    },
+    {
+      "begin" : "filename"
+    },
+    {
+      "begin" : "format"
+    },
+    {
+      "begin" : "micalg"
+    },
+    {
+      "begin" : "name"
+    },
+    {
+      "begin" : "protocol"
+    }
+  ],
+  "values" : [
+    {
+      "begin" : "7bit"
+    },
+    {
+      "begin" : "8bit"
+    },
+    {
+      "begin" : "application/octet-stream"
+    },
+    {
+      "begin" : "application/pdf"
+    },
+    {
+      "begin" : "base64"
+    },
+    {
+      "begin" : "image/jpeg"
+    },
+    {
+      "begin" : "image/png"
+    },
+    {
+      "begin" : "iso-8859-1"
+    },
+    {
+      "begin" : "multipart/alternative"
+    },
+    {
+      "begin" : "multipart/mixed"
+    },
+    {
+      "begin" : "multipart/related"
+    },
+    {
+      "begin" : "multipart/signed"
+    },
+    {
+      "begin" : "quoted-printable"
+    },
+    {
+      "begin" : "text/html"
+    },
+    {
+      "begin" : "text/plain"
+    },
+    {
+      "begin" : "us-ascii"
+    },
+    {
+      "begin" : "[uU][tT][fF]-8",
+      "regularExpression" : true
+    }
+  ],
+  "numbers" : [
+    {
+      "begin" : "[0-9]{8}T[0-9]{6}Z?",
+      "regularExpression" : true
+    }
+  ]
+}

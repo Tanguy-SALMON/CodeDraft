@@ -6,7 +6,9 @@
       "xslt",
       "xsd",
       "rlx",
-      "rdf"
+      "rdf",
+      "kml",
+      "gpx"
     ]
   },
   "kind" : "code",

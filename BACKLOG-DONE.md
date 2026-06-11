@@ -1,5 +1,8 @@
 # Done
 
+## Personal-data format highlighting (contacts / email / maps)
+Added syntax coloring for the common Google/Apple personal-data export formats. New regex `.cotsyntax` grammars: **vCard** (`.vcf`, `.vcard` — contacts) modeled on iCalendar, and **Email** (`.eml`, `.mime` — RFC 822 / MIME messages: header names, addresses, content types, encodings, boundaries). **KML** and **GPX** (`.kml`, `.gpx` — Google Earth/Maps & GPS tracks) routed to the existing XML grammar. `.geojson` (→JSON) and `.ics` (→iCalendar) already shipped. `CodeDraft/Resources/Syntaxes/{vCard,Email}.cotsyntax`, XML `Info.json`, regenerated `SyntaxMap.json`.
+
 ## GraphQL syntax highlighting
 Added a regex `.cotsyntax` grammar for GraphQL (`.graphql`, `.gql`, `.graphqls`) — colors operation/definition keywords, built-in scalars, `$variables`, `@directives`, numbers, `#` comments, and `"`/`"""` strings. Covers Shopify extension development (Functions input/run queries, Admin & Storefront API) and Magento 2's GraphQL API — the only language those stacks need that wasn't already highlighted (Liquid, PHP/`.phtml`, XML, TS/JS/Rust/TOML already shipped). `CodeDraft/Resources/Syntaxes/GraphQL.cotsyntax`.
 

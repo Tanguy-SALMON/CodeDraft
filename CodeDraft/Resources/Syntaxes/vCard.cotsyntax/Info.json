@@ -1,0 +1,16 @@
+{
+  "fileMap" : {
+    "extensions" : [
+      "vcf",
+      "vcard"
+    ]
+  },
+  "kind" : "code",
+  "metadata" : {
+    "author" : "Tanguy Salmon",
+    "description" : "vCard — contact cards (RFC 6350 / 2.1 / 3.0). Google Contacts, iCloud, Outlook export format.",
+    "lastModified" : "2026-06-11",
+    "license" : "Apache-2.0",
+    "version" : "1.0.0"
+  }
+}
