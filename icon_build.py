@@ -25,7 +25,7 @@ KNOCKOUT = ASSETS / "BorderKnockout.png"
 ORIG = pathlib.Path(".icon_orig.json")
 
 N = 1024
-BORDER = round(N * 0.038)
+BORDER = round(N * 0.0095)        # very thin gradient border ring (~75% slimmer than the original 0.038)
 S = (N - 2 * BORDER) / N          # concentric inset scale for the superellipse
 INSET = N * 0.10
 IMG = N - 2 * INSET
