@@ -30,6 +30,11 @@ Check if the current tree-sitter integration is optimal (parser list, grammar ve
 ## PRP #24 — Reformat / beautify code
 Beautify minified or poorly-formatted files, routed by language: native for XML/JSON, `prettier` for web, `php-cs-fixer`, `clang-format`, etc. One-step undo. (Planned; see CLAUDE.md PRP index.)
 
+## Project-wide line-ending default (folder/project scope)
+The inconsistent-line-ending alert now lets the user pick the target style per document (Unix/macOS/Linux LF, Windows CRLF, Classic Mac CR — see `Document.showInconsistentLineEndingAlert`). Follow-up: let that choice apply to a whole folder/project.
+- **Preferred (#2): project default** — store a preferred line ending per folder (e.g. on the `DirectoryDocument` / a `.codedraft` marker or xattr) that new and edited files in that project adopt automatically. Non-destructive; matches how a website builder targeting a Linux server wants LF everywhere, while a Mac-app project can keep its own default.
+- **Alternative (#1): one-time bulk convert** — a "Apply to all files in this folder" checkbox that walks the `DirectoryDocument` and converts every *text* file's endings (skip binaries + already-open docs, batched undo). Powerful but rewrites many files at once; offer as an explicit "Normalize all files in folder…" command rather than a default.
+
 ## General "make app premium" pass
 Global code quality and UX review. Remove rough edges, tighten interactions, polish animations and transitions.
 

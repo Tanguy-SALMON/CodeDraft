@@ -1383,13 +1383,36 @@ private let largeDocumentThreshold = 4_000_000
             alert.messageText = String(localized: "InconsistentLineEndingAlert.message",
                                        defaultValue: "The document has inconsistent line endings.")
             alert.informativeText = isEditable
-                ? String(localized: "InconsistentLineEndingAlert.informativeText",
-                         defaultValue: "Do you want to convert all line endings to \(self.lineEnding.label), the most common line ending in this document?")
+                ? String(localized: "InconsistentLineEndingAlert.informativeText.choose",
+                         defaultValue: """
+                         This file mixes line-ending styles, which can confuse editors, build tools, and version control. Choose one style to use throughout:
+
+                         • LF — Unix, macOS, and Linux
+                         • CRLF — Windows
+                         • CR — Classic Mac OS (legacy)
+
+                         The most common style in this document is \(self.lineEnding.label).
+                         """)
                 : String(localized: "InconsistentLineEndingAlert.informativeText.notEditable",
                          defaultValue: "The most common line ending in this document is \(self.lineEnding.label).")
-            if self.isEditable {
+
+            // Let the user pick the target style (defaulting to the most common one here),
+            // rather than always forcing the most-common LF.
+            let lineEndingPopUp: NSPopUpButton?
+            if isEditable {
+                let popUp = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 260, height: 25))
+                for lineEnding in [LineEnding.lf, .crlf, .cr] {
+                    popUp.addItem(withTitle: Self.osLabel(for: lineEnding))
+                    popUp.lastItem?.tag = lineEnding.index
+                }
+                popUp.selectItem(withTag: (self.lineEnding.isBasic ? self.lineEnding : .lf).index)
+                alert.accessoryView = popUp
+                lineEndingPopUp = popUp
+
                 alert.addButton(withTitle: String(localized: "InconsistentLineEndingAlert.button.convert",
                                                   defaultValue: "Convert"))
+            } else {
+                lineEndingPopUp = nil
             }
             alert.addButton(withTitle: String(localized: "InconsistentLineEndingAlert.button.ignore",
                                               defaultValue: "Ignore"))
@@ -1423,7 +1446,9 @@ private let largeDocumentThreshold = 4_000_000
                 
                 switch (returnCode, isEditable) {
                     case (.alertFirstButtonReturn, true):  // == Convert
-                        self.changeLineEnding(to: self.lineEnding)
+                        let target = (lineEndingPopUp?.selectedItem?.tag)
+                            .flatMap { LineEnding.allCases[safe: $0] } ?? self.lineEnding
+                        self.changeLineEnding(to: target)
                     case (.alertSecondButtonReturn, true),
                          (.alertFirstButtonReturn, false):  // == Ignore
                         break
@@ -1435,8 +1460,24 @@ private let largeDocumentThreshold = 4_000_000
             }
         }
     }
-    
-    
+
+
+    /// A human-friendly label naming the operating systems that use a line-ending style.
+    private static func osLabel(for lineEnding: LineEnding) -> String {
+
+        switch lineEnding {
+            case .lf:
+                String(localized: "LineEnding.osLabel.lf", defaultValue: "Unix / macOS / Linux (LF)")
+            case .crlf:
+                String(localized: "LineEnding.osLabel.crlf", defaultValue: "Windows (CRLF)")
+            case .cr:
+                String(localized: "LineEnding.osLabel.cr", defaultValue: "Classic Mac OS (CR)")
+            default:
+                lineEnding.label
+        }
+    }
+
+
     /// Displays an alert about file modification by an external process.
     private func showUpdatedByExternalProcessAlert() {
         
