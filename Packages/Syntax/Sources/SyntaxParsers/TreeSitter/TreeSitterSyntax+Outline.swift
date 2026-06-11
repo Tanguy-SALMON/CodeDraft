@@ -55,8 +55,6 @@ extension TreeSitterSyntax {
                     "export_statement",
                     "variable_declarator",
                 ])
-            case .kotlin:
-                .init(ignoredDepthNodeTypes: ["variable_declaration"])
             case .lua:
                 .init(ignoredDepthNodeTypes: [
                     "identifier",
@@ -76,8 +74,6 @@ extension TreeSitterSyntax {
                 ])
             case .php:
                 .init(ignoredDepthNodeTypes: ["property_element"])
-            case .sql:
-                .init(normalization: .init(flattenLevels: true))
             case .swift:
                 .init(normalization: .init(sectionMarkerKinds: [.separator, .mark], adjustSectionMarkerDepth: true))
             case .typeScript:
@@ -102,8 +98,6 @@ extension TreeSitterSyntax {
                 COutlineFormatter.self
             case .cpp:
                 CPPOutlineFormatter.self
-            case .cSharp:
-                CSharpOutlineFormatter.self
             case .css:
                 CSSOutlineFormatter.self
             case .go:
@@ -114,10 +108,6 @@ extension TreeSitterSyntax {
                 JavaOutlineFormatter.self
             case .javaScript:
                 JavaScriptOutlineFormatter.self
-            case .kotlin:
-                KotlinOutlineFormatter.self
-            case .latex:
-                LaTeXOutlineFormatter.self
             case .lua:
                 LuaOutlineFormatter.self
             case .markdown:
@@ -126,14 +116,8 @@ extension TreeSitterSyntax {
                 PHPOutlineFormatter.self
             case .python:
                 PythonOutlineFormatter.self
-            case .ruby:
-                RubyOutlineFormatter.self
             case .rust:
                 RustOutlineFormatter.self
-            case .scala:
-                ScalaOutlineFormatter.self
-            case .sql:
-                SQLOutlineFormatter.self
             case .swift:
                 SwiftOutlineFormatter.self
             case .typeScript:
