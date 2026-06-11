@@ -93,6 +93,11 @@ protocol AdditionalDocumentPreparing: NSDocument {
 
         Logger.drop.notice("openDocument: \(url.lastPathComponent, privacy: .public) (isDir=\((try? url.isDirectory) == true, privacy: .public))")
 
+        // Mark the app busy for the whole open — binary extraction AND the (possibly slow) read of
+        // a large file — so any slow open shows the loader. The 0.3s delay skips quick opens.
+        AppActivity.shared.begin()
+        defer { AppActivity.shared.end() }
+
         defer {
             // remove options selected in the open panel after the document opening flow finishes
             PendingOpenOptions.remove(for: url)
