@@ -29,32 +29,6 @@ import TextEditing
 
 extension EditorTextView {
     
-    // MARK: Action Messages (Case Transformations)
-    
-    /// Transforms the selections to upper case.
-    @IBAction override func uppercaseWord(_ sender: Any?) {
-        
-        // override the default behavior to avoid invoking `selectWord(_:)` command
-        // that is also overwritten to select the next same word.
-        // -> The same for `lowercaseWord(_:)` and `capitalizeWord(_:)` below.
-        self.transformSelection(to: \.localizedUppercase)
-    }
-    
-    
-    /// Transforms the selections to lower case.
-    @IBAction override func lowercaseWord(_ sender: Any?) {
-        
-        self.transformSelection(to: \.localizedLowercase)
-    }
-    
-    
-    /// Transforms the selections to capitalized case.
-    @IBAction override func capitalizeWord(_ sender: Any?) {
-        
-        self.transformSelection(to: \.localizedCapitalized)
-    }
-    
-    
     // MARK: Action Messages (Transformations)
     
     /// Encodes URL.

@@ -751,25 +751,6 @@ Gw
                                             <modifierMask key="keyEquivalentModifierMask"/>
                                             <menu key="submenu" title="Transformations" id="b36-nH-7po">
                                                 <items>
-                                                    <menuItem title="Make Upper Case" id="RX2-gg-n33">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="uppercaseWord:" target="Ady-hI-5gd" id="87O-Lp-DK4"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Make Lower Case" id="ZrR-aL-1eB">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="lowercaseWord:" target="Ady-hI-5gd" id="nhQ-EY-7og"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem title="Capitalize" id="LC4-lg-eO0">
-                                                        <modifierMask key="keyEquivalentModifierMask"/>
-                                                        <connections>
-                                                            <action selector="capitalizeWord:" target="Ady-hI-5gd" id="xxx-C9-kVj"/>
-                                                        </connections>
-                                                    </menuItem>
-                                                    <menuItem isSeparatorItem="YES" id="kwE-D3-DED"/>
                                                     <menuItem title="URL Encode" secondaryImage="percent" catalog="system" id="xxp-UD-STx">
                                                         <modifierMask key="keyEquivalentModifierMask"/>
                                                         <connections>

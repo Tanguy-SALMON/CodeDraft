@@ -109,6 +109,9 @@ extension Logger {
     @IBOutlet private weak var normalizationMenu: NSMenu?
     @IBOutlet private weak var snippetMenu: NSMenu?
 
+    /// The Edit menu, located at runtime so we can strip the submenus macOS auto-injects into it.
+    private weak var editMenu: NSMenu?
+
 
     // MARK: Lifecycle
 
@@ -128,10 +131,10 @@ extension Logger {
     func applicationWillFinishLaunching(_ notification: Notification) {
 
         // Suppress the Edit-menu items macOS injects automatically — this is a code
-        // editor, not a place for dictation, the emoji palette, or password autofill.
+        // editor, not a place for dictation or the emoji palette. (AutoFill, Speech, and
+        // Spelling & Grammar have no working default key and are stripped in `prepareMainMenu`.)
         UserDefaults.standard.set(true, forKey: "NSDisabledDictationMenuItem")
         UserDefaults.standard.set(true, forKey: "NSDisabledCharacterPaletteMenuItem")
-        UserDefaults.standard.set(true, forKey: "NSDisabledAutoFillMenuItem")
 
         // CodeDraft is dark-only: force the whole app to Dark so every panel the app
         // presents — Save/Open dialogs, alerts, menus, Settings — is dark regardless of
@@ -718,6 +721,27 @@ extension Logger {
 
 
     /// Prepares the main menu.
+    /// Strips the text-editing submenus macOS auto-injects into the Edit menu that don't belong in
+    /// a code editor — **Speech**, **Spelling and Grammar**, and **AutoFill**. AppKit inserts these
+    /// at runtime (they aren't in the storyboard), so they're removed here and re-checked on every
+    /// `menuNeedsUpdate(_:)`. Detection uses the stable Obj-C selectors of the child items, with a
+    /// title fallback for AutoFill (which exposes no public selector).
+    private func removeInjectedEditMenuItems(from menu: NSMenu) {
+
+        let killSelectors: Set<Selector> = [Selector(("startSpeaking:")),    // Speech
+                                            Selector(("showGuessPanel:"))]   // Spelling and Grammar
+
+        for item in menu.items.reversed() {
+            guard let submenu = item.submenu else { continue }
+            let unwanted = submenu.items.contains { $0.action.map(killSelectors.contains) ?? false }
+                || item.title == "AutoFill"
+            if unwanted {
+                menu.removeItem(item)
+            }
+        }
+    }
+
+
     private func prepareMainMenu() {
 
         // Don't crash the launch if the main menu somehow failed to load — degrade gracefully.
@@ -738,6 +762,17 @@ extension Logger {
         }
 
         self.syntaxesMenu?.delegate = self
+
+        // Locate the Edit menu (the submenu owning the standard Paste command) and become its
+        // delegate so we can strip the submenus macOS auto-injects on every display.
+        if let editMenu = NSApp.mainMenu?.items
+            .compactMap(\.submenu)
+            .first(where: { $0.items.contains { $0.action == Selector(("paste:")) } })
+        {
+            self.editMenu = editMenu
+            editMenu.delegate = self
+            self.removeInjectedEditMenuItems(from: editMenu)
+        }
 
         if let encodingsMenu = self.encodingsMenu {
             self.updateEncodingMenu(encodingsMenu)
@@ -819,6 +854,8 @@ extension AppDelegate: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
 
         switch menu {
+            case self.editMenu:
+                self.removeInjectedEditMenuItems(from: menu)
             case self.statusMenu:
                 let optionHeld = NSEvent.modifierFlags.contains(.option)
                 self.populateStatusMenu(menu, optionHeld: optionHeld)
