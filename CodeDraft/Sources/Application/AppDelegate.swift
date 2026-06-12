@@ -173,6 +173,14 @@ extension Logger {
         self.registerLoginItem()
         KeyBindingManager.shared.applyShortcutsToMainMenu()
 
+        // When the system logs out / restarts / shuts down, allow the app to quit for real instead of
+        // staying alive in the menu bar — otherwise macOS reports "CodeDraft interrupted logout".
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.allowTermination = true }
+        }
+
         NSTouchBar.isAutomaticCustomizeTouchBarMenuItemEnabled = true
 
         let lastVersion = UserDefaults.standard[.lastVersion].flatMap(Int.init)
@@ -188,12 +196,28 @@ extension Logger {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
 
-        guard self.allowTermination else {
+        guard self.allowTermination || self.isSystemTermination else {
             // Cmd+Q → close windows, stay alive with the status bar icon
             NSApp.windows.forEach { $0.close() }
             return .terminateCancel
         }
         return .terminateNow
+    }
+
+
+    /// Whether the current quit request comes from the system (log out / restart / shut down) rather
+    /// than a user Cmd+Q. System quits arrive as an Apple event carrying a quit reason; Cmd+Q sends none.
+    ///
+    /// Cancelling a system quit is what makes macOS report "CodeDraft interrupted logout", so these
+    /// must always be honored even though the app otherwise stays alive in the menu bar.
+    private var isSystemTermination: Bool {
+
+        guard let event = NSAppleEventManager.shared().currentAppleEvent else { return false }
+        // 'why?' — keyAEQuitReason; the Carbon constant isn't exposed to Swift, so use its FourCharCode.
+        let keyAEQuitReason = AEKeyword(0x7768_793F)
+        let reason = event.attributeDescriptor(forKeyword: keyAEQuitReason)
+            ?? event.paramDescriptor(forKeyword: keyAEQuitReason)
+        return (reason?.enumCodeValue ?? 0) != 0
     }
 
 
