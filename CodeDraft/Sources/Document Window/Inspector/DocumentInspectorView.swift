@@ -153,6 +153,8 @@ struct DocumentInspectorView: View, HostedPaneView {
 
             InputArea(draft: self.$draft, onSend: self.send, isWaiting: self.isWaiting)
         }
+        .themeBackground()
+        .themeAccentTint()
     }
 
 

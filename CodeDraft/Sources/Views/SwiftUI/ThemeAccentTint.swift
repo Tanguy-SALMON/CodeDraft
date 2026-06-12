@@ -36,6 +36,16 @@ extension View {
 
         self.modifier(ThemeAccentTintModifier())
     }
+
+
+    /// Fills the view's background with the active theme's editor background color, so embedded panels
+    /// (e.g. the AI chat) blend with the editor instead of the default system material.
+    ///
+    /// The color updates automatically when the user switches themes.
+    func themeBackground() -> some View {
+
+        self.modifier(ThemeBackgroundModifier())
+    }
 }
 
 
@@ -56,5 +66,26 @@ private struct ThemeAccentTintModifier: ViewModifier {
         let theme = (try? ThemeManager.shared.setting(name: self.themeName)) ?? Theme()
 
         return Color(nsColor: theme.effectiveAccentColor)
+    }
+}
+
+
+private struct ThemeBackgroundModifier: ViewModifier {
+
+    @AppStorage(.theme) private var themeName: String
+
+
+    func body(content: Content) -> some View {
+
+        content.background(self.backgroundColor)
+    }
+
+
+    /// The editor background color of the currently active theme.
+    private var backgroundColor: Color {
+
+        let theme = (try? ThemeManager.shared.setting(name: self.themeName)) ?? Theme()
+
+        return Color(nsColor: theme.background.color)
     }
 }
