@@ -117,6 +117,8 @@ struct DefaultSettings {
 
             // Runner
             .runners: [[String: String]](),
+            .runnersSeeded: false,
+            .runnerTerminal: "automatic",
 
             // Reformat Code (Beautify)
             .formatIndentWidth: 2,

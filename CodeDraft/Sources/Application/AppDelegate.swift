@@ -172,6 +172,7 @@ extension Logger {
         self.setupStatusItem()
         self.registerLoginItem()
         KeyBindingManager.shared.applyShortcutsToMainMenu()
+        RunnerConfig.seedStarterRunnersIfNeeded()
 
         // Flush every open draft to disk the moment the machine is about to suspend — sleep, lid
         // close, hibernation, or a battery-critical sleep — so nothing newer than the last 60s

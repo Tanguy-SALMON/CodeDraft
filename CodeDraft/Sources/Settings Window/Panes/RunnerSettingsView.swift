@@ -57,6 +57,78 @@ struct RunnerConfig: Identifiable, Equatable {
         self.name = name
         self.command = command
     }
+
+
+    /// A curated starter set, written once so the Runner pane and play-button menu aren't empty
+    /// on first run. Mirrors the most common Smart Run interpreters; the user can edit or delete any.
+    static let starterRunners: [RunnerConfig] = [
+        RunnerConfig(name: "Python", command: "python3 $FILE"),
+        RunnerConfig(name: "Node", command: "node $FILE"),
+        RunnerConfig(name: "Bash", command: "bash $FILE"),
+        RunnerConfig(name: "Ruby", command: "ruby $FILE"),
+        RunnerConfig(name: "PHP", command: "php $FILE"),
+        RunnerConfig(name: "Go", command: "go run $FILE"),
+        RunnerConfig(name: "Swift", command: "swift $FILE"),
+    ]
+
+
+    /// Writes `starterRunners` into defaults exactly once (tracked by `.runnersSeeded`), and only
+    /// while the list is still empty — so a user who deletes every runner never gets them back.
+    @MainActor static func seedStarterRunnersIfNeeded() {
+
+        guard !UserDefaults.standard[.runnersSeeded] else { return }
+        UserDefaults.standard[.runnersSeeded] = true
+
+        guard UserDefaults.standard[.runners].isEmpty else { return }
+        UserDefaults.standard[.runners] = Self.starterRunners.map(\.dictionary)
+    }
+}
+
+
+// MARK: - Terminal Choice
+
+/// Which terminal app the runner opens scripts in. Persisted as a raw string in `.runnerTerminal`.
+enum RunnerTerminal: String, CaseIterable, Identifiable {
+
+    /// Prefer Ghostty when installed, otherwise the system default (Terminal).
+    case automatic
+    case terminal
+    case iTerm
+    case ghostty
+
+
+    var id: String { self.rawValue }
+
+
+    /// Menu label shown in the Runner settings picker.
+    var label: String {
+
+        switch self {
+            case .automatic: String(localized: "Automatic", table: "RunnerSettings", comment: "terminal choice")
+            case .terminal:  "Terminal"
+            case .iTerm:     "iTerm"
+            case .ghostty:   "Ghostty"
+        }
+    }
+
+
+    /// The app bundle identifier, or `nil` for `.automatic`.
+    var bundleID: String? {
+
+        switch self {
+            case .automatic: nil
+            case .terminal:  "com.apple.Terminal"
+            case .iTerm:     "com.googlecode.iterm2"
+            case .ghostty:   "com.mitchellh.ghostty"
+        }
+    }
+
+
+    /// The user's current choice, read from defaults.
+    static var current: RunnerTerminal {
+
+        RunnerTerminal(rawValue: UserDefaults.standard[.runnerTerminal]) ?? .automatic
+    }
 }
 
 
@@ -75,7 +147,7 @@ enum RunnerLauncher {
     private static let ghosttyBundleID = "com.mitchellh.ghostty"
 
 
-    /// Launches `command` (with `$FILE` substituted) for `filePath` in a terminal.
+    /// Launches `command` (with `$FILE` substituted) for `filePath` in the user's chosen terminal.
     static func launch(command: String, filePath: String) {
 
         let fileURL = URL(filePath: filePath)
@@ -86,18 +158,64 @@ enum RunnerLauncher {
         guard let scriptURL = Self.writeWrapperScript(directory: directory, fileName: fileName, command: resolved)
         else { return }
 
-        // Both paths go through `/usr/bin/open`, which reliably launches the app and runs
-        // the wrapper. Ghostty on macOS can't be driven by `NSWorkspace` arguments once it's
-        // already running, so it must be launched as documented: `open -na … --args -e <cmd>`.
-        if NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.ghosttyBundleID) != nil {
-            Self.runOpen(["-na", "Ghostty.app", "--args", "-e", "/bin/zsh", scriptURL.path])
-        } else {
-            // Terminal.app always executes a `.command` file passed to it. If that ever
-            // fails, fall back to LaunchServices' default handler for `.command`.
-            if !Self.runOpen(["-a", "Terminal", scriptURL.path]) {
-                Self.runOpen([scriptURL.path])
-            }
+        Self.open(scriptURL, in: RunnerTerminal.current)
+    }
+
+
+    /// Opens the wrapper `.command` script in the requested terminal, falling back to
+    /// Terminal.app whenever the preferred app is missing or fails to launch.
+    private static func open(_ scriptURL: URL, in terminal: RunnerTerminal) {
+
+        switch terminal {
+            case .ghostty:
+                Self.launchGhostty(scriptURL)
+
+            case .iTerm:
+                // iTerm runs an executable `.command` passed to it; fall back if it isn't installed.
+                if !Self.runOpen(["-a", "iTerm", scriptURL.path]) {
+                    Self.launchTerminal(scriptURL)
+                }
+
+            case .terminal:
+                Self.launchTerminal(scriptURL)
+
+            case .automatic:
+                // Prefer Ghostty when installed, otherwise the system default terminal.
+                if Self.isInstalled(Self.ghosttyBundleID) {
+                    Self.launchGhostty(scriptURL)
+                } else {
+                    Self.launchTerminal(scriptURL)
+                }
         }
+    }
+
+
+    /// Launches Ghostty with the wrapper script, or Terminal.app if Ghostty isn't installed.
+    ///
+    /// Ghostty on macOS can't be driven by `NSWorkspace` arguments once it's already running,
+    /// so it must be launched as documented: `open -na … --args -e <cmd>`.
+    private static func launchGhostty(_ scriptURL: URL) {
+
+        guard Self.isInstalled(Self.ghosttyBundleID) else { return Self.launchTerminal(scriptURL) }
+        Self.runOpen(["-na", "Ghostty.app", "--args", "-e", "/bin/zsh", scriptURL.path])
+    }
+
+
+    /// Launches Terminal.app with the wrapper script (LaunchServices default handler as a last resort).
+    private static func launchTerminal(_ scriptURL: URL) {
+
+        // Terminal.app always executes a `.command` file passed to it. If that ever
+        // fails, fall back to LaunchServices' default handler for `.command`.
+        if !Self.runOpen(["-a", "Terminal", scriptURL.path]) {
+            Self.runOpen([scriptURL.path])
+        }
+    }
+
+
+    /// Whether an app with the given bundle identifier is installed.
+    private static func isInstalled(_ bundleID: String) -> Bool {
+
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
     }
 
 
@@ -191,6 +309,7 @@ struct RunnerSettingsView: View {
 
     @State private var runners: [RunnerConfig] = UserDefaults.standard[.runners].compactMap(RunnerConfig.init(dictionary:))
     @State private var selection: String?
+    @AppStorage(.runnerTerminal) private var runnerTerminal
 
 
     var body: some View {
@@ -199,7 +318,18 @@ struct RunnerSettingsView: View {
             Text("Configure named runners that appear in the toolbar play button.", tableName: "RunnerSettings")
                 .foregroundStyle(.secondary)
                 .controlSize(.small)
-                .padding(.bottom, 12)
+                .padding(.bottom, 10)
+
+            Picker(selection: $runnerTerminal) {
+                ForEach(RunnerTerminal.allCases) { terminal in
+                    Text(terminal.label).tag(terminal.rawValue)
+                }
+            } label: {
+                Text("Open scripts in:", tableName: "RunnerSettings")
+            }
+            .pickerStyle(.menu)
+            .fixedSize()
+            .padding(.bottom, 12)
 
             HStack(alignment: .top, spacing: 0) {
                 // Runner list

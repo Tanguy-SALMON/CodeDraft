@@ -119,6 +119,8 @@ extension DefaultKeys {
 
     // Runner
     static let runners = DefaultKey<[[String: String]]>("runners")
+    static let runnersSeeded = DefaultKey<Bool>("runnersSeeded")
+    static let runnerTerminal = DefaultKey<String>("runnerTerminal")
 
     // Reformat Code (Beautify)
     static let formatIndentWidth = DefaultKey<Int>("formatIndentWidth")
