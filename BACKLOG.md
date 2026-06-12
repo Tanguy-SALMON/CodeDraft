@@ -4,6 +4,17 @@
 > #15 (office extraction), #16 (minimap), #19 (find & replace upgrade),
 > #20 (AI chat), #22 (grammar trim), #23 (Smart Open & Run) — see BACKLOG-DONE.md.
 
+## Draft Smart Search — live weight-tuning debug overlay (PRP #26 follow-up)
+PRP #26's ranking is a **weighted ensemble**: a handful of magic numbers decide how results are ordered — the signal weights (exact 1.0 / prefix 0.9 / stem 0.8 / trigram 0.7), the **trigram gate** (0.5 — below it a trigram hit doesn't count), the **score floor** (0.45 — below it a draft is dropped as "no match"), the **title boost** (×1.15) and the **exact-phrase bonus** (+0.2). Good defaults are shipped, but the *right* values only reveal themselves against a real archive, and re-building the app to try each number is far too slow a loop.
+
+**The idea:** a hidden, debug-only overlay on the ⌘K Draft Search panel that exposes these constants as **live sliders**, re-scoring the current query on every change so you *see* results re-rank in real time.
+1. **Gated** — compiled only in debug builds (`#if DEBUG`) and/or behind a hidden gesture/shortcut (e.g. ⌥-click the search field), so it never ships to normal use.
+2. **Live** — sliders bound to the in-memory weight constants; changing one re-runs `DraftSearchIndex.drafts(matching:)` for the current query immediately (no rebuild, no relaunch).
+3. **Inspectable** — show each result's **per-signal score breakdown** (which tier fired, the trigram overlap value, the final blended score) so you understand *why* a row ranks where it does.
+4. **Exportable** — a "copy current weights" button dumps the tuned constants as a Swift snippet to paste back as the new defaults.
+
+Goal: turn weight tuning from a rebuild-guess-rebuild chore into a 30-second live session, then bake the winning numbers in as constants. (Also the natural home for tuning PRP #28's semantic blend weight later.)
+
 ## Link detection — make fully async + off by default + optimize
 `URLDetector` (`CodeDraft/Sources/Scanners/URLDetector.swift`) scans the whole document with `NSDataDetector` to make URLs clickable. It's partly deferred (1.5 s after first key window, 0.5 s debounce on edits) but still runs the detector on the **main actor** over the full text, which is costly on large files.
 1. **Off by default** — add a `UserDefaults` key (e.g. `enableLinkDetection`, default **false**) with a toggle in **General/Edit settings**. When off, never instantiate `URLDetector` (gate its creation at the call site in `EditorTextView`).
