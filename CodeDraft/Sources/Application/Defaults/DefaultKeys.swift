@@ -51,6 +51,7 @@ extension DefaultKeys {
     static let windowFrameColor = DefaultKey<Data?>("windowFrameColor")
     static let showsEditorGrid = DefaultKey<Bool>("showsEditorGrid")
     static let editorGridEveryColumns = DefaultKey<Int>("editorGridEveryColumns")
+    static let showsChangeMarkers = DefaultKey<Bool>("showsChangeMarkers")
     static let showsMinimap = DefaultKey<Bool>("showsMinimap")
     static let minimapWidth = DefaultKey<Int>("minimapWidth")
     static let minimapRendersText = DefaultKey<Bool>("minimapRendersText")

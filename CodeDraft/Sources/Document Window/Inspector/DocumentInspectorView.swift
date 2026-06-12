@@ -30,7 +30,7 @@ import AppKit
 
 // MARK: - Models
 
-private enum MessageRole { case user, assistant, thinking, error }
+private enum MessageRole { case user, assistant, thinking, tool, error }
 
 private struct ChatMessage: Identifiable {
 
@@ -38,10 +38,28 @@ private struct ChatMessage: Identifiable {
     var role: MessageRole
     var text: String
 
+    // tool-activity rows (role == .tool)
+    var toolID: String?
+    var toolName: String?
+    var toolSummary: String?
+    var toolResult: String?
+    var isToolError: Bool = false
+
     init(id: UUID = UUID(), role: MessageRole, text: String) {
         self.id = id
         self.role = role
         self.text = text
+    }
+
+    /// Builds a compact tool-activity row (e.g. `Edit  embedding.swift  +3 −1`).
+    static func tool(id: String, name: String, summary: String) -> ChatMessage {
+
+        var message = ChatMessage(role: .tool, text: "")
+        message.toolID = id
+        message.toolName = name
+        message.toolSummary = summary.isEmpty ? nil : summary
+
+        return message
     }
 }
 
@@ -164,43 +182,98 @@ struct DocumentInspectorView: View, HostedPaneView {
         let fileURL = document?.fileURL
         let workingDirectory = fileURL?.deletingLastPathComponent()
 
+        // snapshot the buffer before the turn; Claude's on-disk edits reconcile against it
+        let preTurn = document?.textStorage.string
+
         Task { @MainActor in
-            // Flush unsaved editor changes so Claude edits the latest on-disk
-            // content (and so the auto-revert that reloads its edits is safe).
+            // Flush unsaved editor changes so Claude edits the latest on-disk content.
             if let document, fileURL != nil, document.isDocumentEdited {
                 await Self.flush(document)
             }
 
+            // Baseline the gutter change markers at the pre-turn content, so once Claude's edits are
+            // reconciled into the buffer exactly its changed lines light up green/blue/red.
+            if let preTurn {
+                (document?.textView as? EditorTextView)?.changeTracker.setBaseline(preTurn)
+            }
+
             let context = Self.makeContext(document: document, fileURL: fileURL)
+
+            // Prose streams into assistant bubbles that split around tool rows, so the transcript
+            // interleaves in stream order. `currentAssistantID` is the open bubble (nil → start fresh).
+            var currentAssistantID: UUID? = assistantID
 
             for await event in await service.send(text, documentContext: context, workingDirectory: workingDirectory) {
                 guard let sIdx = self.sessions.firstIndex(where: { $0.id == sessionID }) else { break }
 
                 switch event {
                     case .delta(let fragment):
-                        if let mIdx = self.sessions[sIdx].messages.firstIndex(where: { $0.id == assistantID }) {
+                        if currentAssistantID == nil {
+                            let message = ChatMessage(role: .assistant, text: "")
+                            self.sessions[sIdx].messages.append(message)
+                            currentAssistantID = message.id
+                        }
+                        if let id = currentAssistantID,
+                           let mIdx = self.sessions[sIdx].messages.firstIndex(where: { $0.id == id })
+                        {
                             self.sessions[sIdx].messages[mIdx].text += fragment
+                        }
+
+                    case .toolStarted(let id, let name, let summary, _):
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            self.sessions[sIdx].messages.append(.tool(id: id, name: name, summary: summary))
+                        }
+                        // prose after a tool begins a fresh bubble below the tool row
+                        currentAssistantID = nil
+
+                    case .toolFinished(let id, let resultSummary, let isError):
+                        if let mIdx = self.sessions[sIdx].messages.lastIndex(where: { $0.toolID == id }) {
+                            self.sessions[sIdx].messages[mIdx].toolResult = resultSummary
+                            self.sessions[sIdx].messages[mIdx].isToolError = isError
                         }
 
                     case .done:
                         self.isWaiting = false
-                        // Reload the editor in case Claude edited the file on
-                        // disk (a backstop to CotEditor's auto-revert).
-                        if let document, fileURL != nil {
-                            document.revert()
+                        // drop empty placeholder bubbles (e.g. when Claude led with a tool)
+                        self.sessions[sIdx].messages.removeAll { $0.role == .assistant && $0.text.isEmpty }
+                        // reconcile Claude's on-disk edits into the buffer as one undoable step
+                        if let document, let fileURL, let preTurn {
+                            Self.reconcile(document: document, fileURL: fileURL, preTurn: preTurn)
                         }
 
                     case .failed(let errorMsg):
-                        if let mIdx = self.sessions[sIdx].messages.firstIndex(where: { $0.id == assistantID }) {
-                            self.sessions[sIdx].messages[mIdx] = ChatMessage(
-                                id: assistantID,
-                                role: .error,
-                                text: errorMsg
-                            )
+                        if let id = currentAssistantID,
+                           let mIdx = self.sessions[sIdx].messages.firstIndex(where: { $0.id == id }),
+                           self.sessions[sIdx].messages[mIdx].text.isEmpty
+                        {
+                            self.sessions[sIdx].messages[mIdx] = ChatMessage(id: id, role: .error, text: errorMsg)
+                        } else {
+                            self.sessions[sIdx].messages.append(ChatMessage(role: .error, text: errorMsg))
                         }
                         self.isWaiting = false
                 }
             }
+        }
+    }
+
+
+    /// Applies Claude's on-disk edits to the buffer as a single undoable change — so its edits show in
+    /// the gutter change markers and one ⌘Z reverts the whole turn — instead of a blind `revert()` that
+    /// wipes undo history and full-reparses. A no-op when Claude only read or answered (disk unchanged).
+    @MainActor
+    private static func reconcile(document: Document, fileURL: URL, preTurn: String) {
+
+        guard let post = try? String(contentsOf: fileURL, encoding: document.fileEncoding.encoding) else { return }
+
+        let current = document.textStorage.string
+        guard post != current else { return }
+
+        if let textView = document.textView as? EditorTextView {
+            let fullRange = NSRange(location: 0, length: (current as NSString).length)
+            textView.replace(with: post, range: fullRange, selectedRange: nil,
+                             actionName: String(localized: "Claude Edit", comment: "undo action name"))
+        } else {
+            document.revert()
         }
     }
 
@@ -539,6 +612,9 @@ private struct MessageRow: View {
                 }
                 .onHover { self.isHovered = $0 }
 
+            case .tool:
+                ToolActivityRow(message: self.message)
+
             case .error:
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "exclamationmark.triangle")
@@ -552,6 +628,77 @@ private struct MessageRow: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
         }
+    }
+}
+
+
+// MARK: - Tool Activity Row
+
+private struct ToolActivityRow: View {
+
+    let message: ChatMessage
+
+    @State private var appeared = false
+
+    /// The tool is still in flight until its result (or an error) arrives.
+    private var isRunning: Bool { self.message.toolResult == nil && !self.message.isToolError }
+
+
+    private var iconName: String {
+
+        switch self.message.toolName {
+            case "Read": "doc.text"
+            case "Edit", "MultiEdit": "pencil"
+            case "Write": "square.and.pencil"
+            case "Bash": "terminal"
+            case "Grep": "magnifyingglass"
+            case "Glob": "folder"
+            case "WebFetch", "WebSearch": "globe"
+            case "TodoWrite": "checklist"
+            default: "wrench.and.screwdriver"
+        }
+    }
+
+
+    private var tint: Color { self.message.isToolError ? Color.red.opacity(0.85) : .secondary }
+
+
+    var body: some View {
+
+        HStack(spacing: 6) {
+            Image(systemName: self.iconName)
+                .imageScale(.small)
+                .foregroundStyle(self.tint)
+                .frame(width: 15)
+                .symbolEffect(.pulse, options: .repeating, isActive: self.isRunning)
+
+            if let name = self.message.toolName {
+                Text(name)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(self.tint)
+            }
+            if let summary = self.message.toolSummary {
+                Text(summary)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            if let result = self.message.toolResult, !result.isEmpty {
+                Text("· \(result)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 3)
+        .opacity(self.appeared ? 1 : 0)
+        .offset(y: self.appeared ? 0 : 4)
+        .onAppear { withAnimation(.easeOut(duration: 0.18)) { self.appeared = true } }
+        .animation(.easeInOut(duration: 0.2), value: self.message.toolResult)
     }
 }
 

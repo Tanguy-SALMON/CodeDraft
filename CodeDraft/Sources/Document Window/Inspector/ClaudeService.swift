@@ -30,6 +30,8 @@ import Foundation
 /// One streamed event from a `claude` CLI turn.
 enum ClaudeEvent: Sendable {
     case delta(String)            // append this text fragment to the in-progress assistant message
+    case toolStarted(id: String, name: String, summary: String, filePath: String?)  // Claude invoked a tool
+    case toolFinished(id: String, resultSummary: String, isError: Bool)              // a tool returned
     case done(sessionID: String)  // turn finished successfully
     case failed(String)           // user-facing error string
 }
@@ -241,8 +243,36 @@ actor ClaudeService {
                     finished = true
                     // Loop exit is handled by the `if finished { break }` guard below.
 
+                case "assistant":
+                    // Surface each tool the assistant invokes this turn. Text blocks are ignored
+                    // here — they already stream via `stream_event` text deltas (avoid dupes).
+                    guard
+                        let message = obj["message"] as? [String: Any],
+                        let content = message["content"] as? [[String: Any]]
+                    else { continue }
+                    for block in content where block["type"] as? String == "tool_use" {
+                        let id = block["id"] as? String ?? ""
+                        let name = block["name"] as? String ?? "Tool"
+                        let input = block["input"] as? [String: Any] ?? [:]
+                        let (summary, filePath) = self.toolSummary(name: name, input: input)
+                        continuation.yield(.toolStarted(id: id, name: name, summary: summary, filePath: filePath))
+                    }
+
+                case "user":
+                    // Surface tool results (success or failure) keyed back to their tool_use id.
+                    guard
+                        let message = obj["message"] as? [String: Any],
+                        let content = message["content"] as? [[String: Any]]
+                    else { continue }
+                    for block in content where block["type"] as? String == "tool_result" {
+                        let id = block["tool_use_id"] as? String ?? ""
+                        let isError = block["is_error"] as? Bool ?? false
+                        let text = Self.toolResultText(block["content"])
+                        continuation.yield(.toolFinished(id: id, resultSummary: self.resultSummary(from: text), isError: isError))
+                    }
+
                 default:
-                    // Ignore: assistant, system, rate_limit_event, etc.
+                    // Ignore: system, rate_limit_event, etc.
                     break
                 }
 
@@ -284,6 +314,96 @@ actor ClaudeService {
 
         continuation.finish()
     }
+
+    // MARK: - Tool formatting
+
+    /// Builds a compact, Sendable one-liner for a tool invocation plus the file it targets (if any).
+    /// All formatting happens inside the actor so only value types cross into `ClaudeEvent`.
+    private func toolSummary(name: String, input: [String: Any]) -> (summary: String, filePath: String?) {
+
+        func fileName(_ key: String) -> String? {
+            (input[key] as? String).map { URL(fileURLWithPath: $0).lastPathComponent }
+        }
+        func lineCount(_ string: String?) -> Int {
+            guard let string, !string.isEmpty else { return 0 }
+            return string.components(separatedBy: "\n").count
+        }
+
+        switch name {
+            case "Read", "Write":
+                let file = fileName("file_path")
+                return (file ?? "", file)
+
+            case "Edit":
+                let file = fileName("file_path")
+                let added = lineCount(input["new_string"] as? String)
+                let removed = lineCount(input["old_string"] as? String)
+                let counts = "+\(added) −\(removed)"
+                return (file.map { "\($0)  \(counts)" } ?? counts, file)
+
+            case "MultiEdit":
+                let file = fileName("file_path")
+                var added = 0, removed = 0
+                if let edits = input["edits"] as? [[String: Any]] {
+                    for edit in edits {
+                        added += lineCount(edit["new_string"] as? String)
+                        removed += lineCount(edit["old_string"] as? String)
+                    }
+                }
+                let counts = "+\(added) −\(removed)"
+                return (file.map { "\($0)  \(counts)" } ?? counts, file)
+
+            case "Bash":
+                return (Self.truncate(input["command"] as? String ?? "", to: 60), nil)
+
+            case "Grep":
+                let pattern = input["pattern"] as? String ?? ""
+                var summary = "\"\(pattern)\""
+                if let path = input["path"] as? String { summary += " · \(URL(fileURLWithPath: path).lastPathComponent)" }
+                else if let glob = input["glob"] as? String { summary += " · \(glob)" }
+                return (summary, nil)
+
+            case "Glob":
+                return (input["pattern"] as? String ?? "", nil)
+
+            default:
+                return ("", nil)
+        }
+    }
+
+
+    /// Condenses a tool-result payload into a short status string (e.g. "12 lines" or a truncated line).
+    private func resultSummary(from text: String) -> String {
+
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "done" }
+
+        let lines = trimmed.components(separatedBy: "\n")
+        return lines.count > 1 ? "\(lines.count) lines" : Self.truncate(trimmed, to: 60)
+    }
+
+
+    /// Extracts text from a `tool_result` content field, which is either a plain string or an array of
+    /// `{type:"text", text:…}` blocks (other block kinds, e.g. images, are skipped).
+    private static func toolResultText(_ content: Any?) -> String {
+
+        if let string = content as? String {
+            return string
+        }
+        if let blocks = content as? [[String: Any]] {
+            return blocks.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        }
+        return ""
+    }
+
+
+    /// Truncates a single-line string to `limit` characters, appending an ellipsis when shortened.
+    private static func truncate(_ string: String, to limit: Int) -> String {
+
+        let oneLine = string.replacingOccurrences(of: "\n", with: " ")
+        return oneLine.count > limit ? oneLine.prefix(limit).trimmingCharacters(in: .whitespaces) + "…" : oneLine
+    }
+
 
     // MARK: - Environment resolution
 

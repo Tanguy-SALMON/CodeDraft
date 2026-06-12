@@ -211,6 +211,16 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 },
         ]
 
+        // refresh the gutter change markers when the saved baseline changes or the setting toggles
+        self.observers.insert(
+            NotificationCenter.default.publisher(for: Document.didUpdateChangeBaselineNotification, object: self.document)
+                .sink { [weak self] _ in self?.resetChangeMarkerBaseline() }
+        )
+        self.observers.insert(
+            defaults.publisher(for: .showsChangeMarkers, initial: false)
+                .sink { [weak self] _ in self?.lineNumberView.needsDisplay = true }
+        )
+
         // wire inline find bar
         self.textView.findBarRequestHandler = { [weak self] showReplace in
             self?.showFindBar(focusReplace: showReplace)
@@ -240,6 +250,20 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 }
             },
         ]
+
+        // seed the change-marker baseline from the content that is already loaded
+        self.resetChangeMarkerBaseline()
+    }
+
+
+    /// Re-baselines the gutter's git-style change markers to the current buffer.
+    ///
+    /// Called after the document reads / reverts / is explicitly saved, and once at setup. Edits made
+    /// after this point light up in the gutter until the next baseline reset.
+    private func resetChangeMarkerBaseline() {
+
+        self.textView.changeTracker.setBaseline(self.textView.string)
+        self.lineNumberView.needsDisplay = true
     }
 
 

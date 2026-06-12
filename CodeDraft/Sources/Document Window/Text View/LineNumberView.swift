@@ -27,6 +27,8 @@
 import AppKit
 import Combine
 import CoreText.CTFont
+import SwiftUI
+import Defaults
 import StringUtils
 
 final class LineNumberView: NSView {
@@ -93,8 +95,17 @@ final class LineNumberView: NSView {
     @Invalidating(.display) private var backgroundColor: NSColor = .textBackgroundColor
     
     private var textViewObservers: Set<AnyCancellable> = []
-    
+
     private var draggingInfo: DraggingInfo?
+
+    /// The width of the change-marker bar drawn at the text-facing edge of the gutter.
+    private static let changeMarkerBarWidth: CGFloat = 3
+    /// How far in from that edge a click still counts as hitting the marker strip.
+    private static let changeMarkerHitWidth: CGFloat = 11
+    /// Skip the (whole-document) diff above this length, matching the syntax-highlighting gate.
+    private static let changeMarkerMaximumLength = 4_000_000
+
+    private var revertPopover: NSPopover?
     
     
     // MARK: Lifecycle
@@ -164,8 +175,11 @@ final class LineNumberView: NSView {
         }
         
         self.drawNumbers(in: dirtyRect)
-        
+
         NSGraphicsContext.restoreGraphicsState()
+
+        // change markers paint in the view's own (untransformed) coordinate space
+        self.drawChangeMarkers(in: dirtyRect)
     }
     
     
@@ -271,6 +285,89 @@ final class LineNumberView: NSView {
     }
     
     
+    /// Draws the git-style change markers (added / modified / deleted) at the text-facing edge of the
+    /// gutter, next to every line changed since the last save.
+    ///
+    /// Paints in the view's own coordinate space — each visible line fragment is converted from the
+    /// text view, sidestepping the digit-drawing transform — so bars line up with the text whatever
+    /// the scroll position, scale, or wrapping.
+    ///
+    /// - Parameter dirtyRect: The drawing rectangle.
+    private func drawChangeMarkers(in dirtyRect: NSRect) {
+
+        guard
+            UserDefaults.standard[.showsChangeMarkers],
+            self.orientation == .horizontal,
+            let textView = self.textView as? EditorTextView,
+            let theme = textView.theme,
+            (textView.textStorage?.length ?? 0) <= Self.changeMarkerMaximumLength
+        else { return }
+
+        let lineEnding = textView.lineEnding.string
+        let result = textView.changeTracker.result(current: textView.string, lineEnding: lineEnding)
+        guard !result.isEmpty else { return }
+
+        guard let range = textView.range(for: textView.visibleRect, withoutAdditionalLayout: true) else { return }
+
+        let barWidth = Self.changeMarkerBarWidth
+        let isRTL = self.layoutDirection == .rightToLeft
+        let barX = isRTL ? 0 : self.bounds.width - barWidth
+
+        let addedColor = theme.insertion.color
+        let modifiedColor = theme.modification.color
+        let deletedColor = theme.deletion.color
+
+        var lastLineRect: NSRect?
+        var lastLineNumber = 0
+
+        textView.enumerateLineFragments(in: range, options: []) { lineRect, lineNumber, _ in
+            let rect = self.convert(lineRect, from: textView)
+            lastLineRect = rect
+            lastLineNumber = lineNumber
+
+            // a deletion sits *above* the surviving line: a wedge at its top edge
+            if let removed = result.deletions[lineNumber], !removed.isEmpty {
+                self.drawDeletionWedge(atY: rect.maxY, barX: barX, isRTL: isRTL, color: deletedColor)
+            }
+
+            guard let change = result.lineKinds[lineNumber] else { return }
+
+            (change.kind == .added ? addedColor : modifiedColor).setFill()
+            NSRect(x: barX, y: rect.minY.rounded(), width: barWidth, height: rect.height.rounded()).fill()
+        }
+
+        // a deletion past the final line → a wedge at the bottom edge of the last line
+        if result.trailingDeletion != nil, lastLineNumber >= self.numberOfLines, let rect = lastLineRect {
+            self.drawDeletionWedge(atY: rect.minY, barX: barX, isRTL: isRTL, color: deletedColor)
+        }
+    }
+
+
+    /// Draws a small triangular wedge marking a deletion point at the given vertical position.
+    private func drawDeletionWedge(atY y: CGFloat, barX: CGFloat, isRTL: Bool, color: NSColor) {
+
+        color.setFill()
+
+        let halfHeight: CGFloat = 4
+        let depth = Self.changeMarkerBarWidth + 3
+        let path = NSBezierPath()
+
+        if isRTL {  // gutter on the right, wedge points left toward the text
+            let edgeX = barX + Self.changeMarkerBarWidth
+            path.move(to: NSPoint(x: edgeX, y: y - halfHeight))
+            path.line(to: NSPoint(x: edgeX, y: y + halfHeight))
+            path.line(to: NSPoint(x: edgeX - depth, y: y))
+        } else {  // gutter on the left, wedge points right toward the text
+            path.move(to: NSPoint(x: barX, y: y - halfHeight))
+            path.line(to: NSPoint(x: barX, y: y + halfHeight))
+            path.line(to: NSPoint(x: barX + depth, y: y))
+        }
+
+        path.close()
+        path.fill()
+    }
+
+
     /// Returns foreground color by considering the current accessibility setting.
     ///
     /// - Parameter strength: The color strength.
@@ -346,6 +443,8 @@ final class LineNumberView: NSView {
                     if self?.orientation == .horizontal {
                         self?.invalidateThickness()
                     }
+                    // the buffer changed → the cached change-marker diff is stale
+                    (self?.textView as? EditorTextView)?.changeTracker.invalidate()
                     self?.needsDisplay = true
                 },
             
@@ -405,7 +504,16 @@ extension LineNumberView {
             let textView = self.textView,
             let window = self.window
         else { return assertionFailure() }
-        
+
+        // a click on the change-marker strip of a changed line opens the revert popover instead of
+        // starting a line selection
+        if self.orientation == .horizontal,
+           UserDefaults.standard[.showsChangeMarkers],
+           self.presentChangeMarkerPopover(with: event, textView: textView, window: window)
+        {
+            return
+        }
+
         // get start point
         let point = window.convertPoint(toScreen: event.locationInWindow)
         let index = textView.characterIndex(for: point)
@@ -514,5 +622,131 @@ extension LineNumberView {
         }
         
         textView.setSelectedRange(range, affinity: affinity, stillSelecting: false)
+    }
+
+
+    // MARK: Change Markers
+
+    /// What a change-marker click targets.
+    private enum ChangeRevertTarget {
+
+        case line(Int, ChangeTracker.LineChange)   // an added or modified current line
+        case deletion(Int, String)                 // text removed above the given 1-based line
+        case trailingDeletion(String)              // text removed past the final line
+    }
+
+
+    /// Shows the revert popover if the event hit the marker strip of a changed line.
+    ///
+    /// - Returns: `true` if a popover was presented (and the click consumed).
+    private func presentChangeMarkerPopover(with event: NSEvent, textView: NSTextView, window: NSWindow) -> Bool {
+
+        guard
+            let editorTextView = textView as? EditorTextView,
+            let theme = editorTextView.theme
+        else { return false }
+
+        // hit-test the strip at the text-facing edge of the gutter
+        let localPoint = self.convert(event.locationInWindow, from: nil)
+        let isRTL = self.layoutDirection == .rightToLeft
+        let inStrip = isRTL
+            ? localPoint.x <= Self.changeMarkerHitWidth
+            : localPoint.x >= self.bounds.width - Self.changeMarkerHitWidth
+        guard inStrip else { return false }
+
+        let screenPoint = window.convertPoint(toScreen: event.locationInWindow)
+        let index = textView.characterIndex(for: screenPoint)
+        let lineNumber = textView.lineNumber(at: index)
+
+        let result = editorTextView.changeTracker.result(current: editorTextView.string, lineEnding: editorTextView.lineEnding.string)
+
+        let target: ChangeRevertTarget
+        if let change = result.lineKinds[lineNumber] {
+            target = .line(lineNumber, change)
+        } else if let removed = result.deletions[lineNumber] {
+            target = .deletion(lineNumber, removed)
+        } else if let removed = result.trailingDeletion, lineNumber >= self.numberOfLines {
+            target = .trailingDeletion(removed)
+        } else {
+            return false
+        }
+
+        self.showRevertPopover(for: target, textView: editorTextView, theme: theme, at: localPoint)
+
+        return true
+    }
+
+
+    /// Builds and presents the revert popover for the resolved target.
+    private func showRevertPopover(for target: ChangeRevertTarget, textView: EditorTextView, theme: Theme, at localPoint: NSPoint) {
+
+        let kind: ChangeMarkerRevertView.Kind
+        let oldText: String?
+        switch target {
+            case .line(_, let change):
+                kind = (change.kind == .added) ? .added : .modified
+                oldText = change.oldText
+            case .deletion(_, let removed), .trailingDeletion(let removed):
+                kind = .deleted
+                oldText = removed
+        }
+
+        let rootView = ChangeMarkerRevertView(
+            kind: kind,
+            oldText: oldText,
+            accentColor: Color(nsColor: theme.effectiveAccentColor)
+        ) { [weak self, weak textView] in
+            guard let self, let textView else { return }
+            self.performRevert(target, textView: textView)
+            self.revertPopover?.performClose(nil)
+        }
+
+        let controller = NSHostingController(rootView: rootView)
+        controller.sizingOptions = .preferredContentSize
+
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = controller
+        self.revertPopover = popover
+
+        let anchor = NSRect(x: localPoint.x - 1, y: localPoint.y - 1, width: 2, height: 2)
+        popover.show(relativeTo: anchor, of: self, preferredEdge: (self.layoutDirection == .rightToLeft) ? .minX : .maxX)
+    }
+
+
+    /// Restores the saved text for a single hunk as one undoable edit.
+    private func performRevert(_ target: ChangeRevertTarget, textView: EditorTextView) {
+
+        let string = textView.string as NSString
+        let lineEnding = textView.lineEnding.string
+        let actionName = String(localized: "Revert Change", comment: "undo action name")
+
+        switch target {
+            case .line(let line, let change):
+                switch change.kind {
+                    case .added:
+                        guard let range = ChangeTracker.rangeToDeleteLine(line, in: string) else { return }
+                        textView.replace(with: "", range: range,
+                                         selectedRange: NSRange(location: range.location, length: 0),
+                                         actionName: actionName)
+                    case .modified:
+                        guard
+                            let range = ChangeTracker.characterRange(ofLine: line, in: string, includingTerminator: false),
+                            let oldText = change.oldText
+                        else { return }
+                        textView.replace(with: oldText, range: range, selectedRange: nil, actionName: actionName)
+                }
+
+            case .deletion(let line, let removed):
+                guard let range = ChangeTracker.characterRange(ofLine: line, in: string, includingTerminator: false) else { return }
+                let start = NSRange(location: range.location, length: 0)
+                textView.replace(with: removed + lineEnding, range: start,
+                                 selectedRange: NSRange(location: range.location, length: 0),
+                                 actionName: actionName)
+
+            case .trailingDeletion(let removed):
+                let end = NSRange(location: string.length, length: 0)
+                textView.replace(with: lineEnding + removed, range: end, selectedRange: nil, actionName: actionName)
+        }
     }
 }

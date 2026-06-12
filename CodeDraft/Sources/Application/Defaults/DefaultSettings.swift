@@ -55,6 +55,7 @@ struct DefaultSettings {
             .windowFrameColor: nil,
             .showsEditorGrid: false,
             .editorGridEveryColumns: 10,
+            .showsChangeMarkers: true,
             .showsMinimap: true,
             .minimapWidth: 80,
             .minimapRendersText: false,

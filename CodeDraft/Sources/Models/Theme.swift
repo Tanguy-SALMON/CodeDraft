@@ -31,8 +31,14 @@ struct Theme: Equatable, Sendable {
     struct Style: Equatable {
         
         var color: NSColor
-        
+
         static let invalid = Self(color: .gray)
+
+        /// Git-style change-marker defaults, used when a theme file predates these keys.
+        /// Tuned to read clearly on the dark themes the app ships.
+        static let defaultInsertion = Self(color: NSColor(srgbRed: 0.32, green: 0.77, blue: 0.46, alpha: 1))
+        static let defaultModification = Self(color: NSColor(srgbRed: 0.30, green: 0.62, blue: 0.94, alpha: 1))
+        static let defaultDeletion = Self(color: NSColor(srgbRed: 0.91, green: 0.35, blue: 0.35, alpha: 1))
     }
     
     
@@ -75,6 +81,10 @@ struct Theme: Equatable, Sendable {
     var characters: Style
     var comments: Style
 
+    var insertion: Style       // change marker: an added line   (green)
+    var modification: Style    // change marker: a modified line (blue)
+    var deletion: Style        // change marker: a removed line  (red)
+
     var accentColor: Style?
     var metadata: Metadata?
     
@@ -101,6 +111,10 @@ struct Theme: Equatable, Sendable {
         self.strings = Style(color: .gray)
         self.characters = Style(color: .gray)
         self.comments = Style(color: .gray)
+
+        self.insertion = .defaultInsertion
+        self.modification = .defaultModification
+        self.deletion = .defaultDeletion
     }
     
     
@@ -208,7 +222,13 @@ extension Theme: Codable {
         self.strings = try container.decodeIfPresent(Style.self, forKey: .strings) ?? .invalid
         self.characters = try container.decodeIfPresent(Style.self, forKey: .characters) ?? .invalid
         self.comments = try container.decodeIfPresent(Style.self, forKey: .comments) ?? .invalid
-        
+
+        // Change-marker colors are newer keys: fall back to readable git-style defaults so the
+        // shipped theme files need not all be edited at once.
+        self.insertion = try container.decodeIfPresent(Style.self, forKey: .insertion) ?? .defaultInsertion
+        self.modification = try container.decodeIfPresent(Style.self, forKey: .modification) ?? .defaultModification
+        self.deletion = try container.decodeIfPresent(Style.self, forKey: .deletion) ?? .defaultDeletion
+
         self.accentColor = try container.decodeIfPresent(Style.self, forKey: .accentColor)
         self.metadata = try container.decodeIfPresent(Metadata.self, forKey: .metadata)
     }

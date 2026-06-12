@@ -100,8 +100,15 @@ private let largeDocumentThreshold = 4_000_000
     var isTransient = false  // untitled & empty document that was created automatically
 
 
+    // MARK: Notifications
+
+    /// Posted (object: the document) after the on-disk content baseline changes — i.e. after a read
+    /// or revert, or an *explicit* save (not autosave) — so editors can refresh their change markers.
+    static let didUpdateChangeBaselineNotification = Notification.Name("DocumentDidUpdateChangeBaseline")
+
+
     // MARK: Readonly Properties
-    
+
     let textStorage = NSTextStorage()
     let syntaxController: SyntaxController
     let lineEndingScanner: LineEndingScanner
@@ -525,10 +532,13 @@ private let largeDocumentThreshold = 4_000_000
             }
             
             self.viewController?.invalidateStyleInTextStorage()
+
+            // the buffer now matches the just-loaded file — re-baseline the change markers
+            NotificationCenter.default.post(name: Self.didUpdateChangeBaselineNotification, object: self)
         }
     }
-    
-    
+
+
     override func data(ofType typeName: String) throws -> Data {
         
         // [caution] Despite lack of the `nonisolated` label, this method can be called from a background thread in async-saving.
@@ -622,7 +632,12 @@ private let largeDocumentThreshold = 4_000_000
                 //    But we don't care about that.
                 self.setSyntax(name: syntaxName, documentName: url.lastPathComponent)
             }
-            
+
+            // re-baseline change markers on an *explicit* save only — autosave-in-place fires
+            // constantly and would otherwise wipe the user's visible edit markers every few seconds.
+            if !saveOperation.isAutosave {
+                NotificationCenter.default.post(name: Self.didUpdateChangeBaselineNotification, object: self)
+            }
         }
     }
     

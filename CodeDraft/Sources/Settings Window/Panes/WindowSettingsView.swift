@@ -37,6 +37,7 @@ struct WindowSettingsView: View {
     @AppStorage(.windowHeight) private var windowHeight
     
     @AppStorage(.showLineNumbers) private var showLineNumbers
+    @AppStorage(.showsChangeMarkers) private var showsChangeMarkers
     @AppStorage(.showInvisibles) private var showInvisibles
     @AppStorage(.showInvisibleNewLine) private var showInvisibleNewLine
     @AppStorage(.showInvisibleTab) private var showInvisibleTab
@@ -140,7 +141,9 @@ struct WindowSettingsView: View {
                 
                 VStack(alignment: .leading) {
                     Toggle(String(localized: "Line numbers", table: "WindowSettings"), isOn: $showLineNumbers)
-                    
+
+                    Toggle(String(localized: "Change markers", table: "WindowSettings"), isOn: $showsChangeMarkers)
+
                     Toggle(String(localized: "Invisible characters", table: "WindowSettings"), isOn: $showInvisibles)
                     Grid(alignment: .leading, horizontalSpacing: 20) {
                         GridRow {

@@ -88,7 +88,10 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     var defaultFontType: FontType = .standard
     
     var theme: Theme?  { didSet { self.applyTheme() } }
-    
+
+    /// Tracks per-line edits since the last save for the gutter's git-style change markers.
+    let changeTracker = ChangeTracker()
+
     var isAutomaticSymbolBalancingEnabled = false
     var isAutomaticIndentEnabled = false
     var isAutomaticPeriodSubstitutionEnabled = false  { didSet { self.invalidateAutomaticPeriodSubstitution() } }
