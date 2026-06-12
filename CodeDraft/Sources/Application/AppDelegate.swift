@@ -444,6 +444,15 @@ extension Logger {
     }
 
 
+    /// Placeholder for the Draft-menu management items that aren't implemented yet
+    /// (Manage / Optimize / Remove Duplicates / Delete All). Keeps the scaffold menu
+    /// enabled and clickable until each operation is built on `DraftManager`.
+    @IBAction func draftPlaceholderAction(_ sender: NSMenuItem) {
+
+        Logger.app.info("Draft menu placeholder: \(sender.title, privacy: .public) — not implemented yet")
+    }
+
+
     /// Opens a specific Settings pane.
     func openSettings(pane: SettingsPane) {
 

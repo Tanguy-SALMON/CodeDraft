@@ -479,12 +479,6 @@ Gw
                                             </connections>
                                         </menuItem>
                                         <menuItem isSeparatorItem="YES" id="WNT-nz-Qhz"/>
-                                        <menuItem title="Search Drafts…" keyEquivalent="K" id="Ds9-qR-mHv">
-                                            <connections>
-                                                <action selector="showDraftSearch:" target="Ady-hI-5gd" id="Ax3-zT-pW8"/>
-                                            </connections>
-                                        </menuItem>
-                                        <menuItem isSeparatorItem="YES" id="93A-bv-3Qn"/>
                                         <menuItem title="Sidebar" secondaryImage="sidebar.leading" catalog="system" id="rQb-cr-Q3F">
                                             <modifierMask key="keyEquivalentModifierMask"/>
                                             <menu key="submenu" title="Sidebar" id="OgF-mf-7xU">
@@ -868,6 +862,43 @@ Gw
                                             <modifierMask key="keyEquivalentModifierMask" option="YES" command="YES"/>
                                             <connections>
                                                 <action selector="gotoLocation:" target="Ady-hI-5gd" id="Oq7-s2-rmJ"/>
+                                            </connections>
+                                        </menuItem>
+                                    </items>
+                                </menu>
+                            </menuItem>
+                            <menuItem title="Draft" id="Drf-menu-item">
+                                <menu key="submenu" title="Draft" id="Drf-submenu">
+                                    <items>
+                                        <menuItem title="Search Drafts…" keyEquivalent="K" id="Drf-search">
+                                            <connections>
+                                                <action selector="showDraftSearch:" target="Ady-hI-5gd" id="Drf-search-act"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="Drf-sep1"/>
+                                        <menuItem title="Manage Drafts…" id="Drf-manage">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                            <connections>
+                                                <action selector="draftPlaceholderAction:" target="Ady-hI-5gd" id="Drf-manage-act"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Optimize Store" id="Drf-optimize">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                            <connections>
+                                                <action selector="draftPlaceholderAction:" target="Ady-hI-5gd" id="Drf-optimize-act"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem title="Remove Duplicates" id="Drf-dedupe">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                            <connections>
+                                                <action selector="draftPlaceholderAction:" target="Ady-hI-5gd" id="Drf-dedupe-act"/>
+                                            </connections>
+                                        </menuItem>
+                                        <menuItem isSeparatorItem="YES" id="Drf-sep2"/>
+                                        <menuItem title="Delete All Drafts…" id="Drf-deleteall">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                            <connections>
+                                                <action selector="draftPlaceholderAction:" target="Ady-hI-5gd" id="Drf-deleteall-act"/>
                                             </connections>
                                         </menuItem>
                                     </items>
