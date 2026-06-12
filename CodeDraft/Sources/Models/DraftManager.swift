@@ -141,6 +141,15 @@ import Foundation
 
     // MARK: Public Methods
 
+    /// Returns whether `url` is an archived draft — a recognized file sitting directly in the
+    /// drafts archive (used to special-case the "already open in another window" alert).
+    nonisolated func isDraftURL(_ url: URL) -> Bool {
+
+        Self.recognizedExtensions.contains(url.pathExtension)
+            && url.standardizedFileURL.deletingLastPathComponent() == self.archiveDirectory.standardizedFileURL
+    }
+
+
     /// Writes `content` as a UTF-8 `.txt` file to the archive directory.
     ///
     /// The filename is `<timestamp>_<sanitized-title>.txt` where the timestamp is the current
@@ -196,6 +205,97 @@ import Foundation
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             guard (try? data.write(to: destination, options: .atomic)) != nil else { return nil }
             return destination
+        }.value
+    }
+
+
+    /// Synchronous counterpart of `updateDraft(at:content:title:)` for system-suspend handlers
+    /// (sleep / lid close / low battery / power off), where async work might not finish in time.
+    ///
+    /// Writes on the calling thread and returns the file URL written, or `nil` on failure.
+    @discardableResult
+    func updateDraftSynchronously(at existingURL: URL?, content: String, title: String) -> URL? {
+
+        let destination: URL
+        if let existingURL {
+            destination = existingURL
+        } else {
+            let timestamp = self.dateFormatter.string(from: Date())
+            let filename = "\(timestamp)_\(Self.sanitizedTitle(title)).\(Self.fileExtension)"
+            destination = self.archiveDirectory.appending(component: filename, directoryHint: .notDirectory)
+        }
+
+        guard let data = content.data(using: .utf8) else { return nil }
+        try? FileManager.default.createDirectory(at: self.archiveDirectory, withIntermediateDirectories: true)
+        guard (try? data.write(to: destination, options: .atomic)) != nil else { return nil }
+        return destination
+    }
+
+
+    /// Removes duplicate drafts, moving the redundant files to the Trash (recoverable).
+    ///
+    /// - **Exact duplicates** (identical trimmed content): keeps the most recently modified.
+    /// - **Contained duplicates**: drops a draft whose whole content appears inside a longer one
+    ///   ("kept typing the same thing"), keeping the longer.
+    ///
+    /// - Returns: The number of drafts removed.
+    @discardableResult
+    func removeDuplicates() async -> Int {
+
+        let directory = self.archiveDirectory
+        let recognized = Self.recognizedExtensions
+
+        return await Task.detached(priority: .utility) { () -> Int in
+            let fileManager = FileManager.default
+            guard let urls = try? fileManager.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.contentModificationDateKey],
+                options: .skipsHiddenFiles
+            ) else { return 0 }
+
+            struct Entry { let url: URL; let mtime: Date; let content: String }
+
+            let entries: [Entry] = urls
+                .filter { recognized.contains($0.pathExtension) }
+                .map { url in
+                    let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                    let content = ((try? String(contentsOf: url, encoding: .utf8)) ?? "")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    return Entry(url: url, mtime: mtime, content: content)
+                }
+                .filter { !$0.content.isEmpty }
+
+            var toRemove: Set<URL> = []
+
+            // 1) Exact-content duplicates — keep the newest of each group.
+            var newestByContent: [String: Entry] = [:]
+            for entry in entries {
+                if let kept = newestByContent[entry.content] {
+                    let drop = entry.mtime >= kept.mtime ? kept : entry
+                    if entry.mtime >= kept.mtime { newestByContent[entry.content] = entry }
+                    toRemove.insert(drop.url)
+                } else {
+                    newestByContent[entry.content] = entry
+                }
+            }
+
+            // 2) Contained duplicates — drop a survivor fully contained in a longer survivor.
+            let survivors = entries.filter { !toRemove.contains($0.url) }
+            for candidate in survivors where !toRemove.contains(candidate.url) {
+                let isContained = survivors.contains { other in
+                    other.url != candidate.url
+                        && !toRemove.contains(other.url)
+                        && other.content.count > candidate.content.count
+                        && other.content.contains(candidate.content)
+                }
+                if isContained { toRemove.insert(candidate.url) }
+            }
+
+            var removed = 0
+            for url in toRemove where (try? fileManager.trashItem(at: url, resultingItemURL: nil)) != nil {
+                removed += 1
+            }
+            return removed
         }.value
     }
 

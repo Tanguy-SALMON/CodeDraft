@@ -310,12 +310,30 @@ private let largeDocumentThreshold = 4_000_000
     }
 
 
-    /// Snapshots the current content to the draft archive when this is a non-empty untitled
-    /// draft whose content changed since the last write. Reuses one archive file per session.
+    /// Whether this document should be archived as a draft: untitled scratch, or a file that
+    /// *is* an archived draft reopened from Draft Search (so edits update it, never duplicate it).
+    private var isDraftDocument: Bool {
+
+        guard let fileURL = self.fileURL else { return true }  // untitled scratch
+        return DraftManager.shared.isDraftURL(fileURL)
+    }
+
+
+    /// Binds a reopened draft to its own archive file so further saves overwrite it in place
+    /// instead of minting a duplicate. No-op for untitled scratch (gets a file on first save).
+    private func bindDraftArchiveURLIfNeeded() {
+
+        guard self.draftArchiveURL == nil, let fileURL = self.fileURL, DraftManager.shared.isDraftURL(fileURL) else { return }
+        self.draftArchiveURL = fileURL
+    }
+
+
+    /// Snapshots the current content to the draft archive when this is a non-empty draft whose
+    /// content changed since the last write. Reuses one archive file per session (no duplicates).
     private func autosaveDraftIfNeeded() {
 
-        // Only untitled scratch is a draft; saved files already live on disk.
-        guard self.fileURL == nil else { return }
+        guard self.isDraftDocument else { return }
+        self.bindDraftArchiveURLIfNeeded()
 
         let content = self.textStorage.string
         guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -329,6 +347,30 @@ private let largeDocumentThreshold = 4_000_000
             if let url = await DraftManager.shared.updateDraft(at: self.draftArchiveURL, content: content, title: title) {
                 self.draftArchiveURL = url
             }
+        }
+    }
+
+
+    /// Immediately and **synchronously** writes the current draft content to the archive.
+    ///
+    /// Used when the system is about to sleep, hibernate, lose power, or shut down (lid close,
+    /// low battery, power off) — the 60-second timer would be too slow, so this guarantees the
+    /// draft is on disk before the machine suspends. Best-effort; safe to call often.
+    func flushDraftNow() {
+
+        guard self.isDraftDocument else { return }
+        self.bindDraftArchiveURLIfNeeded()
+
+        let content = self.textStorage.string
+        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+
+        let hash = content.hashValue
+        guard hash != self.lastDraftSavedHash else { return }
+
+        let title = self.displayName ?? "untitled"
+        if let url = DraftManager.shared.updateDraftSynchronously(at: self.draftArchiveURL, content: content, title: title) {
+            self.draftArchiveURL = url
+            self.lastDraftSavedHash = hash
         }
     }
 
@@ -712,13 +754,21 @@ private let largeDocumentThreshold = 4_000_000
             let content = self.textStorage.string
             let title = self.displayName ?? "untitled"
 
+            // Only drafts are archived — a real on-disk file is already saved (autosaves in place)
+            // and must not be copied into the drafts store. Reopened drafts reuse their own file.
+            self.bindDraftArchiveURLIfNeeded()
+            let archiveURL = self.draftArchiveURL
+            let shouldArchive = self.isDraftDocument
+
             Task {
                 // Trigger CotEditor's existing autosave path so macOS Resume can restore the window.
                 try? await self.autosave(withImplicitCancellability: false)
 
-                // Write to the draft archive — reusing this session's file (set by the
-                // minute-by-minute autosave) so closing doesn't duplicate the entry.
-                await DraftManager.shared.updateDraft(at: self.draftArchiveURL, content: content, title: title)
+                // Reuse this session's file (set by the minute-by-minute autosave or the reopen
+                // binding) so closing never duplicates the entry.
+                if shouldArchive {
+                    await DraftManager.shared.updateDraft(at: archiveURL, content: content, title: title)
+                }
 
                 // Tell NSDocument to proceed with closing — no modal shown.
                 DelegateContext(delegate: delegate, selector: shouldCloseSelector, contextInfo: contextInfo)

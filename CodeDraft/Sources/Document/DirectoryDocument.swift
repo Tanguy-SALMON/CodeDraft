@@ -339,10 +339,24 @@ final class DirectoryDocument: NSDocument {
                 return true
                 
             } else {
+                let isDraft = DraftManager.shared.isDraftURL(fileURL)
                 return await withCheckedContinuation { continuation in
-                    self.presentErrorAsSheet(DirectoryDocumentError.alreadyOpen(fileURL)) { _ in
-                        document.showWindows()
-                        continuation.resume(returning: false)
+                    self.presentErrorAsSheet(DirectoryDocumentError.alreadyOpen(fileURL, isDraft: isDraft)) { closeOther in
+                        guard isDraft, closeOther else {
+                            document.showWindows()
+                            continuation.resume(returning: false)
+                            return
+                        }
+                        // Close the existing draft window (saving any pending edits first), then
+                        // reopen the file in this project window.
+                        Task {
+                            if document.isDocumentEdited, let url = document.fileURL, let type = document.fileType {
+                                try? await document.save(to: url, ofType: type, for: .saveOperation)
+                            }
+                            document.close()
+                            let opened = await self.openDocument(at: fileURL, asPlainText: asPlainText, prefersOriginal: prefersOriginal, recordsHistory: recordsHistory)
+                            continuation.resume(returning: opened)
+                        }
                     }
                 }
             }
@@ -834,28 +848,52 @@ final class DirectoryDocument: NSDocument {
 }
 
 
-private enum DirectoryDocumentError: LocalizedError {
-    
-    case alreadyOpen(URL)
-    
-    
+private enum DirectoryDocumentError: LocalizedError, RecoverableError {
+
+    /// The file is already open in another window. `isDraft` is `true` when that window holds an
+    /// archived `.draft` — then recovery offers to close it so the file opens here instead.
+    case alreadyOpen(URL, isDraft: Bool)
+
+
     var errorDescription: String? {
-        
+
         switch self {
-            case .alreadyOpen(let fileURL):
+            case .alreadyOpen(let fileURL, _):
                 String(localized: "DirectoryDocumentError.alreadyOpen.description",
                        defaultValue: "The file “\(fileURL.lastPathComponent)” is already open in another window.")
         }
     }
-    
-    
+
+
     var recoverySuggestion: String? {
-        
+
         switch self {
-            case .alreadyOpen:
-                String(localized: "DirectoryDocumentError.alreadyOpen.recoverySuggestion",
-                       defaultValue: "To open it in this window, close the existing window first.",
-                       comment: "“it” is the file in description.")
+            case .alreadyOpen(_, let isDraft):
+                isDraft
+                    ? String(localized: "DirectoryDocumentError.alreadyOpen.draft.recoverySuggestion",
+                             defaultValue: "It is open as a draft. Close that window to open the file here?")
+                    : String(localized: "DirectoryDocumentError.alreadyOpen.recoverySuggestion",
+                             defaultValue: "To open it in this window, close the existing window first.",
+                             comment: "“it” is the file in description.")
         }
+    }
+
+
+    var recoveryOptions: [String] {
+
+        switch self {
+            case .alreadyOpen(_, let isDraft):
+                isDraft
+                    ? [String(localized: "DirectoryDocumentError.alreadyOpen.closeOther",
+                              defaultValue: "Close the Other Window", comment: "button label"),
+                       String(localized: .cancel)]
+                    : []
+        }
+    }
+
+
+    func attemptRecovery(optionIndex recoveryOptionIndex: Int) -> Bool {
+
+        (recoveryOptionIndex == 0)
     }
 }

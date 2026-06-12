@@ -891,7 +891,7 @@ Gw
                                         <menuItem title="Remove Duplicates" id="Drf-dedupe">
                                             <modifierMask key="keyEquivalentModifierMask"/>
                                             <connections>
-                                                <action selector="draftPlaceholderAction:" target="Ady-hI-5gd" id="Drf-dedupe-act"/>
+                                                <action selector="removeDuplicateDrafts:" target="Ady-hI-5gd" id="Drf-dedupe-act"/>
                                             </connections>
                                         </menuItem>
                                         <menuItem isSeparatorItem="YES" id="Drf-sep2"/>

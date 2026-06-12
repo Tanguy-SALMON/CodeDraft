@@ -173,12 +173,26 @@ extension Logger {
         self.registerLoginItem()
         KeyBindingManager.shared.applyShortcutsToMainMenu()
 
-        // When the system logs out / restarts / shuts down, allow the app to quit for real instead of
-        // staying alive in the menu bar — otherwise macOS reports "CodeDraft interrupted logout".
-        NSWorkspace.shared.notificationCenter.addObserver(
+        // Flush every open draft to disk the moment the machine is about to suspend — sleep, lid
+        // close, hibernation, or a battery-critical sleep — so nothing newer than the last 60s
+        // autosave is lost.
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        workspaceCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flushAllDrafts() }
+        }
+
+        // When the system logs out / restarts / shuts down, flush drafts AND allow the app to quit
+        // for real instead of staying alive in the menu bar (otherwise macOS reports
+        // "CodeDraft interrupted logout").
+        workspaceCenter.addObserver(
             forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.allowTermination = true }
+            MainActor.assumeIsolated {
+                self?.flushAllDrafts()
+                self?.allowTermination = true
+            }
         }
 
         NSTouchBar.isAutomaticCustomizeTouchBarMenuItemEnabled = true
@@ -222,6 +236,9 @@ extension Logger {
 
 
     func applicationWillTerminate(_ notification: Notification) {
+
+        // Last chance to persist any unsaved draft before the process exits.
+        self.flushAllDrafts()
 
         if self.needsRelaunch {
             NSApp.relaunch()
@@ -469,11 +486,43 @@ extension Logger {
 
 
     /// Placeholder for the Draft-menu management items that aren't implemented yet
-    /// (Manage / Optimize / Remove Duplicates / Delete All). Keeps the scaffold menu
-    /// enabled and clickable until each operation is built on `DraftManager`.
+    /// (Manage / Optimize / Delete All). Keeps the scaffold menu enabled and clickable
+    /// until each operation is built on `DraftManager`.
     @IBAction func draftPlaceholderAction(_ sender: NSMenuItem) {
 
         Logger.app.info("Draft menu placeholder: \(sender.title, privacy: .public) — not implemented yet")
+    }
+
+
+    /// Trashes duplicate drafts (exact + contained), then reports how many were removed.
+    @IBAction func removeDuplicateDrafts(_ sender: Any?) {
+
+        Task {
+            let removed = await DraftManager.shared.removeDuplicates()
+
+            let alert = NSAlert()
+            alert.alertStyle = .informational
+            if removed == 0 {
+                alert.messageText = String(localized: "DraftDedupe.none.title",
+                                           defaultValue: "No duplicate drafts found", table: "DraftSearch")
+            } else {
+                alert.messageText = String(localized: "DraftDedupe.done.title",
+                                           defaultValue: "Removed \(removed) duplicate draft(s)", table: "DraftSearch")
+                alert.informativeText = String(localized: "DraftDedupe.done.message",
+                                               defaultValue: "The duplicates were moved to the Trash.", table: "DraftSearch")
+            }
+            alert.runModal()
+        }
+    }
+
+
+    /// Writes every open draft to the archive immediately (synchronously). Called when the system
+    /// is about to sleep, hibernate, lose power, or shut down, so no draft is lost.
+    private func flushAllDrafts() {
+
+        for case let document as Document in NSDocumentController.shared.documents {
+            document.flushDraftNow()
+        }
     }
 
 
