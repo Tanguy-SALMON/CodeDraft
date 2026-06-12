@@ -261,8 +261,6 @@
 			<string>AWK script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>CurlyBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>config</string>
 			</dict>
@@ -285,8 +283,6 @@
 			<string>Configuration</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Gear-fill</string>
 				<key>UTTypeIconText</key>
 				<string>config</string>
 			</dict>
@@ -309,8 +305,6 @@
 			<string>Lisp script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Lambda-fill</string>
 				<key>UTTypeIconText</key>
 				<string>lisp</string>
 			</dict>
@@ -334,8 +328,6 @@
 			<string>Mojo script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Mojo-fill</string>
 				<key>UTTypeIconText</key>
 				<string>mojo</string>
 			</dict>
@@ -359,8 +351,6 @@
 			<string>Scheme script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Lambda-fill</string>
 				<key>UTTypeIconText</key>
 				<string>scheme</string>
 			</dict>
@@ -384,8 +374,6 @@
 			<string>Verilog source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Circuit-fill</string>
 				<key>UTTypeIconText</key>
 				<string>verilog</string>
 			</dict>
@@ -408,8 +396,6 @@
 			<string>VHDL source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Circuit-fill</string>
 				<key>UTTypeIconText</key>
 				<string>VHDL</string>
 			</dict>
@@ -453,8 +439,6 @@
 			<string>C header</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>CurlyBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>h</string>
 			</dict>
@@ -477,8 +461,6 @@
 			<string>C source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>CurlyBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>c</string>
 			</dict>
@@ -501,8 +483,6 @@
 			<string>C++ header</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>CurlyBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>h++</string>
 			</dict>
@@ -530,8 +510,6 @@
 			<string>C++ source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>CurlyBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>c++</string>
 			</dict>
@@ -558,8 +536,6 @@
 			<string>Cascading Style Sheet</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Number-fill</string>
 				<key>UTTypeIconText</key>
 				<string>CSS</string>
 			</dict>
@@ -586,8 +562,6 @@
 			<string>Fortran source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>F-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Fortran</string>
 			</dict>
@@ -615,8 +589,6 @@
 			<string>HTML document</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>AngleBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>HTML</string>
 			</dict>
@@ -644,8 +616,6 @@
 			<string>JSON document</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>CurlyBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>JSON</string>
 			</dict>
@@ -672,8 +642,6 @@
 			<string>Markdown document</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Markdown-fill</string>
 				<key>UTTypeIconText</key>
 				<string>md</string>
 			</dict>
@@ -706,8 +674,6 @@
 			<string>Diff</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Diff-fill</string>
 				<key>UTTypeIconText</key>
 				<string>diff</string>
 			</dict>
@@ -732,8 +698,6 @@
 			<string>Perl script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Perl-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Perl</string>
 			</dict>
@@ -757,8 +721,6 @@
 			<string>PHP script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>AngleBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>PHP</string>
 			</dict>
@@ -786,8 +748,6 @@
 			<string>Plain text document</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Text-fill</string>
 				<key>UTTypeIconText</key>
 				<string>text</string>
 			</dict>
@@ -814,8 +774,6 @@
 			<string>Python script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Python-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Python</string>
 			</dict>
@@ -839,8 +797,6 @@
 			<string>Ruby script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Ruby-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Ruby</string>
 			</dict>
@@ -863,8 +819,6 @@
 			<string>Shell script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Shell-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Shell</string>
 			</dict>
@@ -888,8 +842,6 @@
 			<string>Scalable Vector Graphics</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>SVG-fill</string>
 				<key>UTTypeIconText</key>
 				<string>SVG</string>
 			</dict>
@@ -916,8 +868,6 @@
 			<string>Swift source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Swift-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Swift</string>
 			</dict>
@@ -940,8 +890,6 @@
 			<string>TeX document</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>TeX-fill</string>
 				<key>UTTypeIconText</key>
 				<string>TeX</string>
 			</dict>
@@ -966,8 +914,6 @@
 			<string>TOML document</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>TOML-fill</string>
 				<key>UTTypeIconText</key>
 				<string>TOML</string>
 			</dict>
@@ -996,8 +942,6 @@
 			<string>XML document</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>AngleBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>XML</string>
 			</dict>
@@ -1028,8 +972,6 @@
 			<string>YAML document</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Gear-fill</string>
 				<key>UTTypeIconText</key>
 				<string>YAML</string>
 			</dict>
@@ -1057,8 +999,6 @@
 			<string>C# source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>CurlyBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>C#</string>
 			</dict>
@@ -1081,8 +1021,6 @@
 			<string>INI</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Gear-fill</string>
 				<key>UTTypeIconText</key>
 				<string>ini</string>
 			</dict>
@@ -1105,8 +1043,6 @@
 			<string>JavaScript</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>CurlyBrackets-fill</string>
 				<key>UTTypeIconText</key>
 				<string>js</string>
 			</dict>
@@ -1129,8 +1065,6 @@
 			<string>Java source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>CoffeeCup-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Java</string>
 			</dict>
@@ -1154,8 +1088,6 @@
 			<string>Textile document</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Text-fill</string>
 				<key>UTTypeIconText</key>
 				<string>textile</string>
 			</dict>
@@ -1178,8 +1110,6 @@
 			<string>Dart script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Dart-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Dart</string>
 			</dict>
@@ -1204,8 +1134,6 @@
 			<string>D source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>D-fill</string>
 				<key>UTTypeIconText</key>
 				<string>D</string>
 			</dict>
@@ -1230,8 +1158,6 @@
 			<string>Go script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Go-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Go</string>
 			</dict>
@@ -1256,8 +1182,6 @@
 			<string>Haskell script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Haskell-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Haskell</string>
 			</dict>
@@ -1283,8 +1207,6 @@
 			<string>SQL source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>SQL-fill</string>
 				<key>UTTypeIconText</key>
 				<string>SQL</string>
 			</dict>
@@ -1311,8 +1233,6 @@
 			<string>Julia script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Julia-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Julia</string>
 			</dict>
@@ -1337,8 +1257,6 @@
 			<string>Kotlin script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Kotlin-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Kotlin</string>
 			</dict>
@@ -1364,8 +1282,6 @@
 			<string>Lua script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Lua-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Lua</string>
 			</dict>
@@ -1390,8 +1306,6 @@
 			<string>reStructured Text document</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Text-fill</string>
 				<key>UTTypeIconText</key>
 				<string>reST</string>
 			</dict>
@@ -1417,8 +1331,6 @@
 			<string>Rust script</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Gear-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Rust</string>
 			</dict>
@@ -1444,8 +1356,6 @@
 			<string>Scala source</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>Scala-fill</string>
 				<key>UTTypeIconText</key>
 				<string>Scala</string>
 			</dict>
@@ -1470,8 +1380,6 @@
 			<string>BibTeX bibliography</string>
 			<key>UTTypeIcons</key>
 			<dict>
-				<key>UTTypeIconBackgroundName</key>
-				<string>TeX-fill</string>
 				<key>UTTypeIconText</key>
 				<string>TeX</string>
 			</dict>

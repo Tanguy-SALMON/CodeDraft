@@ -4,6 +4,12 @@
 > #15 (office extraction), #16 (minimap), #19 (find & replace upgrade),
 > #20 (AI chat), #22 (grammar trim), #23 (Smart Open & Run) — see BACKLOG-DONE.md.
 
+## Link detection — make fully async + off by default + optimize
+`URLDetector` (`CodeDraft/Sources/Scanners/URLDetector.swift`) scans the whole document with `NSDataDetector` to make URLs clickable. It's partly deferred (1.5 s after first key window, 0.5 s debounce on edits) but still runs the detector on the **main actor** over the full text, which is costly on large files.
+1. **Off by default** — add a `UserDefaults` key (e.g. `enableLinkDetection`, default **false**) with a toggle in **General/Edit settings**. When off, never instantiate `URLDetector` (gate its creation at the call site in `EditorTextView`).
+2. **Truly async** — move the `NSDataDetector` scan off the main actor (detached/background), only hopping back to the main actor to apply link attributes; chunk very large documents and yield between chunks.
+3. **Optimize** — profile on multi-MB files; consider scanning only the visible range + edited ranges incrementally instead of the whole document.
+
 ## Paste-to-draft — auto-detect language, save to a drafts folder, runner-ready
 When the user pastes a snippet of code into a new/empty document, automatically:
 1. **Detect the language** from the pasted content (shebang, syntax heuristics, or tree-sitter) and set the syntax + file extension accordingly (e.g. Python → `.py`, bash → `.sh`).

@@ -69,7 +69,6 @@
 		2ACA3AB12D6DFE11000A78E2 /* Exceptions for "CotEditor" folder in "CotEditor" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				CotEditor.storekit,
 				Info.plist,
 				Resources/cot,
 			);
