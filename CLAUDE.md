@@ -101,6 +101,14 @@ Examples:
 - `feat/3-editor-grid`
 - `feat/5-performance`
 
+### Parallel agents
+
+- **One worktree + branch per agent.** Don't run multiple agents in the same folder — they share one working tree and index, so edits comingle into one dirty pile.
+- **Create:** `git worktree add ../CodeDraft-<slug> -b feat/<n>-<slug>` · **list:** `git worktree list` · **remove (when clean):** `git worktree remove <path>`.
+- In Claude Code, launch sub-agents with **`isolation: "worktree"`** to get this automatically (throwaway tree, auto-cleaned).
+- **If you must share one tree, commit by explicit path** — never `git add -A` (it scoops up other agents' work).
+- Each worktree needs its **own `build/` / DerivedData** or builds collide on `build.db`.
+
 ---
 
 ## Key Files to Know

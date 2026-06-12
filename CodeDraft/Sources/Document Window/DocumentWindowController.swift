@@ -566,6 +566,7 @@ private extension NSToolbarItem.Identifier {
     static let find = Self(Self.prefix + "find")
     static let share = Self(Self.prefix + "share")
     static let runner = Self(Self.prefix + "runner")
+    static let reformat = Self(Self.prefix + "reformat")
 }
 
 
@@ -598,6 +599,7 @@ extension DocumentWindowController: NSToolbarDelegate {
         return directoryIdentifiers + [
             .syntax,
             .runner,
+            .reformat,
             .inspectorTrackingSeparator,
             .flexibleSpace,
             .inspector,
@@ -625,6 +627,7 @@ extension DocumentWindowController: NSToolbarDelegate {
             .fonts,
             .find,
             .runner,
+            .reformat,
             .writingToolsItemIdentifier,
             .share,
             .space,
@@ -954,6 +957,18 @@ extension DocumentWindowController: NSToolbarDelegate {
                 item.showsIndicator = true
                 item.action = #selector(DocumentWindowController.smartRun)
                 item.menu = self.buildRunnerMenu()
+                return item
+
+            case .reformat:
+                let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+                item.isBordered = true
+                item.label = String(localized: "Toolbar.reformat.label",
+                                    defaultValue: "Reformat", table: "Document")
+                item.toolTip = String(localized: "Toolbar.reformat.tooltip",
+                                      defaultValue: "Reformat (beautify) the whole document", table: "Document")
+                item.image = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: item.label)
+                item.action = #selector(EditorTextView.reformatCode)
+                item.autovalidates = true
                 return item
 
             default:

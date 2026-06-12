@@ -807,6 +807,15 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
                             at: pasteIndex + 1)
         }
 
+        // add "Reformat Code" — beautify the whole document, routed by language.
+        // Validated (and auto-disabled when empty/read-only) via validateUserInterfaceItem.
+        menu.addItem(.separator())
+        let reformatItem = menu.addItem(withTitle: String(localized: "Reformat Code", table: "MainMenu"),
+                                        action: #selector(reformatCode),
+                                        keyEquivalent: "")
+        reformatItem.image = NSImage(systemSymbolName: "wand.and.stars",
+                                     accessibilityDescription: reformatItem.title)
+
         return menu
     }
 

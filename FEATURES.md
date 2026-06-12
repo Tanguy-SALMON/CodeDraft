@@ -82,6 +82,17 @@ step, routed by the document's language:
 - Indent width, tabs-vs-spaces, and HTML print-width are configurable in
   Settings → Format ▸ Reformat Code.
 
+Installing the external formatters (no Homebrew required):
+
+```sh
+pipx install clang-format     # C / C++ / Objective-C / Java
+pipx install black            # Python
+composer global require friendsofphp/php-cs-fixer   # PHP (or download php-cs-fixer.phar)
+```
+
+(`prettier` needs no install if you have Node — it runs via `npx -y prettier`;
+`gofmt`/`rustfmt` ship with the Go/Rust toolchains; XML/JSON are built in.)
+
 ## Running & Opening
 
 - **Smart Open & Run** — the toolbar play button acts on the current file by type,
