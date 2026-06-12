@@ -1,5 +1,18 @@
 # Done
 
+## Menu-bar history — unified drafts + recents
+The menu-bar status item's **Previous Files** section used to read only from `NSDocumentController.recentDocumentURLs`, so it was almost always empty: drafts you *create* never become macOS "recent documents" (they have no file URL and are silently saved into the draft archive, not registered as recents), so the only rows that ever appeared were files explicitly opened from disk. Reworked it into a real history.
+- **Source merge** — `recentHistoryEntries()` combines the **draft archive** (`DraftManager.allDrafts()`, the on-disk `.draft` grep-friendly store = "files created/edited") with **macOS recents** (= "files opened"), de-duplicated by standardized URL, sorted **newest-first** (drafts by `modifiedAt`, recents by file content-modification date), capped to 15. Archive drafts are skipped from the recents pass via `DraftManager.isDraftURL` so they're never listed twice.
+- **Async-safe** — the NSMenu builds synchronously but `allDrafts()` is async, so a `cachedDraftHistory` snapshot backs the menu; `refreshDraftHistory()` reloads it on a `@MainActor` task and rebuilds the menu. Prefetched once at launch and refreshed on every `menuNeedsUpdate` so freshly created drafts appear without waiting for the next open.
+- **UI** — each row reopens its file via the existing `openRecentDocument` action; drafts show a `doc.text` glyph, opened files a `clock.arrow.circlepath` glyph; tooltip is the full path.
+- All in `CodeDraft/Sources/Application/AppDelegate.swift` (`populateStatusMenu` history section + `HistoryEntry`/`recentHistoryEntries`/`refreshDraftHistory`).
+
+## Clean shutdown on system logout / restart / shutdown
+The app intentionally **stays alive in the menu bar** on `⌘Q` (`applicationShouldTerminate` returned `.terminateCancel` unless an explicit menu-bar Quit set `allowTermination`). That "stay-alive" cancel was also firing during a **system logout/restart/shutdown**, which macOS reports to the user as *"CodeDraft interrupted logout. To continue logging out, quit CodeDraft."* Now system-initiated termination is honored while normal `⌘Q` still hides to the menu bar.
+- **Two detections (belt-and-suspenders)** — an `NSWorkspace.willPowerOffNotification` observer sets `allowTermination = true`; and `isSystemTermination` inspects the current Apple-event's `keyAEQuitReason` (the Carbon constant isn't exposed to Swift, so it uses the `'why?'` FourCharCode `0x7768_793F`) — present ⇒ a system quit.
+- **Guard** — `applicationShouldTerminate` now returns `.terminateNow` when `allowTermination || isSystemTermination`, else closes windows and `.terminateCancel` (unchanged menu-bar behavior). Verified the stay-alive guard still cancels a scripted plain quit.
+- **Sleep is unaffected** — macOS doesn't quit apps to sleep, so the dialog only ever appeared on logout/restart/shutdown, which are now all handled. `CodeDraft/Sources/Application/AppDelegate.swift`.
+
 ## Personal-data format highlighting (contacts / email / maps)
 Added syntax coloring for the common Google/Apple personal-data export formats. New regex `.cotsyntax` grammars: **vCard** (`.vcf`, `.vcard` — contacts) modeled on iCalendar, and **Email** (`.eml`, `.mime` — RFC 822 / MIME messages: header names, addresses, content types, encodings, boundaries). **KML** and **GPX** (`.kml`, `.gpx` — Google Earth/Maps & GPS tracks) routed to the existing XML grammar. `.geojson` (→JSON) and `.ics` (→iCalendar) already shipped. `CodeDraft/Resources/Syntaxes/{vCard,Email}.cotsyntax`, XML `Info.json`, regenerated `SyntaxMap.json`.
 

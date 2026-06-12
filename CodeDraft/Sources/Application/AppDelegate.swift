@@ -98,6 +98,10 @@ extension Logger {
     private var statusMenu: NSMenu?
     private var menuUpdateObservers: [Task<Void, Never>] = []
 
+    /// Snapshot of the draft archive for the status-menu history. The menu builds synchronously
+    /// but `DraftManager.allDrafts()` is async, so the list is cached and refreshed in the background.
+    private var cachedDraftHistory: [DraftManager.DraftFile] = []
+
     private lazy var settingsWindowController = SettingsWindowController<SettingsPane>()
     private weak var aboutPanel: NSPanel?
     private weak var exportSettingsPanel: NSPanel?
@@ -170,6 +174,7 @@ extension Logger {
     func applicationDidFinishLaunching(_ notification: Notification) {
 
         self.setupStatusItem()
+        self.refreshDraftHistory()
         self.registerLoginItem()
         KeyBindingManager.shared.applyShortcutsToMainMenu()
         RunnerConfig.seedStarterRunnersIfNeeded()
@@ -718,19 +723,24 @@ extension Logger {
         header.isEnabled = false
         menu.addItem(header)
 
-        let recentURLs = NSDocumentController.shared.recentDocumentURLs
-        if recentURLs.isEmpty {
+        let history = self.recentHistoryEntries()
+        if history.isEmpty {
             let empty = NSMenuItem(title: String(localized: "No Previous Files", table: "MainMenu"),
                                    action: nil, keyEquivalent: "")
             empty.isEnabled = false
             menu.addItem(empty)
         } else {
-            for url in recentURLs {
-                let item = NSMenuItem(title: url.lastPathComponent,
+            for entry in history {
+                let item = NSMenuItem(title: entry.title,
                                       action: #selector(self.openRecentDocument), keyEquivalent: "")
                 item.target = self
-                item.representedObject = url
-                item.toolTip = url.path
+                item.representedObject = entry.url
+                item.toolTip = entry.url.path
+                let symbol = entry.isDraft ? "doc.text" : "clock.arrow.circlepath"
+                if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
+                    let config = NSImage.SymbolConfiguration(paletteColors: [.tertiaryLabelColor])
+                    item.image = image.withSymbolConfiguration(config)
+                }
                 menu.addItem(item)
             }
         }
@@ -742,6 +752,56 @@ extension Logger {
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Quit CodeDraft", table: "MainMenu"),
                      action: #selector(self.forceQuit), keyEquivalent: "")
+    }
+
+
+    /// A single row of the status-menu history — a draft you created or a file you opened.
+    private struct HistoryEntry {
+
+        var url: URL
+        var title: String
+        var date: Date
+        var isDraft: Bool
+    }
+
+
+    /// The unified "Previous Files" history: drafts you created/edited (from the archive snapshot)
+    /// merged with files you opened from disk (macOS recents), de-duplicated and newest-first.
+    private func recentHistoryEntries(limit: Int = 15) -> [HistoryEntry] {
+
+        var entries: [HistoryEntry] = []
+        var seen: Set<URL> = []
+
+        // Drafts you created/edited — the archive *is* the "files created" history.
+        for draft in self.cachedDraftHistory where seen.insert(draft.url.standardizedFileURL).inserted {
+            entries.append(HistoryEntry(url: draft.url, title: draft.title,
+                                        date: draft.modifiedAt, isDraft: true))
+        }
+
+        // Files you opened from disk, skipping archive drafts (already covered above).
+        for url in NSDocumentController.shared.recentDocumentURLs {
+            guard !DraftManager.shared.isDraftURL(url),
+                  seen.insert(url.standardizedFileURL).inserted else { continue }
+            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate ?? .distantPast
+            entries.append(HistoryEntry(url: url, title: url.lastPathComponent,
+                                        date: date, isDraft: false))
+        }
+
+        return Array(entries.sorted { $0.date > $1.date }.prefix(limit))
+    }
+
+
+    /// Reloads the draft-archive snapshot, then rebuilds the status menu so freshly created or
+    /// edited drafts appear immediately instead of only on the next time the menu is opened.
+    private func refreshDraftHistory() {
+
+        Task { @MainActor in
+            self.cachedDraftHistory = await DraftManager.shared.allDrafts()
+            if let menu = self.statusMenu {
+                self.populateStatusMenu(menu, optionHeld: NSEvent.modifierFlags.contains(.option))
+            }
+        }
     }
 
 
@@ -942,6 +1002,7 @@ extension AppDelegate: NSMenuDelegate {
             case self.statusMenu:
                 let optionHeld = NSEvent.modifierFlags.contains(.option)
                 self.populateStatusMenu(menu, optionHeld: optionHeld)
+                self.refreshDraftHistory()
             case self.encodingsMenu:
                 self.updateEncodingMenu(menu, checksDocument: true)
             case self.syntaxesMenu:

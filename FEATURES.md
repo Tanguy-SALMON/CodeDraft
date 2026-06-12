@@ -119,10 +119,23 @@ composer global require friendsofphp/php-cs-fixer   # PHP (or download php-cs-fi
 - **Open documents as text.** `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.odt`, … are
   extracted *and* converted to readable text: Word → text, Excel → CSV per sheet,
   PowerPoint → slide text, PDF → page text.
-- **Menu-bar launcher.** A status-bar icon opens a popover of favorite and recent
-  files. Drop a file on it to open the file; drop a folder to open it as a
-  project. `⌘Q` hides the app and keeps the icon; quit from the popover.
-- **Favorites.** Pin files with `⌘⇧B` for one-click access from the popover.
+- **Menu-bar launcher.** A status-bar icon opens a menu with **New Draft**, **Open…**,
+  your **Favorites**, and a unified **Previous Files** history. Drop a file on the icon
+  to open it; drop a folder to open it as a project. `⌘Q` hides the app and keeps the
+  icon; quit from the menu.
+- **Unified history.** The **Previous Files** section merges two sources, newest-first:
+  the **drafts you created/edited** (read live from the on-disk draft archive) and the
+  **files you opened** from disk (macOS recents). Because drafts never become macOS
+  "recent documents", they used to be invisible here — now the archive *is* the history,
+  so the list reflects everything you've actually worked on. Each row reopens the file
+  (drafts get a document glyph, opened files a clock glyph); the list refreshes every
+  time the menu opens.
+- **Favorites.** Pin files with `⌘⇧B` for one-click access from the menu.
+- **Clean shutdown.** `⌘Q` only *hides* the app to the menu bar, but a **system logout,
+  restart, or shutdown is honored** — the app saves and quits instead of cancelling the
+  logout (no more "CodeDraft interrupted logout"). System termination is detected via the
+  power-off notification and the quit Apple-event's reason; sleep is unaffected (macOS
+  doesn't quit apps to sleep).
 
 ## AI
 
