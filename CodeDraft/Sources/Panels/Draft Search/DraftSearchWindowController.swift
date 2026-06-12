@@ -79,10 +79,10 @@ final class DraftSearchWindowController: NSWindowController {
 
     override func showWindow(_ sender: Any?) {
 
-        // Reset state before becoming key so the panel always opens fresh.
+        // Reset state and kick off the recent-drafts load before becoming key
+        // so the panel always opens fresh and immediately useful.
         if self.window?.isVisible != true {
-            self.model.input = ""
-            self.model.results = []
+            self.model.activate()
         }
 
         super.showWindow(sender)

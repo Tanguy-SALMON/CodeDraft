@@ -60,11 +60,12 @@ import Foundation
     // MARK: Constants
 
     /// File extension for newly written drafts (plain UTF-8 text under a friendlier name).
-    private static let fileExtension = "draft"
+    /// `fileprivate` so the search index actor below can reuse it for legacy migration.
+    fileprivate nonisolated static let fileExtension = "draft"
 
     /// Extensions recognized when listing/searching — includes the legacy `.txt` so older
     /// drafts remain visible after the switch to `.draft`.
-    private static let recognizedExtensions: Set<String> = ["draft", "txt"]
+    fileprivate nonisolated static let recognizedExtensions: Set<String> = ["draft", "txt"]
 
 
     // MARK: Singleton
@@ -79,6 +80,9 @@ import Foundation
     private nonisolated let archiveDirectory: URL = FileManager.default
         .homeDirectoryForCurrentUser
         .appending(path: ".local/CotEditor/Drafts", directoryHint: .isDirectory)
+
+    /// The cached file index that performs listing and searching off the main thread.
+    private let index = DraftSearchIndex()
 
     /// `DateFormatter` used to build the `yyyy-MM-dd_HH-mm-ss` filename prefix.
     /// Kept as a property so the formatter is not re-created on every call.
@@ -160,83 +164,31 @@ import Foundation
 
     /// Returns all archived drafts, sorted by modification date descending (newest first).
     ///
-    /// Directory listing and file attribute reads are performed off the main thread.
+    /// Directory listing and file reads are performed on the search index actor, off the
+    /// main thread. Per-file metadata (title, snippet) is cached and reused while a file's
+    /// modification date is unchanged, so repeated calls stay cheap for large archives.
     func allDrafts() async -> [DraftFile] {
 
-        let directory = self.archiveDirectory
-
-        return await Task.detached(priority: .background) { () -> [DraftFile] in
-            guard let contents = try? FileManager.default.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: [.contentModificationDateKey],
-                options: .skipsHiddenFiles
-            ) else { return [] }
-
-            let draftFiles = contents.filter { Self.recognizedExtensions.contains($0.pathExtension) }
-
-            var drafts: [DraftFile] = []
-            drafts.reserveCapacity(draftFiles.count)
-
-            for fileURL in draftFiles {
-                // Migrate legacy `.txt` drafts to `.draft` in place so the whole store is one
-                // uniform, plain-text extension — greppable with `--include='*.draft'`.
-                var url = fileURL
-                if url.pathExtension == "txt" {
-                    let renamed = url.deletingPathExtension().appendingPathExtension(Self.fileExtension)
-                    if !FileManager.default.fileExists(atPath: renamed.path),
-                       (try? FileManager.default.moveItem(at: url, to: renamed)) != nil {
-                        url = renamed
-                    }
-                }
-
-                let resourceValues = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-                let modifiedAt = resourceValues?.contentModificationDate ?? Date.distantPast
-
-                let basename = url.deletingPathExtension().lastPathComponent
-                let title = Self.titleFromBasename(basename)
-                let snippet = Self.snippetFromFile(at: url)
-
-                drafts.append(DraftFile(url: url, title: title, snippet: snippet, modifiedAt: modifiedAt))
-            }
-
-            drafts.sort { $0.modifiedAt > $1.modifiedAt }
-            return drafts
-        }.value
+        await self.index.allDrafts(in: self.archiveDirectory)
     }
 
 
     /// Returns drafts whose title or content matches `query`, ranked with title-matches first.
     ///
-    /// - Returns an empty array when `query` is empty.
+    /// - Returns an empty array when `query` is empty, or when the surrounding task is
+    ///   cancelled mid-search (debouncing callers should discard cancelled results anyway).
     /// - Title matches (case-insensitive) form the first group.
-    /// - Content matches (file content read lazily for files not already matched by title) form the second group.
-    /// - No duplicates appear across both groups.
+    /// - Content matches form the second group; their snippet is rewritten to show the text
+    ///   around the first occurrence so the query is visible in result rows.
+    /// - No duplicates appear across both groups. File contents are cached on the search
+    ///   index actor and re-read only when a file's modification date changes.
     ///
     /// - Parameter query: The search string. An empty string always returns `[]`.
     func drafts(matching query: String) async -> [DraftFile] {
 
         guard !query.isEmpty else { return [] }
 
-        let all = await self.allDrafts()
-
-        return await Task.detached(priority: .background) { () -> [DraftFile] in
-            var titleMatches: [DraftFile] = []
-            var contentMatches: [DraftFile] = []
-
-            for draft in all {
-                if draft.title.localizedCaseInsensitiveContains(query) {
-                    titleMatches.append(draft)
-                } else {
-                    // Read full file content only for files that did not match by title.
-                    let fileContent = (try? String(contentsOf: draft.url, encoding: .utf8)) ?? ""
-                    if fileContent.localizedCaseInsensitiveContains(query) {
-                        contentMatches.append(draft)
-                    }
-                }
-            }
-
-            return titleMatches + contentMatches
-        }.value
+        return await self.index.drafts(matching: query, in: self.archiveDirectory)
     }
 
 
@@ -258,14 +210,156 @@ import Foundation
 
         return result.isEmpty ? "untitled" : result
     }
+}
 
+
+// MARK: - Search Index
+
+/// An actor that lists, caches, and searches the draft archive off the main thread.
+///
+/// The directory is re-listed on every call — cheap even for thousands of files — but all
+/// per-file work (title parsing, snippet building, and full-content reads for searching)
+/// is cached and reused as long as the file's modification date is unchanged. Entries of
+/// deleted files are evicted on the next listing.
+private actor DraftSearchIndex {
+
+    // MARK: Private Structs
+
+    /// A cached per-file record, valid while `draft.modifiedAt` matches the file on disk.
+    private struct Entry {
+
+        var draft: DraftManager.DraftFile
+
+        /// Full file content, loaded lazily on the first content search.
+        var content: String?
+    }
+
+
+    // MARK: Private Properties
+
+    private var entries: [URL: Entry] = [:]
+
+
+    // MARK: Methods
+
+    /// Returns all drafts in `directory`, sorted by modification date descending.
+    func allDrafts(in directory: URL) -> [DraftManager.DraftFile] {
+
+        self.refresh(in: directory)
+    }
+
+
+    /// Returns drafts matching `query`: title matches first, then content matches whose
+    /// snippet is rewritten to show the context around the first occurrence.
+    ///
+    /// Returns `[]` early when the surrounding task is cancelled.
+    func drafts(matching query: String, in directory: URL) -> [DraftManager.DraftFile] {
+
+        var titleMatches: [DraftManager.DraftFile] = []
+        var contentMatches: [DraftManager.DraftFile] = []
+
+        for draft in self.refresh(in: directory) {
+            // Bail out promptly when the caller has already moved on to a newer query.
+            guard !Task.isCancelled else { return [] }
+
+            if draft.title.localizedCaseInsensitiveContains(query) {
+                titleMatches.append(draft)
+            } else {
+                // Read content (cached) only for files that did not match by title.
+                let content = self.content(for: draft)
+                if let range = content.range(of: query, options: .caseInsensitive, locale: .current) {
+                    var match = draft
+                    match.snippet = Self.snippet(of: content, around: range)
+                    contentMatches.append(match)
+                }
+            }
+        }
+
+        return titleMatches + contentMatches
+    }
+
+
+    // MARK: Private Methods
+
+    /// Re-lists the archive directory, migrating legacy `.txt` files and reusing cached
+    /// per-file records whose modification date is unchanged.
+    private func refresh(in directory: URL) -> [DraftManager.DraftFile] {
+
+        guard let contents = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: .skipsHiddenFiles
+        ) else {
+            self.entries.removeAll()
+            return []
+        }
+
+        var drafts: [DraftManager.DraftFile] = []
+        var refreshed: [URL: Entry] = [:]
+        drafts.reserveCapacity(contents.count)
+
+        for fileURL in contents where DraftManager.recognizedExtensions.contains(fileURL.pathExtension) {
+            // Migrate legacy `.txt` drafts to `.draft` in place so the whole store is one
+            // uniform, plain-text extension — greppable with `--include='*.draft'`.
+            var url = fileURL
+            if url.pathExtension == "txt" {
+                let renamed = url.deletingPathExtension().appendingPathExtension(DraftManager.fileExtension)
+                if !FileManager.default.fileExists(atPath: renamed.path),
+                   (try? FileManager.default.moveItem(at: url, to: renamed)) != nil {
+                    url = renamed
+                }
+            }
+
+            let resourceValues = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+            let modifiedAt = resourceValues?.contentModificationDate ?? Date.distantPast
+
+            let entry: Entry
+            if let cached = self.entries[url], cached.draft.modifiedAt == modifiedAt {
+                entry = cached
+            } else {
+                let basename = url.deletingPathExtension().lastPathComponent
+                let draft = DraftManager.DraftFile(url: url,
+                                                   title: Self.titleFromBasename(basename),
+                                                   snippet: Self.snippetFromFile(at: url),
+                                                   modifiedAt: modifiedAt)
+                entry = Entry(draft: draft)
+            }
+
+            refreshed[url] = entry
+            drafts.append(entry.draft)
+        }
+
+        self.entries = refreshed  // entries of deleted files are dropped here
+
+        drafts.sort { $0.modifiedAt > $1.modifiedAt }
+        return drafts
+    }
+
+
+    /// Returns the full content of `draft`, reading from disk only when not yet cached
+    /// or when the file changed since the cached read.
+    private func content(for draft: DraftManager.DraftFile) -> String {
+
+        if let entry = self.entries[draft.url],
+           entry.draft.modifiedAt == draft.modifiedAt,
+           let content = entry.content {
+            return content
+        }
+
+        let content = (try? String(contentsOf: draft.url, encoding: .utf8)) ?? ""
+        self.entries[draft.url]?.content = content
+        return content
+    }
+
+
+    // MARK: Private Helpers
 
     /// Derives a human-readable title from a draft filename's basename (no extension).
     ///
     /// The expected format is `yyyy-MM-dd_HH-mm-ss_<title>`. The 19-character date prefix
     /// (`yyyy-MM-dd_HH-mm-ss` = 19 chars) plus one underscore separator = 20 characters total
     /// are stripped. If the basename is shorter than expected, it is returned as-is.
-    private nonisolated static func titleFromBasename(_ basename: String) -> String {
+    private static func titleFromBasename(_ basename: String) -> String {
 
         // "yyyy-MM-dd_HH-mm-ss" is exactly 19 characters; followed by "_" = 20 characters to drop.
         let prefixLength = 20
@@ -275,7 +369,7 @@ import Foundation
 
 
     /// Reads up to the first ~120 characters of a file and collapses whitespace to single spaces.
-    private nonisolated static func snippetFromFile(at url: URL) -> String {
+    private static func snippetFromFile(at url: URL) -> String {
 
         guard let fileHandle = try? FileHandle(forReadingFrom: url) else { return "" }
         defer { try? fileHandle.close() }
@@ -289,13 +383,31 @@ import Foundation
             ?? String(data: data, encoding: .isoLatin1)
             ?? ""
 
-        // Collapse all whitespace sequences (including newlines) to a single space, then trim.
-        let collapsed = raw
+        // Truncate to 120 characters (`prefix` returns the whole string when shorter).
+        return String(Self.collapsingWhitespace(raw).prefix(120))
+    }
+
+
+    /// Builds a display snippet around a content match: a little leading context, then the
+    /// match and what follows, whitespace collapsed and capped at 120 characters.
+    private static func snippet(of content: String, around range: Range<String.Index>) -> String {
+
+        // Step back up to 24 characters so the match doesn't sit at the very edge of the row.
+        let start = content.index(range.lowerBound, offsetBy: -24, limitedBy: content.startIndex)
+            ?? content.startIndex
+        let excerpt = String(content[start...].prefix(200))
+        let ellipsis = start > content.startIndex ? "…" : ""
+
+        return ellipsis + String(Self.collapsingWhitespace(excerpt).prefix(120))
+    }
+
+
+    /// Collapses all whitespace sequences (including newlines) to single spaces and trims.
+    private static func collapsingWhitespace(_ string: String) -> String {
+
+        string
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
-
-        // Truncate to 120 characters (`prefix` returns the whole string when shorter).
-        return String(collapsed.prefix(120))
     }
 }

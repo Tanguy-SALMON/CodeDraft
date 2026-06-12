@@ -32,9 +32,11 @@ struct WindowDraggableTextField: NSViewRepresentable {
     
     @Binding private var text: String
     private var prompt: String
-    
+
     private var onSubmit: () -> Void = {}
-    
+    private var onMoveUp: () -> Bool = { false }
+    private var onMoveDown: () -> Bool = { false }
+
     
     init(_ prompt: String, text: Binding<String>) {
         
@@ -59,48 +61,65 @@ struct WindowDraggableTextField: NSViewRepresentable {
     
     
     func updateNSView(_ nsView: NSTextField, context: Context) {
-        
+
         if nsView.stringValue != self.text {
             nsView.stringValue = self.text
         }
+
+        // Keep the coordinator's callbacks in sync with the latest view values.
+        context.coordinator.onSubmit = self.onSubmit
+        context.coordinator.onMoveUp = self.onMoveUp
+        context.coordinator.onMoveDown = self.onMoveDown
     }
-    
-    
+
+
     func makeCoordinator() -> Coordinator {
-        
-        Coordinator(text: $text, onSubmit: self.onSubmit)
+
+        Coordinator(text: $text, onSubmit: self.onSubmit, onMoveUp: self.onMoveUp, onMoveDown: self.onMoveDown)
     }
-    
-    
+
+
     final class Coordinator: NSObject, NSTextFieldDelegate {
-        
+
         @Binding private var text: String
-        private var onSubmit: () -> Void
-        
-        
-        init(text: Binding<String>, onSubmit: @escaping () -> Void) {
-            
+        var onSubmit: () -> Void
+        var onMoveUp: () -> Bool
+        var onMoveDown: () -> Bool
+
+
+        init(text: Binding<String>, onSubmit: @escaping () -> Void,
+             onMoveUp: @escaping () -> Bool, onMoveDown: @escaping () -> Bool) {
+
             self._text = text
             self.onSubmit = onSubmit
+            self.onMoveUp = onMoveUp
+            self.onMoveDown = onMoveDown
         }
-        
-        
+
+
         func controlTextDidChange(_ obj: Notification) {
-            
+
             guard let textField = obj.object as? NSTextField else { return }
-            
+
             self.text = textField.stringValue
         }
-        
-        
+
+
         func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-            
-            if commandSelector == #selector(NSTextView.insertNewline) {
-                self.onSubmit()
-                return true
+
+            // Forward navigation commands from the field editor (which owns key events
+            // while the field is focused) so list selection can react to arrow keys.
+            switch commandSelector {
+                case #selector(NSTextView.insertNewline):
+                    self.onSubmit()
+                    return true
+                case #selector(NSTextView.moveUp):
+                    return self.onMoveUp()
+                case #selector(NSTextView.moveDown):
+                    return self.onMoveDown()
+                default:
+                    return false
             }
-            
-            return false
         }
     }
 }
@@ -112,9 +131,31 @@ extension WindowDraggableTextField {
     ///
     /// - Parameter action: The action to perform on submission of a value.
     func onSubmit(_ action: @escaping () -> Void) -> Self {
-        
+
         var view = self
         view.onSubmit = action
+        return view
+    }
+
+
+    /// Sets an action to perform when the user presses the up-arrow key in this view.
+    ///
+    /// - Parameter action: The action to perform; returns whether the key press was handled.
+    func onMoveUp(_ action: @escaping () -> Bool) -> Self {
+
+        var view = self
+        view.onMoveUp = action
+        return view
+    }
+
+
+    /// Sets an action to perform when the user presses the down-arrow key in this view.
+    ///
+    /// - Parameter action: The action to perform; returns whether the key press was handled.
+    func onMoveDown(_ action: @escaping () -> Bool) -> Self {
+
+        var view = self
+        view.onMoveDown = action
         return view
     }
 }
