@@ -720,10 +720,10 @@ extension DocumentWindowController: NSToolbarDelegate {
                 let item = NSToolbarItem(itemIdentifier: itemIdentifier)
                 item.isBordered = true
                 item.label = String(localized: "Toolbar.inspector.label",
-                                    defaultValue: "Inspector", table: "Document")
+                                    defaultValue: "Assistant", table: "Document")
                 item.toolTip = String(localized: "Toolbar.inspector.tooltip",
-                                      defaultValue: "Show inspector", table: "Document")
-                item.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: item.label)
+                                      defaultValue: "Show the AI assistant", table: "Document")
+                item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: item.label)
                 item.action = #selector(NSSplitViewController.toggleInspector)
                 item.visibilityPriority = .high
                 return item
