@@ -567,6 +567,7 @@ private extension NSToolbarItem.Identifier {
     static let share = Self(Self.prefix + "share")
     static let runner = Self(Self.prefix + "runner")
     static let reformat = Self(Self.prefix + "reformat")
+    static let draftSearch = Self(Self.prefix + "draftSearch")
 }
 
 
@@ -600,6 +601,7 @@ extension DocumentWindowController: NSToolbarDelegate {
             .syntax,
             .runner,
             .reformat,
+            .draftSearch,
             .inspectorTrackingSeparator,
             .flexibleSpace,
             .inspector,
@@ -628,6 +630,7 @@ extension DocumentWindowController: NSToolbarDelegate {
             .find,
             .runner,
             .reformat,
+            .draftSearch,
             .writingToolsItemIdentifier,
             .share,
             .space,
@@ -968,6 +971,21 @@ extension DocumentWindowController: NSToolbarDelegate {
                                       defaultValue: "Reformat (beautify) the whole document", table: "Document")
                 item.image = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: item.label)
                 item.action = #selector(EditorTextView.reformatCode)
+                item.autovalidates = true
+                return item
+
+            case .draftSearch:
+                let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+                item.isBordered = true
+                item.label = String(localized: "Toolbar.draftSearch.label",
+                                    defaultValue: "Drafts", table: "Document")
+                item.toolTip = String(localized: "Toolbar.draftSearch.tooltip",
+                                      defaultValue: "Search your drafts", table: "Document")
+                // The app's own icon, as requested — the toolbar scales it to fit.
+                let appIcon = NSApp.applicationIconImage
+                appIcon?.accessibilityDescription = item.label
+                item.image = appIcon
+                item.action = #selector(AppDelegate.showDraftSearch)
                 item.autovalidates = true
                 return item
 
