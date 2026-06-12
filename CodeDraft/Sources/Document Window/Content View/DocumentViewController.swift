@@ -263,6 +263,9 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
                     ? String(localized: "Hide Page Guide", table: "MainMenu")
                     : String(localized: "Show Page Guide", table: "MainMenu")
                 (item as? StatableToolbarItem)?.state = self.showsPageGuide ? .on : .off
+
+            case #selector(togglePeekOriginal):
+                (item as? NSMenuItem)?.state = UserDefaults.standard[.peeksChangedLines] ? .on : .off
                 
             case #selector(toggleIndentGuides):
                 (item as? NSMenuItem)?.title = self.showsIndentGuides
@@ -540,8 +543,15 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
     
     /// Toggles the visibility of invisible characters in the text views.
     @IBAction func toggleInvisibleChars(_ sender: Any?) {
-        
+
         self.showsInvisibles.toggle()
+    }
+
+
+    /// Toggles the inline peek of the original (pre-edit) text on modified lines.
+    @IBAction func togglePeekOriginal(_ sender: Any?) {
+
+        UserDefaults.standard[.peeksChangedLines].toggle()
     }
     
     

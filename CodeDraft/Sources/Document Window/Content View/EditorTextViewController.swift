@@ -182,6 +182,8 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 .assign(to: \.overscrollRate, on: self.textView),
             defaults.publisher(for: .highlightCurrentLine, initial: true)
                 .assign(to: \.highlightsCurrentLines, on: self.textView),
+            defaults.publisher(for: .peeksChangedLines, initial: true)
+                .assign(to: \.peeksChangedLines, on: self.textView),
             defaults.publisher(for: .highlightBraces, initial: true)
                 .assign(to: \.highlightsBraces, on: self.textView),
             defaults.publisher(for: .highlightSelectionInstance, initial: true)
@@ -218,7 +220,11 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
         )
         self.observers.insert(
             defaults.publisher(for: .showsChangeMarkers, initial: false)
-                .sink { [weak self] _ in self?.lineNumberView.needsDisplay = true }
+                .sink { [weak self] _ in
+                    self?.lineNumberView.needsDisplay = true
+                    guard let textView = self?.textView else { return }
+                    textView.setNeedsDisplay(textView.visibleRect, avoidAdditionalLayout: true)
+                }
         )
 
         // wire inline find bar
@@ -264,6 +270,7 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
 
         self.textView.changeTracker.setBaseline(self.textView.string)
         self.lineNumberView.needsDisplay = true
+        self.textView.setNeedsDisplay(self.textView.visibleRect, avoidAdditionalLayout: true)
     }
 
 

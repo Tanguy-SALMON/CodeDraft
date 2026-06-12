@@ -429,6 +429,12 @@ Gw
                                                 <action selector="toggleInvisibleChars:" target="Ady-hI-5gd" id="HlM-Aw-tfM"/>
                                             </connections>
                                         </menuItem>
+                                        <menuItem title="Show Original Changes" secondaryImage="clock.arrow.circlepath" catalog="system" id="PkO-ri-gnl">
+                                            <modifierMask key="keyEquivalentModifierMask"/>
+                                            <connections>
+                                                <action selector="togglePeekOriginal:" target="Ady-hI-5gd" id="PkO-ac-tn1"/>
+                                            </connections>
+                                        </menuItem>
                                         <menuItem title="Show Indent Guides" secondaryImage="text.indentguides" id="Qqu-pI-Xz6">
                                             <modifierMask key="keyEquivalentModifierMask"/>
                                             <connections>

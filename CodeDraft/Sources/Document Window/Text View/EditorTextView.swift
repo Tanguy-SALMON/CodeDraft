@@ -118,6 +118,11 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     var selectionInstanceHighlightDelay: Double = 0.5  // seconds
     
     var highlightsCurrentLines = false  { didSet { self.setNeedsDisplay(self.frame, avoidAdditionalLayout: true) } }
+
+    /// When on, modified lines display their *original* (pre-edit) text in the deletion color in
+    /// place of the current text — a non-destructive inline peek at the change baseline.
+    var peeksChangedLines = false  { didSet { self.setNeedsDisplay(self.frame, avoidAdditionalLayout: true) } }
+
     var needsUpdateLineHighlight = true {
         
         didSet {
@@ -457,11 +462,15 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     
     
     override func didChangeText() {
-        
+
         super.didChangeText()
-        
+
         self.invalidateNonContiguousLayout()
-        
+
+        // the buffer changed → the cached change-marker diff is stale (the visible-rect redraw that
+        // `needsUpdateLineHighlight` triggers below will recompute and repaint the line highlights)
+        self.changeTracker.invalidate()
+
         self.needsUpdateLineHighlight = true
         
         self.instanceHighlightTask?.cancel()
@@ -982,6 +991,9 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
 
         guard let range = self.range(for: rect) else { return }
 
+        // change-marker line highlight sits under the current-line highlight and the text
+        self.drawChangeHighlights(range: range, in: rect)
+
         if self.highlightsCurrentLines {
             self.drawCurrentLine(range: range, in: rect)
         }
@@ -990,10 +1002,91 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     }
     
     
+    /// Draws a subtle background band plus a left-edge accent border behind every added or modified
+    /// line, so changes are visible in the code itself — not only in the gutter. Colors come from the
+    /// theme's change-marker styles. Gated on the same setting and large-document threshold as the gutter.
+    private func drawChangeHighlights(range: NSRange, in rect: NSRect) {
+
+        guard
+            UserDefaults.standard[.showsChangeMarkers],
+            let theme = self.theme,
+            let layoutManager = self.layoutManager,
+            let textContainer = self.textContainer,
+            (self.textStorage?.length ?? 0) <= 4_000_000
+        else { return }
+
+        let result = self.changeTracker.result(current: self.string, lineEnding: self.lineEnding.string)
+        guard !result.lineKinds.isEmpty else { return }
+
+        let string = self.string as NSString
+        let firstLine = self.lineNumber(at: range.location)
+        let lastLine = self.lineNumber(at: range.upperBound)
+        guard firstLine <= lastLine else { return }
+
+        let originY = self.textContainerOrigin.y
+        let width = self.bounds.width
+        let borderWidth: CGFloat = 3
+        let isRTL = self.baseWritingDirection == .rightToLeft
+        let borderX = isRTL ? width - borderWidth : 0
+
+        let addedFill = theme.insertion.color.withAlphaComponent(0.085)
+        let modifiedFill = theme.modification.color.withAlphaComponent(0.085)
+        let addedBorder = theme.insertion.color.withAlphaComponent(0.9)
+        let modifiedBorder = theme.modification.color.withAlphaComponent(0.9)
+
+        NSGraphicsContext.saveGraphicsState()
+
+        for line in firstLine...lastLine {
+            guard
+                let change = result.lineKinds[line],
+                let charRange = ChangeTracker.characterRange(ofLine: line, in: string, includingTerminator: false),
+                let band = self.lineFragmentBand(forCharacterRange: charRange, layoutManager: layoutManager, textContainer: textContainer)
+            else { continue }
+
+            let bandRect = NSRect(x: 0, y: band.minY + originY, width: width, height: band.height)
+            guard bandRect.intersects(rect) else { continue }
+
+            (change.kind == .added ? addedFill : modifiedFill).setFill()
+            bandRect.fill()
+
+            (change.kind == .added ? addedBorder : modifiedBorder).setFill()
+            NSRect(x: borderX, y: bandRect.minY, width: borderWidth, height: bandRect.height).fill()
+        }
+
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+
+    /// The union of line-fragment rects for a character range, in text-container coordinates (before
+    /// the container-origin offset). Handles wrapped lines and empty (blank) lines; nil if none.
+    private func lineFragmentBand(forCharacterRange charRange: NSRange, layoutManager: NSLayoutManager, textContainer: NSTextContainer) -> NSRect? {
+
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
+
+        var band = NSRect.null
+        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { fragmentRect, _, _, _, _ in
+            band = band.union(fragmentRect)
+        }
+
+        if band.isNull || band.isEmpty {
+            // a blank line produces no glyphs → fall back to its own fragment rect
+            if glyphRange.location < layoutManager.numberOfGlyphs {
+                band = layoutManager.lineFragmentRect(forGlyphAt: glyphRange.location, effectiveRange: nil)
+            } else if layoutManager.extraLineFragmentTextContainer != nil {
+                band = layoutManager.extraLineFragmentRect
+            } else {
+                return nil
+            }
+        }
+
+        return (band.isNull || band.isEmpty) ? nil : band
+    }
+
+
     override func draw(_ dirtyRect: NSRect) {
-        
+
         super.draw(dirtyRect)
-        
+
         // draw page guide
         if self.showsPageGuide {
             let column = CGFloat(self.pageGuideColumn)
@@ -1017,9 +1110,74 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
                 NSGraphicsContext.restoreGraphicsState()
             }
         }
+
+        // original-text peek draws over the live glyphs (after super has rendered them)
+        if self.peeksChangedLines {
+            self.drawOriginalPeek(in: dirtyRect)
+        }
     }
-    
-    
+
+
+    /// Draws the original (pre-edit) text of each modified line in place of the current text, in the
+    /// deletion color. The live glyphs are covered with the theme background first, so there is no
+    /// overlap with neighboring lines — a clean, non-destructive peek (nothing touches the buffer).
+    private func drawOriginalPeek(in dirtyRect: NSRect) {
+
+        guard
+            let theme = self.theme,
+            let layoutManager = self.layoutManager,
+            let textContainer = self.textContainer,
+            (self.textStorage?.length ?? 0) <= 4_000_000,
+            let range = self.range(for: dirtyRect)
+        else { return }
+
+        let result = self.changeTracker.result(current: self.string, lineEnding: self.lineEnding.string)
+        guard !result.lineKinds.isEmpty else { return }
+
+        let string = self.string as NSString
+        let firstLine = self.lineNumber(at: range.location)
+        let lastLine = self.lineNumber(at: range.upperBound)
+        guard firstLine <= lastLine else { return }
+
+        let originY = self.textContainerOrigin.y
+        let textInset = self.textContainerOrigin.x + textContainer.lineFragmentPadding
+        let width = self.bounds.width
+        let oldColor = theme.deletion.color
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: self.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize),
+            .foregroundColor: oldColor,
+        ]
+
+        NSGraphicsContext.saveGraphicsState()
+
+        for line in firstLine...lastLine {
+            guard
+                let change = result.lineKinds[line], change.kind == .modified,
+                let oldText = change.oldText,
+                let charRange = ChangeTracker.characterRange(ofLine: line, in: string, includingTerminator: false),
+                let band = self.lineFragmentBand(forCharacterRange: charRange, layoutManager: layoutManager, textContainer: textContainer)
+            else { continue }
+
+            let bandRect = NSRect(x: 0, y: band.minY + originY, width: width, height: band.height)
+            guard bandRect.intersects(dirtyRect) else { continue }
+
+            // cover the current glyphs, keep a faint "changed" tint, mark with the opposite-color border
+            theme.background.color.setFill()
+            bandRect.fill()
+            oldColor.withAlphaComponent(0.09).setFill()
+            bandRect.fill()
+            oldColor.withAlphaComponent(0.9).setFill()
+            NSRect(x: 0, y: bandRect.minY, width: 3, height: bandRect.height).fill()
+
+            // draw the saved line text in place of the current one
+            NSAttributedString(string: oldText, attributes: attributes)
+                .draw(at: NSPoint(x: textInset, y: band.minY + originY))
+        }
+
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+
     override func scrollRangeToVisible(_ range: NSRange) {
         
         // scroll line by line if an arrow key is pressed
