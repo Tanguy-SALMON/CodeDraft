@@ -724,6 +724,7 @@ private struct InputArea: View {
     var isWaiting: Bool = false
 
     @FocusState private var isFocused: Bool
+    @State private var isExpanded = false
 
     private var isEmpty: Bool { self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var canSend: Bool { !self.isEmpty && !self.isWaiting }
@@ -740,19 +741,26 @@ private struct InputArea: View {
                 )
                 .font(.system(size: 11, design: .monospaced))
                 .textFieldStyle(.plain)
-                .lineLimit(1...8)
+                .lineLimit(self.isExpanded ? 6...40 : 1...8)
+                .frame(minHeight: self.isExpanded ? 200 : nil, alignment: .top)
                 .focused(self.$isFocused)
                 .onSubmit {
                     self.onSend()
                 }
 
-                Button {} label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { self.isExpanded.toggle() }
+                } label: {
+                    Image(systemName: self.isExpanded
+                          ? "arrow.down.right.and.arrow.up.left"
+                          : "arrow.up.left.and.arrow.down.right")
                         .imageScale(.small)
                         .foregroundStyle(.tertiary)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 1)
+                .help(self.isExpanded ? "Collapse input" : "Expand input")
             }
             .padding(.horizontal, 10)
             .padding(.top, 8)
