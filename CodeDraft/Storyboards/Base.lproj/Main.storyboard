@@ -870,7 +870,7 @@ Gw
                             <menuItem title="Draft" id="Drf-menu-item">
                                 <menu key="submenu" title="Draft" id="Drf-submenu">
                                     <items>
-                                        <menuItem title="Search Drafts…" keyEquivalent="K" id="Drf-search">
+                                        <menuItem title="Search Drafts…" keyEquivalent="k" id="Drf-search">
                                             <connections>
                                                 <action selector="showDraftSearch:" target="Ady-hI-5gd" id="Drf-search-act"/>
                                             </connections>
