@@ -26,6 +26,7 @@
 import SwiftUI
 import Combine
 import AppKit
+import Defaults
 
 
 // MARK: - Models
@@ -396,7 +397,7 @@ private struct SessionTabBar: View {
     var body: some View {
 
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
+            HStack(spacing: 5) {
                 ForEach(self.sessions) { session in
                     SessionTab(
                         label: session.label,
@@ -415,8 +416,10 @@ private struct SessionTabBar: View {
 
                 Spacer(minLength: 0)
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
         }
-        .frame(height: 30)
+        .frame(height: 34)
     }
 }
 
@@ -433,9 +436,9 @@ private struct AddTabButton: View {
         Button(action: self.action) {
             Image(systemName: "plus")
                 .imageScale(.small)
-                .frame(width: 28, height: 28)
+                .frame(width: 24, height: 24)
                 .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(self.isHovered ? Color.primary.opacity(0.06) : Color.clear)
                         .animation(.easeInOut(duration: 0.12), value: self.isHovered)
                 )
@@ -488,14 +491,24 @@ private struct SessionTab: View {
                 Color.clear.frame(width: 12, height: 12)
             }
         }
-        .padding(.horizontal, 8)
-        .frame(height: 30)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 0, style: .continuous)
-                .fill(self.isSelected ? Color.primary.opacity(0.06) : Color.clear)
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(.tint.opacity(self.isSelected ? 0.18 : 0))
                 .animation(.easeInOut(duration: 0.15), value: self.isSelected)
         )
-        .contentShape(Rectangle())
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Color.primary.opacity((self.isHovered && !self.isSelected) ? 0.06 : 0))
+                .animation(.easeInOut(duration: 0.12), value: self.isHovered)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(.tint.opacity(self.isSelected ? 0.30 : 0), lineWidth: 1)
+                .animation(.easeInOut(duration: 0.15), value: self.isSelected)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .onTapGesture(perform: self.onSelect)
         .onHover { self.isHovered = $0 }
     }
@@ -725,9 +738,24 @@ private struct InputArea: View {
 
     @FocusState private var isFocused: Bool
     @State private var isExpanded = false
+    @AppStorage(.theme) private var themeName: String
 
     private var isEmpty: Bool { self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var canSend: Bool { !self.isEmpty && !self.isWaiting }
+
+    /// The active theme's accent color, so the focus ring and send button match the app (not the
+    /// system blue).
+    private var accentNSColor: NSColor {
+        ((try? ThemeManager.shared.setting(name: self.themeName)) ?? Theme()).effectiveAccentColor
+    }
+    private var accent: Color { Color(nsColor: self.accentNSColor) }
+
+    /// A glyph color that stays legible on the accent fill, whatever its brightness.
+    private var onAccent: Color {
+        guard let rgb = self.accentNSColor.usingColorSpace(.sRGB) else { return .white }
+        let luminance = 0.299 * rgb.redComponent + 0.587 * rgb.greenComponent + 0.114 * rgb.blueComponent
+        return luminance > 0.6 ? Color.black.opacity(0.85) : Color.white
+    }
 
 
     var body: some View {
@@ -768,7 +796,7 @@ private struct InputArea: View {
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(
-                        self.isFocused ? Color.accentColor.opacity(0.35) : Color.clear,
+                        self.accent.opacity(self.isFocused ? 0.55 : 0),
                         lineWidth: 1
                     )
                     .animation(.easeInOut(duration: 0.15), value: self.isFocused)
@@ -797,14 +825,14 @@ private struct InputArea: View {
                         } else {
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(self.canSend ? Color.white : Color.secondary)
+                                .foregroundStyle(self.canSend ? self.onAccent : Color.secondary)
                                 .transition(.opacity.animation(.easeInOut(duration: 0.15)))
                         }
                     }
                     .frame(width: 20, height: 20)
                     .background(
                         Circle()
-                            .fill(self.canSend ? Color.accentColor : Color.primary.opacity(0.08))
+                            .fill(self.canSend ? AnyShapeStyle(self.accent) : AnyShapeStyle(Color.primary.opacity(0.08)))
                             .animation(.easeInOut(duration: 0.15), value: self.canSend)
                     )
                 }
