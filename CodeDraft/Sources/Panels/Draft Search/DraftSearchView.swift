@@ -394,6 +394,17 @@ private struct DraftResultRow: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
 
+                    // Fuzzy-match glyph: a muted `≈` tinted to the theme accent, shown only
+                    // when the result was found via a non-exact signal (stem / prefix / trigram).
+                    // The soft opacity transition prevents it from appearing harshly.
+                    if self.file.isFuzzyMatch {
+                        Text("≈")
+                            .font(.caption.weight(.light))
+                            .foregroundStyle(self.accent.opacity(0.65))
+                            .transition(.opacity)
+                            .accessibilityLabel(Text("fuzzy match", comment: "VoiceOver label for the ≈ glyph on fuzzy search results"))
+                    }
+
                     Spacer()
 
                     Text(self.file.modifiedAt, format: .relative(presentation: .named, unitsStyle: .narrow))
@@ -430,15 +441,23 @@ private struct DraftResultRow: View {
     }
 
 
-    /// Returns `string` with every occurrence of the query emphasized in the theme accent.
+    /// Returns `string` with every occurrence of the effective highlight term emphasized in
+    /// the theme accent.
+    ///
+    /// For exact/phrase matches the raw `query` is highlighted (preserving today's behavior).
+    /// For fuzzy matches `file.matchedTerm` is used instead, so the user sees *why* the row
+    /// matched — e.g. `build` highlighted when they typed `built`.
     private func highlighted(_ string: String, font: Font) -> AttributedString {
 
         var attributed = AttributedString(string)
 
-        guard !self.query.isEmpty else { return attributed }
+        // Use matchedTerm for fuzzy hits so the highlighted word is actually in the string;
+        // fall back to the raw query for exact/phrase matches.
+        let term = (self.file.isFuzzyMatch ? self.file.matchedTerm : nil) ?? self.query
+        guard !term.isEmpty else { return attributed }
 
         var searchRange = attributed.startIndex..<attributed.endIndex
-        while let range = attributed[searchRange].range(of: self.query, options: [.caseInsensitive, .diacriticInsensitive]) {
+        while let range = attributed[searchRange].range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) {
             attributed[range].foregroundColor = self.accent
             attributed[range].font = font.weight(.semibold)
             searchRange = range.upperBound..<attributed.endIndex
@@ -556,20 +575,29 @@ private extension View {
 
 #Preview("Draft Search — Results") {
     let model = DraftSearchView.Model()
-    model.input = "hello"
+    model.input = "built"
     model.results = [
+        // Exact/phrase hit — no ≈ glyph.
         .init(url: URL(fileURLWithPath: "/tmp/draft1.draft"),
-              title: "untitled",
-              snippet: "hello world this is a test draft…",
-              modifiedAt: Date(timeIntervalSinceNow: -7_200)),
+              title: "build setup",
+              snippet: "built the app first, then launched the debugger",
+              modifiedAt: Date(timeIntervalSinceNow: -7_200),
+              matchedTerm: nil,
+              isFuzzyMatch: false),
+        // Stem hit — ≈ glyph shown; snippet re-centered on the matched draft token `build`.
         .init(url: URL(fileURLWithPath: "/tmp/draft2.draft"),
-              title: "meeting notes",
-              snippet: "we said hello at the start of the meeting…",
-              modifiedAt: Date(timeIntervalSinceNow: -86_400)),
+              title: "dev notes",
+              snippet: "…run build_app.sh before opening Xcode…",
+              modifiedAt: Date(timeIntervalSinceNow: -86_400),
+              matchedTerm: "build",
+              isFuzzyMatch: true),
+        // Trigram hit — ≈ glyph shown; highlights matched term.
         .init(url: URL(fileURLWithPath: "/tmp/draft3.draft"),
-              title: "random thoughts",
-              snippet: "Hello — I was thinking about the project…",
-              modifiedAt: Date(timeIntervalSinceNow: -259_200)),
+              title: "staging url",
+              snippet: "STAGING_URL=https://api.example.com/graphql",
+              modifiedAt: Date(timeIntervalSinceNow: -259_200),
+              matchedTerm: "building",
+              isFuzzyMatch: true),
     ]
     model.selection = model.results.first?.id
     return DraftSearchView(model: model)

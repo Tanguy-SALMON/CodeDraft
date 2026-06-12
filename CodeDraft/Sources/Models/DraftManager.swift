@@ -46,11 +46,24 @@ import Foundation
         /// Human-readable title derived from the filename: the date prefix and `.txt` suffix are stripped.
         var title: String
 
-        /// First ~120 characters of the file's content with whitespace collapsed to single spaces.
+        /// First ~120 characters of the file's content with whitespace collapsed to single spaces,
+        /// or re-centered around `matchedTerm` when a fuzzy signal located the evidence.
         var snippet: String
 
         /// Last-modification date of the file, used for descending sort order.
         var modifiedAt: Date
+
+        /// The draft-side token that earned the ensemble score for this result — e.g. `build`
+        /// when the query was `built` (stem match).  `nil` for exact/phrase matches and recents.
+        ///
+        /// Transient: not persisted; set by `DraftSearchIndex.drafts(matching:)` each call.
+        var matchedTerm: String? = nil
+
+        /// `true` when the highest-scoring signal for this result was non-exact (stem, prefix,
+        /// or trigram) — drives the `≈` fuzzy glyph in `DraftResultRow`.
+        ///
+        /// Transient: not persisted; set by `DraftSearchIndex.drafts(matching:)` each call.
+        var isFuzzyMatch: Bool = false
 
         /// `Identifiable` conformance — the URL uniquely identifies each file.
         var id: URL { self.url }
@@ -356,12 +369,76 @@ import Foundation
 /// An actor that lists, caches, and searches the draft archive off the main thread.
 ///
 /// The directory is re-listed on every call — cheap even for thousands of files — but all
-/// per-file work (title parsing, snippet building, and full-content reads for searching)
-/// is cached and reused as long as the file's modification date is unchanged. Entries of
-/// deleted files are evicted on the next listing.
+/// per-file work (title parsing, snippet building, full-content reads, and ensemble token
+/// indexes) is cached and reused as long as the file's modification date is unchanged.
+/// Entries of deleted files are evicted on the next listing.
+///
+/// ## Ensemble Ranking (v1)
+///
+/// `drafts(matching:in:)` replaces the former two-bucket exact search with a weighted
+/// ensemble of four complementary signals.  Named constants (see below) let you tune a
+/// single number at a time; S1–S7 of PRP 26 are the fixed acceptance bar.
 private actor DraftSearchIndex {
 
-    // MARK: Private Structs
+    // MARK: - Scoring Constants
+
+    /// Weight applied when a query token equals a draft token exactly.
+    private static let exactWeight: Double   = 1.0
+
+    /// Weight applied when a query token (≥ `prefixMinLength` chars) is a prefix of a draft token.
+    private static let prefixWeight: Double  = 0.9
+
+    /// Weight applied when the lemma of a query token matches the lemma of a draft token.
+    private static let stemWeight: Double    = 0.8
+
+    /// Weight applied when a draft token is a single-typo (Damerau distance ≤ 1) neighbor of
+    /// the query token. Sits just below `stemWeight`: a one-character typo is a strong signal,
+    /// stronger than a partial trigram overlap, so typos surface even when trigram overlap is
+    /// low (a transposition shares few trigrams — see `DraftTokenizer.isTypoNeighbor`).
+    private static let typoWeight: Double    = 0.75
+
+    /// Maximum weight applied by the trigram tier (scaled by the overlap coefficient).
+    private static let trigramWeight: Double = 0.7
+
+    /// Trigram overlap coefficient below which the trigram signal is discarded (kills noise
+    /// like `translation` / `transaction` at ≈ 0.56 while keeping `translate` at ≈ 0.86).
+    private static let trigramGate: Double   = 0.5
+
+    /// Drafts scoring below this floor are excluded from results so a garbage query never
+    /// returns the whole archive faintly ranked.
+    private static let scoreFloor: Double    = 0.45
+
+    /// Multiplicative boost applied to the per-draft score when the best matching evidence
+    /// is found in the draft's title rather than its body.
+    private static let titleBoost: Double    = 1.15
+
+    /// Additive bonus applied when the raw (normalized) query appears as a literal substring
+    /// of the title or content.  This preserves today's exact-match semantics as the strict
+    /// top of the ranking — exact/phrase hits always outrank purely fuzzy ones.
+    private static let phraseBonus: Double   = 0.2
+
+    /// Minimum query-token character length for the prefix-match signal to apply.
+    private static let prefixMinLength: Int  = 3
+
+
+    // MARK: - Private Structs
+
+    /// Per-token trigram data precomputed at index time.
+    private struct TokenIndex {
+
+        /// Full normalized token set (whole identifiers + subword parts).
+        var tokens: Set<String>
+
+        /// Lemma set: one stem per normalized token (identity fallback when no lemma).
+        var stems: Set<String>
+
+        /// Per-token trigram sets — keyed on the normalized token.
+        var trigramMap: [String: Set<String>]
+
+        /// Union of all token trigram sets — used as a fast prefilter at query time.
+        var trigramSuperset: Set<String>
+    }
+
 
     /// A cached per-file record, valid while `draft.modifiedAt` matches the file on disk.
     private struct Entry {
@@ -370,15 +447,21 @@ private actor DraftSearchIndex {
 
         /// Full file content, loaded lazily on the first content search.
         var content: String?
+
+        /// Ensemble token index for the title (built eagerly when the entry is refreshed).
+        var titleIndex: TokenIndex
+
+        /// Ensemble token index for the body (built lazily alongside `content`).
+        var bodyIndex: TokenIndex?
     }
 
 
-    // MARK: Private Properties
+    // MARK: - Private Properties
 
     private var entries: [URL: Entry] = [:]
 
 
-    // MARK: Methods
+    // MARK: - Methods
 
     /// Returns all drafts in `directory`, sorted by modification date descending.
     func allDrafts(in directory: URL) -> [DraftManager.DraftFile] {
@@ -387,37 +470,203 @@ private actor DraftSearchIndex {
     }
 
 
-    /// Returns drafts matching `query`: title matches first, then content matches whose
-    /// snippet is rewritten to show the context around the first occurrence.
+    /// Returns drafts matching `query` using the ensemble ranking model, sorted by
+    /// (score descending, `modifiedAt` descending).
     ///
-    /// Returns `[]` early when the surrounding task is cancelled.
+    /// Exact/phrase matches always outrank fuzzy hits (phrase bonus).  Drafts scoring
+    /// below `scoreFloor` are excluded.  Returns `[]` early when the surrounding task
+    /// is cancelled.
+    ///
+    /// Each returned `DraftFile` has `matchedTerm` and `isFuzzyMatch` set so the UI can
+    /// highlight the correct token and display the `≈` fuzzy glyph where appropriate.
     func drafts(matching query: String, in directory: URL) -> [DraftManager.DraftFile] {
 
-        var titleMatches: [DraftManager.DraftFile] = []
-        var contentMatches: [DraftManager.DraftFile] = []
+        let allDrafts = self.refresh(in: directory)
 
-        for draft in self.refresh(in: directory) {
-            // Bail out promptly when the caller has already moved on to a newer query.
+        // 1. Tokenize the query with the SAME pipeline used at index time.
+        let queryTokens = DraftTokenizer.tokens(in: query)
+        guard !queryTokens.isEmpty else { return [] }
+
+        let normalizedQuery = DraftTokenizer.normalize(query)
+
+        // Build per-query-token data once.
+        let queryTokenData: [(token: String, stem: String, trigrams: Set<String>)] = queryTokens.map { qt in
+            (token: qt,
+             stem: DraftTokenizer.stem(qt),
+             trigrams: DraftTokenizer.trigrams(of: qt))
+        }
+        let queryTrigramSuperset: Set<String> = queryTokenData.reduce(into: Set()) { $0.formUnion($1.trigrams) }
+
+        // Accumulate scored results.
+        var scored: [(draft: DraftManager.DraftFile, score: Double)] = []
+        scored.reserveCapacity(allDrafts.count)
+
+        for draft in allDrafts {
+            // Bail out promptly when the caller has moved on to a newer query.
             guard !Task.isCancelled else { return [] }
 
-            if draft.title.localizedCaseInsensitiveContains(query) {
-                titleMatches.append(draft)
+            guard let entry = self.entries[draft.url] else { continue }
+
+            // 2. Trigram prefilter: skip drafts whose superset shares nothing with the query.
+            let bodyIndex = self.bodyIndex(for: draft)
+            let combinedSuperset = entry.titleIndex.trigramSuperset.union(bodyIndex.trigramSuperset)
+            guard !combinedSuperset.isDisjoint(with: queryTrigramSuperset) else { continue }
+
+            // 3. Score each query token against this draft's token indexes.
+            var tokenScores: [Double] = []
+            var bestScore: Double = 0
+            var bestToken: String? = nil
+            var bestIsExact = true
+
+            for qd in queryTokenData {
+                let (score, draftToken, isExact) = Self.scoreQueryToken(
+                    qd,
+                    againstTitle: entry.titleIndex,
+                    body: bodyIndex
+                )
+                tokenScores.append(score)
+                if score > bestScore {
+                    bestScore = score
+                    bestToken = draftToken
+                    bestIsExact = isExact
+                }
+            }
+
+            // 4. Per-draft score = mean of per-query-token scores.
+            let meanScore = tokenScores.isEmpty ? 0 : tokenScores.reduce(0, +) / Double(tokenScores.count)
+            guard meanScore > 0 else { continue }
+
+            // Title boost: multiply when the best evidence sits in the title.
+            let isInTitle: Bool
+            if let best = bestToken {
+                isInTitle = entry.titleIndex.tokens.contains(best)
+                    || entry.titleIndex.stems.contains(DraftTokenizer.stem(best))
             } else {
-                // Read content (cached) only for files that did not match by title.
-                let content = self.content(for: draft)
-                if let range = content.range(of: query, options: .caseInsensitive, locale: .current) {
-                    var match = draft
-                    match.snippet = Self.snippet(of: content, around: range)
-                    contentMatches.append(match)
+                isInTitle = false
+            }
+
+            var finalScore = isInTitle ? meanScore * Self.titleBoost : meanScore
+
+            // Phrase bonus: exact literal substring of title or content preserves today's semantics.
+            let content = self.content(for: draft)
+            let phraseInTitle = DraftTokenizer.normalize(draft.title).contains(normalizedQuery)
+            let phraseInBody  = DraftTokenizer.normalize(content).contains(normalizedQuery)
+            let isPhrase = phraseInTitle || phraseInBody
+            if isPhrase {
+                finalScore += Self.phraseBonus
+            }
+
+            // 5. Apply score floor.
+            guard finalScore >= Self.scoreFloor else { continue }
+
+            // Build the result draft with transient match metadata.
+            var result = draft
+
+            if isPhrase || bestIsExact {
+                // Exact or phrase path — highlight the raw query; no fuzzy glyph.
+                result.isFuzzyMatch = false
+                result.matchedTerm = nil
+                // Re-center snippet around the literal query occurrence.
+                if phraseInBody, !phraseInTitle,
+                   let range = content.range(of: normalizedQuery, options: [.caseInsensitive, .diacriticInsensitive]) {
+                    result.snippet = Self.snippet(of: content, around: range)
+                } else if let range = content.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) {
+                    result.snippet = Self.snippet(of: content, around: range)
+                }
+            } else {
+                // Fuzzy path (stem / prefix / trigram) — show the matched draft token.
+                result.isFuzzyMatch = true
+                result.matchedTerm = bestToken
+
+                // Re-center snippet around the first occurrence of matchedTerm in the body.
+                if let term = bestToken,
+                   let range = content.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) {
+                    result.snippet = Self.snippet(of: content, around: range)
+                }
+            }
+
+            scored.append((draft: result, score: finalScore))
+        }
+
+        // 6. Sort by (score desc, modifiedAt desc) and return.
+        scored.sort {
+            if $0.score != $1.score { return $0.score > $1.score }
+            return $0.draft.modifiedAt > $1.draft.modifiedAt
+        }
+
+        return scored.map(\.draft)
+    }
+
+
+    // MARK: - Private Methods — Scoring
+
+    /// Returns the per-query-token score, the winning draft-side token, and whether the
+    /// winning signal was exact (true) or fuzzy (false).
+    ///
+    /// The score is the maximum over all applicable signals so each token is described once,
+    /// not double-counted.
+    private static func scoreQueryToken(
+        _ qd: (token: String, stem: String, trigrams: Set<String>),
+        againstTitle titleIdx: TokenIndex,
+        body bodyIdx: TokenIndex
+    ) -> (score: Double, draftToken: String?, isExact: Bool) {
+
+        var bestScore: Double = 0
+        var bestToken: String? = nil
+        var bestIsExact = false
+
+        // Helper: update the running best if the candidate scores higher.
+        func consider(score: Double, token: String, isExact: Bool) {
+            if score > bestScore {
+                bestScore = score
+                bestToken = token
+                bestIsExact = isExact
+            }
+        }
+
+        // Check both indexes; title tokens are also visible in body for now.
+        for idx in [titleIdx, bodyIdx] {
+
+            // Exact match.
+            if idx.tokens.contains(qd.token) {
+                consider(score: exactWeight, token: qd.token, isExact: true)
+                continue  // Exact is the ceiling — no need to check lower signals for this token.
+            }
+
+            // Prefix match (query token ≥ prefixMinLength is a prefix of some draft token).
+            if qd.token.count >= prefixMinLength {
+                for draftToken in idx.tokens where draftToken.hasPrefix(qd.token) {
+                    consider(score: prefixWeight, token: draftToken, isExact: false)
+                }
+            }
+
+            // Stem match (lemma of query equals lemma of a draft token).
+            if idx.stems.contains(qd.stem) {
+                // Find a representative draft token that shares the stem.
+                let draftToken = idx.tokens.first { DraftTokenizer.stem($0) == qd.stem } ?? qd.stem
+                consider(score: stemWeight, token: draftToken, isExact: false)
+            }
+
+            // Trigram + typo matches. The trigram tier catches derivation and fuzzy suffixes;
+            // the typo tier (Damerau distance ≤ 1) catches transposition/substitution typos
+            // that share too few trigrams to clear the gate (e.g. `transalte` → `translate`).
+            for (draftToken, draftGrams) in idx.trigramMap {
+                let ov = DraftTokenizer.overlap(qd.trigrams, draftGrams)
+                if ov >= trigramGate {
+                    consider(score: trigramWeight * ov, token: draftToken, isExact: false)
+                }
+                // Only worth a (bounded) edit-distance check on plausibly-similar candidates.
+                if ov >= 0.3, DraftTokenizer.isTypoNeighbor(qd.token, draftToken) {
+                    consider(score: typoWeight, token: draftToken, isExact: false)
                 }
             }
         }
 
-        return titleMatches + contentMatches
+        return (bestScore, bestToken, bestIsExact)
     }
 
 
-    // MARK: Private Methods
+    // MARK: - Private Methods — Cache
 
     /// Re-lists the archive directory, migrating legacy `.txt` files and reusing cached
     /// per-file records whose modification date is unchanged.
@@ -456,11 +705,14 @@ private actor DraftSearchIndex {
                 entry = cached
             } else {
                 let basename = url.deletingPathExtension().lastPathComponent
+                let title = Self.titleFromBasename(basename)
                 let draft = DraftManager.DraftFile(url: url,
-                                                   title: Self.titleFromBasename(basename),
+                                                   title: title,
                                                    snippet: Self.snippetFromFile(at: url),
                                                    modifiedAt: modifiedAt)
-                entry = Entry(draft: draft)
+                // Build the title token index eagerly — it's cheap.
+                let titleIdx = Self.buildTokenIndex(for: title)
+                entry = Entry(draft: draft, titleIndex: titleIdx)
             }
 
             refreshed[url] = entry
@@ -490,7 +742,51 @@ private actor DraftSearchIndex {
     }
 
 
-    // MARK: Private Helpers
+    /// Returns the body `TokenIndex` for `draft`, building and caching it on first access.
+    ///
+    /// The body index is lazily built alongside the `content` load so both heavy reads
+    /// happen in one pass.  Invalidation is mtime-guarded, exactly like `content`.
+    @discardableResult
+    private func bodyIndex(for draft: DraftManager.DraftFile) -> TokenIndex {
+
+        if let entry = self.entries[draft.url],
+           entry.draft.modifiedAt == draft.modifiedAt,
+           let idx = entry.bodyIndex {
+            return idx
+        }
+
+        let text = self.content(for: draft)
+        let idx = Self.buildTokenIndex(for: text)
+        self.entries[draft.url]?.bodyIndex = idx
+        return idx
+    }
+
+
+    // MARK: - Private Helpers — Index Building
+
+    /// Builds a `TokenIndex` from a raw string using `DraftTokenizer`.
+    private static func buildTokenIndex(for text: String) -> TokenIndex {
+
+        let tokenList = DraftTokenizer.tokens(in: text)
+        let tokenSet = Set(tokenList)
+        let stemSet = Set(tokenList.map { DraftTokenizer.stem($0) })
+
+        var trigramMap: [String: Set<String>] = [:]
+        trigramMap.reserveCapacity(tokenSet.count)
+        for token in tokenSet {
+            trigramMap[token] = DraftTokenizer.trigrams(of: token)
+        }
+
+        let superset = trigramMap.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+
+        return TokenIndex(tokens: tokenSet,
+                          stems: stemSet,
+                          trigramMap: trigramMap,
+                          trigramSuperset: superset)
+    }
+
+
+    // MARK: - Private Helpers — Display
 
     /// Derives a human-readable title from a draft filename's basename (no extension).
     ///
