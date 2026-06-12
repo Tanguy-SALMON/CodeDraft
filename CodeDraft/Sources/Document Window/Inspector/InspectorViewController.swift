@@ -113,7 +113,10 @@ final class InspectorViewController: NSTabViewController {
     private func applyThemeSelectionColor() {
 
         let theme = (try? ThemeManager.shared.setting(name: UserDefaults.standard[.theme])) ?? Theme()
-        (self.tabView as? InspectorTabView)?.selectionColor = theme.effectiveAccentColor
+        let tabView = self.tabView as? InspectorTabView
+        tabView?.selectionColor = theme.effectiveAccentColor
+        // match the editor: the inspector chrome should use the theme background, not system black
+        tabView?.backgroundColor = theme.background.color
     }
     
     

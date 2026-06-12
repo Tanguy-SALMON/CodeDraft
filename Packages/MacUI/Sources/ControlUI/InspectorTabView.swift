@@ -39,6 +39,13 @@ public final class InspectorTabView: NSTabView {
     }
 
 
+    /// The background fill of the whole tab view (chrome + content gutter). When `nil`, transparent.
+    public var backgroundColor: NSColor? {
+
+        didSet { self.layer?.backgroundColor = self.backgroundColor?.cgColor }
+    }
+
+
     // MARK: Private Properties
 
     private let segmentedControl: NSSegmentedControl
@@ -82,13 +89,15 @@ public final class InspectorTabView: NSTabView {
     // MARK: Tab View Methods
     
     public override var contentRect: NSRect {
-        
-        // take off control space
-        let offset = self.safeAreaInsets.top + self.segmentedControl.frame.height
+
+        // take off the control space — but only when the segmented control is shown (it is hidden
+        // when there is a single pane, so the content fills the whole inspector)
+        let controlHeight = self.segmentedControl.isHidden ? 0 : self.segmentedControl.frame.height
+        let offset = self.safeAreaInsets.top + controlHeight
         var rect = self.bounds
         rect.origin.y = offset
         rect.size.height -= offset
-        
+
         return rect
     }
     
@@ -129,9 +138,12 @@ public final class InspectorTabView: NSTabView {
     
     /// Updates the private control every time when the line-up of tab items changed.
     private func rebuildSegmentedControl() {
-        
+
+        // a single-pane inspector needs no switcher — hide it so the content fills the whole area
+        self.segmentedControl.isHidden = self.numberOfTabViewItems <= 1
+
         self.segmentedControl.segmentCount = self.numberOfTabViewItems
-        
+
         for (segment, item) in self.tabViewItems.enumerated() {
             self.segmentedControl.setImage(item.image, forSegment: segment)
             self.segmentedControl.setToolTip(item.label, forSegment: segment)
