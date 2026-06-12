@@ -28,7 +28,7 @@ import Foundation
 
 // MARK: -
 
-/// Manages a persistent archive of document drafts written to `~/.local/CotEditor/Drafts/`.
+/// Manages a persistent archive of document drafts written to `~/.local/CodeDraft/Drafts/`.
 ///
 /// Each draft is stored as a plain-UTF-8 `.draft` file named with a timestamp and sanitized title,
 /// allowing chronological sorting and lightweight search without any database. Legacy `.txt`
@@ -76,8 +76,14 @@ import Foundation
 
     // MARK: Private Properties
 
-    /// Root archive directory: `~/.local/CotEditor/Drafts/`.
+    /// Root archive directory: `~/.local/CodeDraft/Drafts/`.
     private nonisolated let archiveDirectory: URL = FileManager.default
+        .homeDirectoryForCurrentUser
+        .appending(path: ".local/CodeDraft/Drafts", directoryHint: .isDirectory)
+
+    /// Legacy archive directory (pre-rename). Its contents are migrated into
+    /// `archiveDirectory` once on first launch so the rename never loses drafts.
+    private nonisolated let legacyArchiveDirectory: URL = FileManager.default
         .homeDirectoryForCurrentUser
         .appending(path: ".local/CotEditor/Drafts", directoryHint: .isDirectory)
 
@@ -98,7 +104,39 @@ import Foundation
 
     // MARK: Initialization
 
-    private init() {}
+    private init() {
+
+        self.migrateLegacyStoreIfNeeded()
+    }
+
+
+    /// Moves drafts from the pre-rename `~/.local/CotEditor/Drafts/` into the current
+    /// `~/.local/CodeDraft/Drafts/` exactly once, so renaming the store loses nothing.
+    private func migrateLegacyStoreIfNeeded() {
+
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: self.legacyArchiveDirectory.path) else { return }
+
+        try? fileManager.createDirectory(at: self.archiveDirectory, withIntermediateDirectories: true)
+
+        let legacyFiles = (try? fileManager.contentsOfDirectory(
+            at: self.legacyArchiveDirectory,
+            includingPropertiesForKeys: nil,
+            options: .skipsHiddenFiles
+        )) ?? []
+
+        for file in legacyFiles {
+            let destination = self.archiveDirectory.appending(component: file.lastPathComponent, directoryHint: .notDirectory)
+            guard !fileManager.fileExists(atPath: destination.path) else { continue }
+            try? fileManager.moveItem(at: file, to: destination)
+        }
+
+        // Remove the legacy directory once it is empty.
+        if let remaining = try? fileManager.contentsOfDirectory(at: self.legacyArchiveDirectory, includingPropertiesForKeys: nil),
+           remaining.isEmpty {
+            try? fileManager.removeItem(at: self.legacyArchiveDirectory)
+        }
+    }
 
 
     // MARK: Public Methods
