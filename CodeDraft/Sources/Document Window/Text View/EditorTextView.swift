@@ -816,6 +816,13 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
         reformatItem.image = NSImage(systemSymbolName: "wand.and.stars",
                                      accessibilityDescription: reformatItem.title)
 
+        // Become the menu's delegate so we get one more prune in the menu's own update
+        // pass — AutoFill is injected even later than `willOpenMenu`, so the view hooks
+        // alone miss it. Only claim the delegate if nothing else owns it.
+        if menu.delegate == nil {
+            menu.delegate = self
+        }
+
         return menu
     }
 
@@ -1679,6 +1686,19 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
 
 
 // MARK: - Text Find
+
+extension EditorTextView: NSMenuDelegate {
+
+    /// Final prune of the contextual menu in its own update pass, catching the
+    /// AutoFill submenu AppKit injects after the view-level `willOpenMenu` hook.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+
+        // Only the contextual menu has us as its delegate; prune it on every update.
+        guard menu.delegate === self else { return }
+        self.pruneSystemMenuItems(from: menu)
+    }
+}
+
 
 extension EditorTextView: TextFinderClient {
     
