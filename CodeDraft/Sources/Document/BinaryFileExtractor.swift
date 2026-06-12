@@ -110,6 +110,10 @@ struct BinaryFileExtractor {
                     return successResult(in: destination)
                 }
                 return await writeBinaryDump(url: url, destination: destination, label: "binary")
+            case .gitObject:
+                // Git objects are decompressed inline by DocumentController and never routed here;
+                // if one slips through (decompression failed upstream), fall back to a hex dump.
+                return await writeBinaryDump(url: url, destination: destination, label: "git object")
             case .text:
                 return successResult(in: destination)
         }

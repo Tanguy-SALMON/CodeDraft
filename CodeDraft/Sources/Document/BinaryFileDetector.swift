@@ -88,19 +88,25 @@ enum BinaryKind: Equatable {
     /// Audio/video file detected via binary-ratio test or leading null byte
     case unknownBinary
 
+    /// A git loose object (zlib-compressed `.git/objects/xx/…`); decompressed in-place, not folder-extracted.
+    case gitObject
+
     /// The file passes all three layers as readable text
     case text
 
 
     // MARK: Derived Properties
 
-    /// Whether this kind is extractable/transformable into text content.
+    /// Whether this kind is extractable/transformable into text content via the folder extractor.
+    ///
+    /// `.gitObject` is intentionally excluded: it is decompressed inline to a single temp file rather
+    /// than extracted into a sibling `.extracted/` folder (which would pollute the `.git` store).
     var isExtractable: Bool {
 
         switch self {
             case .zip, .pdf, .gzip, .bzip2, .tar, .sevenZip, .rar, .xar, .image, .unknownBinary:
                 true
-            case .text:
+            case .gitObject, .text:
                 false
         }
     }
@@ -141,6 +147,13 @@ enum BinaryFileDetector {
             // placeholder with no bytes): fall back to the filename extension so archives still route
             // to extraction (the extractor's subprocess materializes the file) instead of a hex dump.
             return kindFromExtension(url) ?? .unknownBinary
+        }
+
+        // Git loose object — zlib stream that decompresses to a `<type> <size>\0` header.
+        // Checked before the magic/ratio layers: its high-entropy bytes can slip past the binary-ratio
+        // test and get mis-decoded as Latin-1 garbage on the text path.
+        if GitObjectReader.looksLikeGitObject(header: header) {
+            return .gitObject
         }
 
         // Layer 1 — magic bytes

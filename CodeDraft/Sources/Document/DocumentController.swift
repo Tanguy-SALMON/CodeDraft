@@ -109,9 +109,17 @@ protocol AdditionalDocumentPreparing: NSDocument {
         // the existing `checkOpeningSafetyOfDocument` would reject the file with an error dialog.
         if url.isFileURL {
             let binaryKind = BinaryFileDetector.classify(url)
-            if binaryKind.isExtractable {
+            if binaryKind == .gitObject {
+                Logger.drop.notice("git object open: \(url.lastPathComponent, privacy: .public)")
+                if let opened = try await self.openGitObject(url, display: displayDocument) {
+                    return opened
+                }
+                // Decompression failed unexpectedly — fall back to the binary extractor below.
+            }
+            if binaryKind.isExtractable || binaryKind == .gitObject {
                 Logger.drop.notice("binary extract: \(url.lastPathComponent, privacy: .public) kind=\(String(describing: binaryKind), privacy: .public)")
-                let directoryDocument = try await self.openBinaryFile(url, kind: binaryKind, display: displayDocument)
+                let kind: BinaryKind = (binaryKind == .gitObject) ? .unknownBinary : binaryKind
+                let directoryDocument = try await self.openBinaryFile(url, kind: kind, display: displayDocument)
                 Logger.drop.notice("binary extract done: \(url.lastPathComponent, privacy: .public)")
                 return (directoryDocument, false)
             }
@@ -488,6 +496,33 @@ protocol AdditionalDocumentPreparing: NSDocument {
         }
 
         return directoryDoc
+    }
+
+
+    /// Handles a git loose object: decompresses it to readable text in a temp file and opens that file.
+    ///
+    /// Unlike `openBinaryFile`, this does **not** extract into a sibling `.extracted/` folder — that
+    /// would write inside the `.git` store. The decompressed text goes to a temp file instead, opened
+    /// as a normal document (with proper encoding/syntax handling and no line-ending alert).
+    ///
+    /// - Returns: The opened document tuple, or `nil` if decompression/parsing failed (caller falls back).
+    private func openGitObject(_ url: URL, display: Bool) async throws -> (NSDocument, Bool)? {
+
+        // Decompress + render off the main thread.
+        let rendered = await Task.detached(priority: .userInitiated) {
+            (try? Data(contentsOf: url)).flatMap { GitObjectReader.render(compressed: $0, sourceURL: url) }
+        }.value
+
+        guard let rendered else { return nil }
+
+        // Write the readable text to a temp file and open it as an ordinary document.
+        let directory = FileManager.default.temporaryDirectory.appending(component: "CodeDraft-GitObjects", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let tempURL = directory.appending(component: rendered.filename)
+        try rendered.text.write(to: tempURL, atomically: true, encoding: .utf8)
+
+        let (document, _) = try await super.openDocument(withContentsOf: tempURL, display: display)
+        return (document, false)
     }
 
 
