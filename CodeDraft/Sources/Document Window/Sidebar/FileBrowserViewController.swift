@@ -207,6 +207,12 @@ final class FileBrowserViewController: NSViewController, NSMenuItemValidation {
             NSMenuItem(title: String(localized: "Show in Finder", table: "Document", comment: "menu item label"),
                        systemImage: "finder",
                        action: #selector(showInFinder)),
+            NSMenuItem(title: String(localized: "Copy Path", table: "Document", comment: "menu item label"),
+                       systemImage: "document.on.clipboard",
+                       action: #selector(copyPath)),
+            NSMenuItem(title: String(localized: "Copy Relative Path", table: "Document", comment: "menu item label"),
+                       systemImage: "document.on.clipboard",
+                       action: #selector(copyRelativePath)),
             .separator(),
             
             NSMenuItem(title: String(localized: "Open in New Window", table: "Document", comment: "menu item label"),
@@ -400,7 +406,13 @@ final class FileBrowserViewController: NSViewController, NSMenuItemValidation {
                 
             case #selector(showInFinder):
                 menuItem.isHidden = self.targetRows(for: menuItem).isEmpty
-                
+
+            case #selector(copyPath):
+                menuItem.isHidden = self.targetRows(for: menuItem).isEmpty
+
+            case #selector(copyRelativePath):
+                menuItem.isHidden = self.targetRows(for: menuItem).isEmpty || self.document.fileURL == nil
+
             case #selector(openWithExternalEditor):
                 menuItem.isHidden = !self.targetNodes(for: menuItem).contains { !$0.file.isFolder }
                 
@@ -453,8 +465,34 @@ final class FileBrowserViewController: NSViewController, NSMenuItemValidation {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects(fileURLs as [NSURL])
     }
-    
-    
+
+
+    /// Copies the absolute filesystem paths of the target items to the pasteboard.
+    @IBAction func copyPath(_ sender: Any?) {
+
+        let paths = self.targetNodes(for: sender).map { $0.file.fileURL.path(percentEncoded: false) }
+
+        guard !paths.isEmpty else { return }
+
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(paths.joined(separator: "\n"), forType: .string)
+    }
+
+
+    /// Copies the paths of the target items relative to the project root to the pasteboard.
+    @IBAction func copyRelativePath(_ sender: Any?) {
+
+        guard let rootURL = self.document.fileURL else { return }
+
+        let paths = self.targetNodes(for: sender).map { $0.file.fileURL.path(relativeTo: rootURL) }
+
+        guard !paths.isEmpty else { return }
+
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(paths.joined(separator: "\n"), forType: .string)
+    }
+
+
     /// Prompts for confirmation and deletes the target items.
     @IBAction func delete(_ sender: Any?) {
         
