@@ -29,8 +29,39 @@ When the user pastes a snippet of code into a new/empty document, automatically:
 
 Goal: paste code → it's instantly a named, saved, syntax-highlighted, runnable draft with zero clicks.
 
+if no title set, set as name the first 100 chrarect of the fiel, noeed to remove return likne, special character and so. Unix form, no space replace spnace with  - sign
+
+
 ## Repack button — recompress extracted documents
 After opening a PDF/Office file via decompression (PRP #11 Smart Binary Open, PRP #15 Office Extraction), the user edits the readable text. Add a **Repack** button/action that recompresses the edited content back into the original container format (docx/xlsx/pptx/pdf/zip) and saves it. Must preserve the original archive structure and only swap the edited parts.
+
+## AI Chat — auto-resume on quota reset (PRP #20 follow-up)
+When the Claude Code CLI hits its **usage/quota limit**, its error/alert states the **time the quota resets**. Instead of leaving the coding task dead until the user notices:
+1. **Parse the reset time** from the quota-limit message the CLI returns (the AI chat panel already streams CLI events — see the `switch event` in `DocumentInspectorView.swift`).
+2. **Show a countdown** ("minuteur") in the chat panel: surface the reset time and a live timer counting down to it, so the user knows exactly when work can continue.
+3. **Auto-relaunch at reset** — when the timer fires, automatically re-send the pending prompt / resume the interrupted coding task (with the same context/working directory), so the session picks back up unattended.
+4. **Safe & cancellable** — let the user cancel the scheduled resume; don't fire if the app/document closed; one retry, then surface a clear failure rather than looping.
+
+Goal: a quota limit becomes a self-healing pause — the chat shows when it'll resume and relaunches the task itself the moment the quota is back.
+
+## AI Chat — full Claude Code command surface + smart autocompletion (PRP #20 follow-up)
+The chat box should expose the **full Claude Code feature set**, not just plain prompts — every slash command the CLI supports (`/context`, `/cost`, `/clear`, `/compact`, `/model`, `/resume`, `/help`, etc.) should work from the panel and render its output natively.
+1. **All slash commands** — enumerate what the installed CLI supports (ideally query it dynamically rather than hard-coding) and route `/…` input through to the CLI, displaying results inline (e.g. `/context` shows the usage breakdown, `/cost` the spend).
+2. **Smart autocompletion** — as the user types `/`, show a live, filtered popup of available commands with descriptions; arrow-key + Tab/Enter to complete. Extend to argument completion where it makes sense (e.g. `/model` → model list, file/path args → fuzzy file picker).
+3. **Discoverable** — the popup doubles as in-panel documentation, so the user never has to leave the editor to remember a command.
+4. **Keep in sync** — derive the command list from the CLI version actually installed, so new commands appear automatically after a CLI update.
+
+Goal: the chat box becomes a first-class Claude Code terminal — every command available, with fast autocompletion so they're effortless to reach.
+
+## Unify history across builds — single on-disk history file (KISS)
+Every fresh compile/build starts with an **empty history** — it doesn't inherit the previous build's (whatever is stored per-app-container, e.g. UserDefaults, is effectively reset between local builds). Annoying when iterating: each rebuild forgets what you typed last time.
+
+**The idea (KISS):** keep history in **one plain file at a fixed path in `$HOME`**, outside the app container, so every build reads/writes the same file and shares one continuous history.
+1. **Fixed location** — e.g. `~/.local/share/codedraft/history` (or `~/.local/codedraft/.history`), created on first use; never tied to the build/container.
+2. **Simple append-only format** — mirror zsh's `.zhistory`: one entry per line, append on add, read on launch. No DB, no migration logic.
+3. **Drop-in** — back the existing history (command bar / prompt / search input — whichever loses state) with this file instead of UserDefaults; trivial load-on-start, append-on-submit, cap to last N lines.
+
+Goal: history survives every rebuild because it lives in a single user-level file, not the app's per-build storage. Small, easy change.
 
 ## Premium icons + muted animations in Settings
 Replace the settings tab icons with more distinctive/weird premium icons. Add muted hover animations and an idle animation. The Settings window should feel premium.
