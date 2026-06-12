@@ -1010,41 +1010,32 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
         guard
             UserDefaults.standard[.showsChangeMarkers],
             let theme = self.theme,
-            let layoutManager = self.layoutManager,
-            let textContainer = self.textContainer,
             (self.textStorage?.length ?? 0) <= 4_000_000
         else { return }
 
         let result = self.changeTracker.result(current: self.string, lineEnding: self.lineEnding.string)
         guard !result.lineKinds.isEmpty else { return }
 
-        let string = self.string as NSString
-        let firstLine = self.lineNumber(at: range.location)
-        let lastLine = self.lineNumber(at: range.upperBound)
-        guard firstLine <= lastLine else { return }
-
-        let originY = self.textContainerOrigin.y
         let width = self.bounds.width
         let borderWidth: CGFloat = 3
         let isRTL = self.baseWritingDirection == .rightToLeft
         let borderX = isRTL ? width - borderWidth : 0
 
-        let addedFill = theme.insertion.color.withAlphaComponent(0.085)
-        let modifiedFill = theme.modification.color.withAlphaComponent(0.085)
-        let addedBorder = theme.insertion.color.withAlphaComponent(0.9)
-        let modifiedBorder = theme.modification.color.withAlphaComponent(0.9)
+        let addedFill = theme.insertion.color.withAlphaComponent(0.18)
+        let modifiedFill = theme.modification.color.withAlphaComponent(0.18)
+        let addedBorder = theme.insertion.color
+        let modifiedBorder = theme.modification.color
 
         NSGraphicsContext.saveGraphicsState()
 
-        for line in firstLine...lastLine {
-            guard
-                let change = result.lineKinds[line],
-                let charRange = ChangeTracker.characterRange(ofLine: line, in: string, includingTerminator: false),
-                let band = self.lineFragmentBand(forCharacterRange: charRange, layoutManager: layoutManager, textContainer: textContainer)
-            else { continue }
+        // Enumerate the visible line fragments exactly like the gutter (`LineNumberView`), so the
+        // highlighted lines and their coordinates always agree with the gutter bars. `lineRect` is in
+        // this (flipped) view's own space — no conversion needed.
+        self.enumerateLineFragments(in: range, options: []) { lineRect, lineNumber, _ in
+            guard let change = result.lineKinds[lineNumber] else { return }
 
-            let bandRect = NSRect(x: 0, y: band.minY + originY, width: width, height: band.height)
-            guard bandRect.intersects(rect) else { continue }
+            let bandRect = NSRect(x: 0, y: lineRect.minY, width: width, height: lineRect.height)
+            guard bandRect.intersects(rect) else { return }
 
             (change.kind == .added ? addedFill : modifiedFill).setFill()
             bandRect.fill()
@@ -1054,32 +1045,6 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
         }
 
         NSGraphicsContext.restoreGraphicsState()
-    }
-
-
-    /// The union of line-fragment rects for a character range, in text-container coordinates (before
-    /// the container-origin offset). Handles wrapped lines and empty (blank) lines; nil if none.
-    private func lineFragmentBand(forCharacterRange charRange: NSRange, layoutManager: NSLayoutManager, textContainer: NSTextContainer) -> NSRect? {
-
-        let glyphRange = layoutManager.glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
-
-        var band = NSRect.null
-        layoutManager.enumerateLineFragments(forGlyphRange: glyphRange) { fragmentRect, _, _, _, _ in
-            band = band.union(fragmentRect)
-        }
-
-        if band.isNull || band.isEmpty {
-            // a blank line produces no glyphs → fall back to its own fragment rect
-            if glyphRange.location < layoutManager.numberOfGlyphs {
-                band = layoutManager.lineFragmentRect(forGlyphAt: glyphRange.location, effectiveRange: nil)
-            } else if layoutManager.extraLineFragmentTextContainer != nil {
-                band = layoutManager.extraLineFragmentRect
-            } else {
-                return nil
-            }
-        }
-
-        return (band.isNull || band.isEmpty) ? nil : band
     }
 
 
@@ -1125,8 +1090,6 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
 
         guard
             let theme = self.theme,
-            let layoutManager = self.layoutManager,
-            let textContainer = self.textContainer,
             (self.textStorage?.length ?? 0) <= 4_000_000,
             let range = self.range(for: dirtyRect)
         else { return }
@@ -1134,13 +1097,7 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
         let result = self.changeTracker.result(current: self.string, lineEnding: self.lineEnding.string)
         guard !result.lineKinds.isEmpty else { return }
 
-        let string = self.string as NSString
-        let firstLine = self.lineNumber(at: range.location)
-        let lastLine = self.lineNumber(at: range.upperBound)
-        guard firstLine <= lastLine else { return }
-
-        let originY = self.textContainerOrigin.y
-        let textInset = self.textContainerOrigin.x + textContainer.lineFragmentPadding
+        let textInset = self.textContainerOrigin.x + (self.textContainer?.lineFragmentPadding ?? 0)
         let width = self.bounds.width
         let oldColor = theme.deletion.color
         let attributes: [NSAttributedString.Key: Any] = [
@@ -1150,16 +1107,14 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
 
         NSGraphicsContext.saveGraphicsState()
 
-        for line in firstLine...lastLine {
+        self.enumerateLineFragments(in: range, options: []) { lineRect, lineNumber, _ in
             guard
-                let change = result.lineKinds[line], change.kind == .modified,
-                let oldText = change.oldText,
-                let charRange = ChangeTracker.characterRange(ofLine: line, in: string, includingTerminator: false),
-                let band = self.lineFragmentBand(forCharacterRange: charRange, layoutManager: layoutManager, textContainer: textContainer)
-            else { continue }
+                let change = result.lineKinds[lineNumber], change.kind == .modified,
+                let oldText = change.oldText
+            else { return }
 
-            let bandRect = NSRect(x: 0, y: band.minY + originY, width: width, height: band.height)
-            guard bandRect.intersects(dirtyRect) else { continue }
+            let bandRect = NSRect(x: 0, y: lineRect.minY, width: width, height: lineRect.height)
+            guard bandRect.intersects(dirtyRect) else { return }
 
             // cover the current glyphs, keep a faint "changed" tint, mark with the opposite-color border
             theme.background.color.setFill()
@@ -1171,7 +1126,7 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
 
             // draw the saved line text in place of the current one
             NSAttributedString(string: oldText, attributes: attributes)
-                .draw(at: NSPoint(x: textInset, y: band.minY + originY))
+                .draw(at: NSPoint(x: textInset, y: bandRect.minY))
         }
 
         NSGraphicsContext.restoreGraphicsState()

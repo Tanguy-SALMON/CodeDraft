@@ -64,9 +64,9 @@ struct ChangeMarkerRevertView: View {
     private var tint: Color {
 
         switch self.kind {
-            case .added: Color(srgbRed: 0.32, green: 0.77, blue: 0.46, opacity: 1)
-            case .modified: Color(srgbRed: 0.30, green: 0.62, blue: 0.94, opacity: 1)
-            case .deleted: Color(srgbRed: 0.91, green: 0.35, blue: 0.35, opacity: 1)
+            case .added: Color(.sRGB, red: 0.32, green: 0.77, blue: 0.46, opacity: 1)
+            case .modified: Color(.sRGB, red: 0.30, green: 0.62, blue: 0.94, opacity: 1)
+            case .deleted: Color(.sRGB, red: 0.91, green: 0.35, blue: 0.35, opacity: 1)
         }
     }
 
