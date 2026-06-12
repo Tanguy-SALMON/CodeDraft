@@ -29,6 +29,7 @@ import Combine
 import CoreText.CTFont
 import SwiftUI
 import Defaults
+import LineEnding
 import StringUtils
 
 final class LineNumberView: NSView {

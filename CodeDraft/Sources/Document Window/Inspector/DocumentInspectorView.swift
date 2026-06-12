@@ -27,6 +27,7 @@ import SwiftUI
 import Combine
 import AppKit
 import Defaults
+import FileEncoding
 
 
 // MARK: - Models
