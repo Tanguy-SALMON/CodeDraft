@@ -189,12 +189,29 @@ private final class DraggableFieldEditor: NSTextView {
     
     
     override func didChangeText() {
-        
+
         super.didChangeText()
-        
+
         self.sizeToFitTextWidth()
     }
-    
+
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+
+        let menu = super.menu(for: event)
+        menu?.removeInjectedSystemItems()
+        return menu
+    }
+
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+
+        super.willOpenMenu(menu, with: event)
+
+        // AppKit injects AutoFill / Services lazily, so prune again right before display.
+        menu.removeInjectedSystemItems()
+    }
+
     
     /// Resizes the receiver's frame width just enough to draw the current text.
     func sizeToFitTextWidth() {

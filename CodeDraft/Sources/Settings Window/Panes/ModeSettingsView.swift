@@ -216,18 +216,6 @@ private struct ModeOptionsView: View {
                 }
             }
             .padding(.bottom, 12)
-            
-            LabeledContent(String(localized: "Spelling:", table: "ModeSettings")) {
-                VStack(alignment: .leading) {
-                    Toggle(String(localized: "Check spelling while typing", table: "ModeSettings", comment: "use localization provided by Apple"),
-                           isOn: $options.continuousSpellChecking)
-                    Toggle(String(localized: "Check grammar with spelling", table: "ModeSettings", comment: "use localization provided by Apple"),
-                           isOn: $options.grammarChecking)
-                    Toggle(String(localized: "Correct spelling automatically", table: "ModeSettings", comment: "use localization provided by Apple"),
-                           isOn: $options.automaticSpellingCorrection)
-                }
-            }
-            .padding(.bottom, 12)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(10)

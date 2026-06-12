@@ -649,10 +649,6 @@ private extension EditorTextView {
         self.isAutomaticTextReplacementEnabled = mode.automaticTextReplacement
         self.isAutomaticPeriodSubstitutionEnabled = mode.automaticPeriodSubstitution
         self.isAutomaticSymbolBalancingEnabled = mode.automaticSymbolBalancing
-
-        self.isContinuousSpellCheckingEnabled = mode.continuousSpellChecking
-        self.isGrammarCheckingEnabled = mode.grammarChecking
-        self.isAutomaticSpellingCorrectionEnabled = mode.automaticSpellingCorrection
     }
 }
 

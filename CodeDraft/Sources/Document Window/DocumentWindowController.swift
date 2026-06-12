@@ -84,8 +84,16 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     private weak var syntaxPopUpButton: NSPopUpButton?
     private weak var previousDocumentHistoryMenu: NSMenu?
     private weak var forwardDocumentHistoryMenu: NSMenu?
-    
-    
+
+    /// Shared field editor that strips AppKit's injected AutoFill / Services submenus from the
+    /// context menus of plain text fields in this window (e.g. the find bar).
+    private lazy var prunedFieldEditor: PrunedFieldEditor = {
+        let editor = PrunedFieldEditor()
+        editor.isFieldEditor = true
+        return editor
+    }()
+
+
     // MARK: Lifecycle
     
     required init(document: DataDocument? = nil, directoryDocument: DirectoryDocument? = nil) {
@@ -253,8 +261,18 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     }
     
     
+    func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? {
+
+        // Hand plain text fields a field editor that prunes AppKit's injected AutoFill / Services
+        // submenus. Search and secure fields keep their native editors (special menus / secure entry).
+        guard !(client is NSSearchField), !(client is NSSecureTextField) else { return nil }
+
+        return self.prunedFieldEditor
+    }
+
+
     func windowDidResize(_ notification: Notification) {
-        
+
         self.saveWindowFrame()
     }
     
@@ -543,7 +561,6 @@ private extension NSToolbarItem.Identifier {
     
     static let keepOnTop = Self(Self.prefix + "keepOnTop")
     static let editable = Self(Self.prefix + "editable")
-    static let spellCheck = Self(Self.prefix + "spellCheck")
     static let emojiAndSymbols = Self(Self.prefix + "emojiAndSymbols")
     static let fonts = Self(Self.prefix + "fonts")
     static let find = Self(Self.prefix + "find")
@@ -604,7 +621,6 @@ extension DocumentWindowController: NSToolbarDelegate {
             .indentGuides,
             .keepOnTop,
             .editable,
-            .spellCheck,
             .emojiAndSymbols,
             .fonts,
             .find,
@@ -867,18 +883,6 @@ extension DocumentWindowController: NSToolbarDelegate {
                 item.stateImages[.on] = NSImage(systemSymbolName: "pencil", accessibilityDescription: item.label)
                 item.stateImages[.off] = NSImage(systemSymbolName: "pencil.slash", accessibilityDescription: item.label)
                 item.action = #selector(Document.toggleEditable)
-                return item
-                
-            case .spellCheck:
-                let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-                item.isBordered = true
-                item.label = String(localized: "Toolbar.spellCheck.label",
-                                    defaultValue: "Spell Check", table: "Document")
-                item.toolTip = String(localized: "Toolbar.spellCheck.tooltip",
-                                      defaultValue: "Show spelling and grammar", table: "Document")
-                item.image = NSImage(systemSymbolName: "textformat.abc.dottedunderline", accessibilityDescription: item.label)?
-                    .withLocale(.init(identifier: "en"))  // fix the symbol with "abc"
-                item.action = #selector(NSTextView.showGuessPanel)
                 return item
                 
             case .emojiAndSymbols:

@@ -35,10 +35,6 @@ struct ModeOptions: Equatable, Codable {
     var automaticTextReplacement: Bool = true
     var automaticPeriodSubstitution: Bool = false
     var automaticSymbolBalancing: Bool = false
-    
-    var continuousSpellChecking: Bool = false
-    var grammarChecking: Bool = false
-    var automaticSpellingCorrection: Bool = false
 }
 
 
@@ -56,12 +52,9 @@ extension Syntax.Kind {
                     automaticDashSubstitution: false,
                     automaticTextReplacement: true,
                     automaticPeriodSubstitution: false,
-                    automaticSymbolBalancing: false,
-                    continuousSpellChecking: true,
-                    grammarChecking: false,
-                    automaticSpellingCorrection: false
+                    automaticSymbolBalancing: false
                 )
-                
+
             case .code:
                 ModeOptions(
                     fontType: .monospaced,
@@ -70,10 +63,7 @@ extension Syntax.Kind {
                     automaticDashSubstitution: false,
                     automaticTextReplacement: true,
                     automaticPeriodSubstitution: false,
-                    automaticSymbolBalancing: true,
-                    continuousSpellChecking: false,
-                    grammarChecking: false,
-                    automaticSpellingCorrection: false
+                    automaticSymbolBalancing: true
                 )
         }
     }
@@ -103,10 +93,6 @@ extension ModeOptions {
         self.automaticTextReplacement = dictionary[.automaticTextReplacement] as? Bool ?? true
         self.automaticPeriodSubstitution = dictionary[.automaticPeriodSubstitution] as? Bool ?? false
         self.automaticSymbolBalancing = dictionary[.automaticSymbolBalancing] as? Bool ?? false
-        
-        self.continuousSpellChecking = dictionary[.continuousSpellChecking] as? Bool ?? false
-        self.grammarChecking = dictionary[.grammarChecking] as? Bool ?? false
-        self.automaticSpellingCorrection = dictionary[.automaticSpellingCorrection] as? Bool ?? false
     }
     
     
@@ -135,10 +121,6 @@ extension ModeOptions {
          .automaticTextReplacement: self.automaticTextReplacement,
          .automaticPeriodSubstitution: self.automaticPeriodSubstitution,
          .automaticSymbolBalancing: self.automaticSymbolBalancing,
-         
-         .continuousSpellChecking: self.continuousSpellChecking,
-         .grammarChecking: self.grammarChecking,
-         .automaticSpellingCorrection: self.automaticSpellingCorrection,
         ]
     }
 }
