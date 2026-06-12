@@ -976,15 +976,15 @@ extension DocumentWindowController: NSToolbarDelegate {
 
             case .draftSearch:
                 let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-                item.isBordered = true
+                item.isBordered = false
                 item.label = String(localized: "Toolbar.draftSearch.label",
                                     defaultValue: "Drafts", table: "Document")
                 item.toolTip = String(localized: "Toolbar.draftSearch.tooltip",
                                       defaultValue: "Search your drafts", table: "Document")
-                // The app's own icon, as requested — the toolbar scales it to fit.
-                let appIcon = NSApp.applicationIconImage
-                appIcon?.accessibilityDescription = item.label
-                item.image = appIcon
+                // A wide "DRAFT" wordmark button (the toolbar scales it to fit, keeping its aspect).
+                let draftButton = NSImage(named: "DraftButton")
+                draftButton?.accessibilityDescription = item.label
+                item.image = draftButton
                 item.action = #selector(AppDelegate.showDraftSearch)
                 item.autovalidates = true
                 return item
