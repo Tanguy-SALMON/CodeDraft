@@ -293,24 +293,35 @@ struct DraftSearchView: View {
 
 
     /// A horizontally-scrolling row of tag chips that filter the results (multi-select narrows).
+    ///
+    /// Chips enter and leave with a soft scale-and-fade so archive changes never pop, and the
+    /// row's horizontal edges fade out to hint quietly at overflow instead of a scroll bar.
     private var tagFilterRow: some View {
 
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(self.model.availableTags) { tag in
-                    TagChip(
-                        tag: tag,
-                        isSelected: self.model.selectedTags.contains(tag),
-                        accent: self.themeAccent
-                    ) {
+                    TagChip(tag: tag, isSelected: self.model.selectedTags.contains(tag)) {
                         self.model.toggleTag(tag)
                     }
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
                 }
             }
             .padding(.horizontal, 12)
+            .padding(.top, 2)      // headroom so the hover lift is never clipped
             .padding(.bottom, 8)
         }
-        .scrollClipDisabled()
+        .mask {
+            // Soft edge fades; narrower than the 12 pt content inset, so resting chips
+            // are untouched and only overflowing content dissolves at the edges.
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 10)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 10)
+            }
+        }
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
 
@@ -450,24 +461,27 @@ private struct DraftResultRow: View {
                 .foregroundStyle(self.isSelected ? AnyShapeStyle(self.accent) : AnyShapeStyle(.tertiary))
 
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(self.highlighted(self.file.title, font: .body))
                         .font(.body)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
 
                     // Fuzzy-match glyph: a muted `≈` tinted to the theme accent, shown only
-                    // when the result was found via a non-exact signal (stem / prefix / trigram).
-                    // The soft opacity transition prevents it from appearing harshly.
+                    // when the result was found via a non-exact signal (stem / prefix /
+                    // trigram / semantic). The soft opacity transition prevents it from
+                    // appearing harshly; it sits close to the title so it reads as a
+                    // qualifier of the match, not a separate ornament.
                     if self.file.isFuzzyMatch {
                         Text("≈")
                             .font(.caption.weight(.light))
                             .foregroundStyle(self.accent.opacity(0.65))
                             .transition(.opacity)
+                            .help(Text("Approximate match", tableName: "DraftSearch"))
                             .accessibilityLabel(Text("fuzzy match", comment: "VoiceOver label for the ≈ glyph on fuzzy search results"))
                     }
 
-                    Spacer()
+                    Spacer(minLength: 8)
 
                     Text(self.file.modifiedAt, format: .relative(presentation: .named, unitsStyle: .narrow))
                         .font(.caption)
@@ -482,18 +496,23 @@ private struct DraftResultRow: View {
 
                 // Per-result tag badges (up to 3; a "+n" pill collapses any overflow).
                 if !self.file.tags.isEmpty {
+                    let ordered = DraftTag.allCases.filter { self.file.tags.contains($0) }
                     HStack(spacing: 4) {
-                        let ordered = DraftTag.allCases.filter { self.file.tags.contains($0) }
                         ForEach(ordered.prefix(3)) { tag in
                             TagBadge(tag: tag)
                         }
                         if ordered.count > 3 {
-                            Text("+\(ordered.count - 3)")
+                            Text(verbatim: "+\(ordered.count - 3)")
                                 .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(.quinary))
+                                .accessibilityLabel(Text("\(ordered.count - 3) more tags",
+                                                         comment: "VoiceOver label for the overflow pill on result tag badges"))
                         }
                     }
-                    .padding(.top, 1)
+                    .padding(.top, 2)
                 }
             }
         }
@@ -618,13 +637,15 @@ private struct KeyHintLabel: View {
 
 // MARK: - Tag Chip (interactive filter)
 
-/// A tappable filter chip in the panel's tag row. Selected chips fill with the tag's tint;
-/// unselected chips are muted outlines. A soft press animation gives a premium micro-interaction.
+/// A tappable filter chip in the panel's tag row.
+///
+/// Interaction language: a gentle hover lift, a press-down dip, and a smooth fill/stroke
+/// crossfade into the selected state — spring-based and deliberately quiet, matching the
+/// panel's selection glide. All motion collapses to plain state changes under Reduce Motion.
 private struct TagChip: View {
 
     let tag: DraftTag
     let isSelected: Bool
-    let accent: Color
     let action: () -> Void
 
     @State private var isHovered = false
@@ -633,30 +654,18 @@ private struct TagChip: View {
     var body: some View {
 
         Button(action: self.action) {
-            HStack(spacing: 3) {
+            HStack(spacing: 3.5) {
                 Image(systemName: self.tag.symbolName)
                     .font(.system(size: 9, weight: .semibold))
                 Text(self.tag.label)
                     .font(.system(size: 11, weight: .medium))
             }
-            .foregroundStyle(self.isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(self.tag.tint))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background {
-                Capsule()
-                    .fill(self.isSelected ? AnyShapeStyle(self.tag.tint)
-                                          : AnyShapeStyle(self.tag.tint.opacity(self.isHovered ? 0.22 : 0.13)))
-            }
-            .overlay {
-                Capsule()
-                    .strokeBorder(self.tag.tint.opacity(self.isSelected ? 0 : 0.35), lineWidth: 0.5)
-            }
-            .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
-        .scaleEffect(self.isHovered ? 1.04 : 1)
-        .animation(.spring(response: 0.22, dampingFraction: 0.7), value: self.isHovered)
-        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: self.isSelected)
+        .buttonStyle(TagChipButtonStyle(tint: self.tag.tint,
+                                        isSelected: self.isSelected,
+                                        isHovered: self.isHovered))
         .onHover { self.isHovered = $0 }
         .accessibilityLabel(self.tag.label)
         .accessibilityAddTraits(self.isSelected ? [.isButton, .isSelected] : .isButton)
@@ -664,9 +673,71 @@ private struct TagChip: View {
 }
 
 
+/// Renders a `TagChip`'s capsule across its hover / press / selection states.
+///
+/// A `ButtonStyle` (rather than modifiers on the label) is required to observe
+/// `configuration.isPressed` for the press-down dip. The capsule fill *crossfades* between
+/// state opacities of one tint instead of swapping shapes, so selecting reads as a single
+/// continuous surface change; the hairline stroke dissolves as the fill takes over.
+private struct TagChipButtonStyle: ButtonStyle {
+
+    let tint: Color
+    let isSelected: Bool
+    let isHovered: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+
+    func makeBody(configuration: Configuration) -> some View {
+
+        configuration.label
+            .foregroundStyle(self.isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(self.tint))
+            .background {
+                Capsule()
+                    .fill(self.tint.opacity(self.fillOpacity(pressed: configuration.isPressed)))
+                Capsule()
+                    .strokeBorder(self.tint.opacity(self.isSelected ? 0 : 0.35), lineWidth: 0.5)
+            }
+            .contentShape(.capsule)
+            .scaleEffect(self.scale(pressed: configuration.isPressed))
+            .animation(.spring(response: 0.2, dampingFraction: 0.85), value: configuration.isPressed)
+            .animation(.spring(response: 0.25, dampingFraction: 0.85), value: self.isHovered)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: self.isSelected)
+    }
+
+
+    /// The capsule fill opacity for the current interaction state (1 = solid tint when selected).
+    ///
+    /// An unselected press deepens *toward* the selected fill, previewing the outcome.
+    private func fillOpacity(pressed: Bool) -> Double {
+
+        switch (self.isSelected, pressed, self.isHovered) {
+            case (true, true, _): 0.85
+            case (true, false, _): 1
+            case (false, true, _): 0.3
+            case (false, false, true): 0.22
+            case (false, false, false): 0.13
+        }
+    }
+
+
+    /// A gentle lift on hover, a dip on press; identity under Reduce Motion.
+    private func scale(pressed: Bool) -> Double {
+
+        guard !self.reduceMotion else { return 1 }
+        if pressed { return 0.96 }
+        return self.isHovered ? 1.03 : 1
+    }
+}
+
+
 // MARK: - Tag Badge (read-only result chip)
 
 /// A compact, non-interactive tag badge shown beneath a result's snippet.
+///
+/// Deliberately quiet: small type, a translucent tint wash, and a slightly softened foreground
+/// so badges read as metadata *below* the title/snippet hierarchy, never as controls — and they
+/// stay legible without fighting the selection highlight behind them.
 private struct TagBadge: View {
 
     let tag: DraftTag
@@ -674,16 +745,16 @@ private struct TagBadge: View {
 
     var body: some View {
 
-        HStack(spacing: 2) {
+        HStack(spacing: 2.5) {
             Image(systemName: self.tag.symbolName)
-                .font(.system(size: 8, weight: .semibold))
+                .font(.system(size: 8, weight: .medium))
             Text(self.tag.label)
                 .font(.system(size: 9, weight: .medium))
         }
-        .foregroundStyle(self.tag.tint)
+        .foregroundStyle(self.tag.tint.opacity(0.9))
         .padding(.horizontal, 5)
-        .padding(.vertical, 1)
-        .background(Capsule().fill(self.tag.tint.opacity(0.14)))
+        .padding(.vertical, 1.5)
+        .background(Capsule().fill(self.tag.tint.opacity(0.12)))
         .accessibilityLabel(self.tag.label)
     }
 }
@@ -741,14 +812,16 @@ private extension View {
               snippet: "…run build_app.sh before opening Xcode…",
               modifiedAt: Date(timeIntervalSinceNow: -86_400),
               matchedTerm: "build",
-              isFuzzyMatch: true),
-        // Trigram hit — ≈ glyph shown; highlights matched term.
+              isFuzzyMatch: true,
+              tags: [.command, .note]),
+        // Trigram hit — ≈ glyph shown; highlights matched term; badge overflow pill.
         .init(url: URL(fileURLWithPath: "/tmp/draft3.draft"),
               title: "staging url",
               snippet: "STAGING_URL=https://api.example.com/graphql",
               modifiedAt: Date(timeIntervalSinceNow: -259_200),
               matchedTerm: "building",
-              isFuzzyMatch: true),
+              isFuzzyMatch: true,
+              tags: [.command, .url, .graphql, .secret]),
     ]
     model.selection = model.results.first?.id
     return DraftSearchView(model: model)

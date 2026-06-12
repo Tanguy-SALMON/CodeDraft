@@ -280,13 +280,19 @@ import Defaults
             validPaths.insert(draft.url.path)
 
             if await vectorIndex.hasFreshVector(for: draft.url, mtime: draft.modifiedAt) { continue }
-            guard let content = try? String(contentsOf: draft.url, encoding: .utf8),
-                  let vector = await self.embedder.embed(content)
-            else { continue }
+
+            // Read off the main actor — this method is main-actor-isolated, so a synchronous
+            // read here would stall the UI once per backfilled draft.
+            let url = draft.url
+            let content = await Task.detached(priority: .background) {
+                try? String(contentsOf: url, encoding: .utf8)
+            }.value
+            guard let content, let vector = await self.embedder.embed(content) else { continue }
             await vectorIndex.upsert(url: draft.url, mtime: draft.modifiedAt, vector: vector)
         }
 
         await vectorIndex.prune(validPaths: validPaths)
+        await vectorIndex.flush()
     }
 
 

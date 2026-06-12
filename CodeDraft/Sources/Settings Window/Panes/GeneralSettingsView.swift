@@ -133,6 +133,14 @@ struct GeneralSettingsView: View {
 
                 VStack(alignment: .leading) {
                     Toggle(String(localized: "Enable semantic search", table: "GeneralSettings"), isOn: $draftSemanticSearchEnabled)
+                        .onChange(of: self.draftSemanticSearchEnabled) { _, enabled in
+                            guard enabled else { return }
+                            // Backfill right away so existing drafts become semantically
+                            // searchable without waiting for the next launch.
+                            Task.detached(priority: .background) {
+                                await DraftManager.shared.backfillEmbeddings()
+                            }
+                        }
 
                     Text("Finds drafts by meaning, not just words, using an on-device model. Word, prefix, and typo matching keep working when this is off. Nothing ever leaves your Mac.", tableName: "GeneralSettings")
                         .foregroundStyle(.secondary)

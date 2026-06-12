@@ -319,6 +319,17 @@ nonisolated enum DraftClassifier {
         )
     }()
 
+    /// Marks high-entropy runs that immediately follow `://` or `@` — URL host/path segments and
+    /// email domains score high on character entropy but are not credentials, so any long run
+    /// overlapping one of these match positions is excluded from entropy scoring.
+    private static let urlOrEmailPrefixRegex: NSRegularExpression = {
+        // swiftlint:disable:next force_try
+        try! NSRegularExpression(
+            pattern: #"(?:://|@)[A-Za-z0-9+/=_\-]"#,
+            options: []
+        )
+    }()
+
     private static func detectSecret(tokens: Set<String>, content: String) -> Bool {
 
         let ns = content as NSString
@@ -333,16 +344,8 @@ nonisolated enum DraftClassifier {
         // Exclude runs that are part of URLs or email addresses — those produce high entropy
         // from domain/path characters but are not credentials.  We do this by excluding any
         // run that immediately follows `://` or `@`.
-        let urlOrEmailPrefixRegex: NSRegularExpression = {
-            // Compiled inline (called rarely); a `static let` would be cleaner but we need
-            // it only here and want to keep the call-site readable.
-            // swiftlint:disable:next force_try
-            return try! NSRegularExpression(pattern: #"(?:://|@)[A-Za-z0-9+/=_\-]"#, options: [])
-        }()
-
-        // Collect byte-ranges of URL/email runs to exclude them.
         var urlRanges: [NSRange] = []
-        urlOrEmailPrefixRegex.enumerateMatches(in: content, range: fullRange) { match, _, _ in
+        self.urlOrEmailPrefixRegex.enumerateMatches(in: content, range: fullRange) { match, _, _ in
             if let m = match { urlRanges.append(m.range) }
         }
 

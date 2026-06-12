@@ -65,6 +65,10 @@ actor DraftVectorIndex {
     /// Set when in-memory records diverge from disk, so `persist()` knows work is pending.
     private var isDirty = false
 
+    /// The pending debounced write, if any — bursts of `upsert` calls (a launch backfill of
+    /// N drafts) coalesce into a single full-file rewrite instead of N.
+    private var flushTask: Task<Void, Never>?
+
 
     // MARK: - Initialization
 
@@ -88,13 +92,19 @@ actor DraftVectorIndex {
     }
 
 
-    /// Inserts or replaces the vector for `url` and flushes the sidecar to disk.
+    /// Inserts or replaces the vector for `url`.
+    ///
+    /// The sidecar write is debounced (~1 s): repeated upserts piggyback on one pending flush,
+    /// so a backfill performs a handful of full-file rewrites rather than one per draft.
+    /// Vectors are a cache rebuilt by the mtime-guarded backfill, so losing the final debounce
+    /// window to a crash costs nothing but a re-embed; callers with a natural barrier
+    /// (end of backfill) should still call `flush()` to settle the file deterministically.
     func upsert(url: URL, mtime: Date, vector: [Float]) {
 
         self.ensureLoaded()
         self.records[url.path] = Record(mtime: mtime, vector: vector)
         self.isDirty = true
-        self.persist()
+        self.scheduleFlush()
     }
 
 
@@ -132,12 +142,38 @@ actor DraftVectorIndex {
         self.records = self.records.filter { validPaths.contains($0.key) }
         if self.records.count != before {
             self.isDirty = true
-            self.persist()
+            self.scheduleFlush()
         }
     }
 
 
+    /// Writes any pending changes to disk immediately, cancelling a scheduled debounce flush.
+    ///
+    /// Call at natural barriers — e.g. the end of a backfill — so durability doesn't ride on
+    /// the debounce delay. No-op when nothing is dirty.
+    func flush() {
+
+        self.flushTask?.cancel()
+        self.flushTask = nil
+        self.persist()
+    }
+
+
     // MARK: - Private Methods
+
+    /// Schedules a single debounced `persist()` shortly ahead; mutations arriving while one is
+    /// pending coalesce into it.
+    private func scheduleFlush() {
+
+        guard self.flushTask == nil else { return }
+        self.flushTask = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self.flushTask = nil
+            self.persist()
+        }
+    }
+
 
     /// Reads the sidecar from disk on first access. Missing/corrupt files start an empty store.
     private func ensureLoaded() {
