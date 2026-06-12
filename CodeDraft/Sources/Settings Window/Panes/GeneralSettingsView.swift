@@ -38,6 +38,7 @@ struct GeneralSettingsView: View {
     
     @AppStorage(.enablesAutosaveInPlace) private var enablesAutosaveInPlace: Bool
     @AppStorage(.documentConflictOption) private var documentConflictOption: DocumentConflictOption
+    @AppStorage(.draftSemanticSearchEnabled) private var draftSemanticSearchEnabled: Bool
     
     @State private var initialEnablesAutosaveInPlace: Bool = false
     
@@ -118,6 +119,22 @@ struct GeneralSettingsView: View {
                         }
                     
                     Text("A system feature that automatically overwrites your files while editing. Even if turned off, CotEditor covertly creates a backup in case it unexpectedly quits.", tableName: "GeneralSettings")
+                        .foregroundStyle(.secondary)
+                        .controlSize(.small)
+                        .lineLimit(10)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 22)
+                }
+            }
+
+            GridRow {
+                Text("Draft search:", tableName: "GeneralSettings")
+                    .gridColumnAlignment(.trailing)
+
+                VStack(alignment: .leading) {
+                    Toggle(String(localized: "Enable semantic search", table: "GeneralSettings"), isOn: $draftSemanticSearchEnabled)
+
+                    Text("Finds drafts by meaning, not just words, using an on-device model. Word, prefix, and typo matching keep working when this is off. Nothing ever leaves your Mac.", tableName: "GeneralSettings")
                         .foregroundStyle(.secondary)
                         .controlSize(.small)
                         .lineLimit(10)

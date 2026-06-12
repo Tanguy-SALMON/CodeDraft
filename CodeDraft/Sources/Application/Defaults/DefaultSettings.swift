@@ -58,6 +58,7 @@ struct DefaultSettings {
             .showsMinimap: true,
             .minimapWidth: 80,
             .minimapRendersText: false,
+            .draftSemanticSearchEnabled: true,
             .editorGridColor: nil,
             .theme: "LSD Harmonic — Aurora",
             .pinsThemeAppearance: false,

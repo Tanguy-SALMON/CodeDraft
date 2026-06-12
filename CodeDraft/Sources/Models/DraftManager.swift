@@ -24,6 +24,7 @@
 //
 
 import Foundation
+import Defaults
 
 
 // MARK: -
@@ -65,6 +66,10 @@ import Foundation
         /// Transient: not persisted; set by `DraftSearchIndex.drafts(matching:)` each call.
         var isFuzzyMatch: Bool = false
 
+        /// Content tags auto-derived by `DraftClassifier` (e.g. `#command`, `#secret`).
+        /// Cached on the index entry (mtime-guarded) and surfaced as chips in the panel.
+        var tags: Set<DraftTag> = []
+
         /// `Identifiable` conformance — the URL uniquely identifies each file.
         var id: URL { self.url }
     }
@@ -102,6 +107,21 @@ import Foundation
 
     /// The cached file index that performs listing and searching off the main thread.
     private let index = DraftSearchIndex()
+
+    /// On-device embedder for the semantic (tier 4) search signal.
+    private let embedder = DraftEmbedder.shared
+
+    /// Persistent per-draft vector store backing semantic search (hidden `.index/` sidecar).
+    private lazy var vectorIndex = DraftVectorIndex(archiveDirectory: self.archiveDirectory)
+
+    /// Minimum cosine similarity for a semantic-only draft to surface. General-purpose
+    /// `NLContextualEmbedding` has a high, narrow similarity baseline, so this sits high; the
+    /// real guard against noise is that semantic only expands a search that already found
+    /// lexical results (so a garbage query — which has no lexical hit — never fabricates any).
+    private static let semanticFloor: Double = 0.75
+
+    /// Cap on semantic-only extras appended below the lexical results, to bound noise.
+    private static let semanticMaxResults: Int = 3
 
     /// `DateFormatter` used to build the `yyyy-MM-dd_HH-mm-ss` filename prefix.
     /// Kept as a property so the formatter is not re-created on every call.
@@ -213,12 +233,60 @@ import Foundation
             destination = directory.appending(component: filename, directoryHint: .notDirectory)
         }
 
-        return await Task.detached(priority: .background) { () -> URL? in
+        let written = await Task.detached(priority: .background) { () -> URL? in
             guard let data = content.data(using: .utf8) else { return nil }
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             guard (try? data.write(to: destination, options: .atomic)) != nil else { return nil }
             return destination
         }.value
+
+        if let written { self.scheduleEmbedding(content: content, url: written) }
+        return written
+    }
+
+
+    /// Embeds `content` off the main actor and upserts the vector into the sidecar, so a draft
+    /// becomes semantically searchable shortly after it is written. No-op when semantic search
+    /// is disabled or the model is unavailable.
+    private func scheduleEmbedding(content: String, url: URL) {
+
+        guard UserDefaults.standard[.draftSemanticSearchEnabled] else { return }
+
+        let vectorIndex = self.vectorIndex
+        Task.detached(priority: .background) {
+            guard let vector = await DraftEmbedder.shared.embed(content) else { return }
+            let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+            await vectorIndex.upsert(url: url, mtime: mtime, vector: vector)
+        }
+    }
+
+
+    /// Idempotently embeds every draft that lacks a fresh vector and prunes vectors of deleted
+    /// drafts. Safe to call on launch — it is mtime-guarded, cancellation-aware, and runs at
+    /// background priority so it never blocks the UI. No-op when semantic search is off or the
+    /// embedding model is unavailable.
+    func backfillEmbeddings() async {
+
+        guard UserDefaults.standard[.draftSemanticSearchEnabled],
+              await self.embedder.isAvailable
+        else { return }
+
+        let vectorIndex = self.vectorIndex
+        let drafts = await self.allDrafts()
+        var validPaths = Set<String>()
+
+        for draft in drafts {
+            guard !Task.isCancelled else { return }
+            validPaths.insert(draft.url.path)
+
+            if await vectorIndex.hasFreshVector(for: draft.url, mtime: draft.modifiedAt) { continue }
+            guard let content = try? String(contentsOf: draft.url, encoding: .utf8),
+                  let vector = await self.embedder.embed(content)
+            else { continue }
+            await vectorIndex.upsert(url: draft.url, mtime: draft.modifiedAt, vector: vector)
+        }
+
+        await vectorIndex.prune(validPaths: validPaths)
     }
 
 
@@ -318,9 +386,17 @@ import Foundation
     /// Directory listing and file reads are performed on the search index actor, off the
     /// main thread. Per-file metadata (title, snippet) is cached and reused while a file's
     /// modification date is unchanged, so repeated calls stay cheap for large archives.
-    func allDrafts() async -> [DraftFile] {
+    func allDrafts(tags: Set<DraftTag> = []) async -> [DraftFile] {
 
-        await self.index.allDrafts(in: self.archiveDirectory)
+        await self.index.allDrafts(in: self.archiveDirectory, tags: tags)
+    }
+
+
+    /// Returns every distinct content tag present across the archive, in canonical order,
+    /// for building the panel's tag-filter row.
+    func allTags() async -> [DraftTag] {
+
+        await self.index.allTags(in: self.archiveDirectory)
     }
 
 
@@ -335,11 +411,38 @@ import Foundation
     ///   index actor and re-read only when a file's modification date changes.
     ///
     /// - Parameter query: The search string. An empty string always returns `[]`.
-    func drafts(matching query: String) async -> [DraftFile] {
+    func drafts(matching query: String, tags: Set<DraftTag> = []) async -> [DraftFile] {
 
         guard !query.isEmpty else { return [] }
 
-        return await self.index.drafts(matching: query, in: self.archiveDirectory)
+        let lexical = await self.index.drafts(matching: query, in: self.archiveDirectory, tags: tags)
+
+        // Tier 4 — semantic. Append meaning-based hits that lexical search missed (different
+        // words for the same concept), ranked by cosine *below* the lexical results so literal
+        // and word-form matches always stay on top. Structurally absent when disabled/unavailable.
+        //
+        // Gate: only expand a search that already found something. A query with no lexical hit
+        // (garbage, or truly novel phrasing indistinguishable from it) never fabricates results,
+        // so PRP 26's "No Results" guarantee holds — essential because the general-purpose
+        // embedding's absolute cosine is not discriminative on its own.
+        guard !lexical.isEmpty,
+              UserDefaults.standard[.draftSemanticSearchEnabled],
+              let queryVector = await self.embedder.embed(query)
+        else { return lexical }
+
+        let hits = await self.vectorIndex.search(query: queryVector, floor: Self.semanticFloor)
+        guard !hits.isEmpty else { return lexical }
+
+        let present = Set(lexical.map { $0.url.path })
+        let semanticOnly = hits
+            .filter { !present.contains($0.key) }
+            .sorted { $0.value > $1.value }
+            .prefix(Self.semanticMaxResults)
+            .map(\.key)
+        guard !semanticOnly.isEmpty else { return lexical }
+
+        let extras = await self.index.semanticDrafts(paths: Array(semanticOnly), in: self.archiveDirectory, tags: tags)
+        return lexical + extras
     }
 
 
@@ -453,6 +556,10 @@ private actor DraftSearchIndex {
 
         /// Ensemble token index for the body (built lazily alongside `content`).
         var bodyIndex: TokenIndex?
+
+        /// Auto-derived content tags, built lazily in the same pass as `bodyIndex`
+        /// (mtime-guarded). `nil` until first computed.
+        var tags: Set<DraftTag>?
     }
 
 
@@ -463,10 +570,59 @@ private actor DraftSearchIndex {
 
     // MARK: - Methods
 
-    /// Returns all drafts in `directory`, sorted by modification date descending.
-    func allDrafts(in directory: URL) -> [DraftManager.DraftFile] {
+    /// Returns all drafts in `directory`, sorted by modification date descending, each with
+    /// its auto-derived `tags` set. When `filter` is non-empty, only drafts whose tags are a
+    /// superset of `filter` are returned (multi-select narrows).
+    func allDrafts(in directory: URL, tags filter: Set<DraftTag> = []) -> [DraftManager.DraftFile] {
 
-        self.refresh(in: directory)
+        var result: [DraftManager.DraftFile] = []
+        let drafts = self.refresh(in: directory)
+        result.reserveCapacity(drafts.count)
+
+        for draft in drafts {
+            guard !Task.isCancelled else { return [] }
+            var tagged = draft
+            tagged.tags = self.tags(for: draft)
+            if !filter.isEmpty, !filter.isSubset(of: tagged.tags) { continue }
+            result.append(tagged)
+        }
+        return result
+    }
+
+
+    /// Returns every distinct tag present across the archive, in `DraftTag.allCases` order.
+    func allTags(in directory: URL) -> [DraftTag] {
+
+        var union: Set<DraftTag> = []
+        for draft in self.refresh(in: directory) {
+            guard !Task.isCancelled else { break }
+            union.formUnion(self.tags(for: draft))
+        }
+        return DraftTag.allCases.filter { union.contains($0) }
+    }
+
+
+    /// Builds result rows for semantic-only hits (identified by file path, already ranked by
+    /// cosine), tagged and marked as fuzzy so they carry the `≈` glyph. Order of `paths` is
+    /// preserved; drafts failing the tag filter are dropped.
+    func semanticDrafts(paths: [String], in directory: URL, tags filter: Set<DraftTag>) -> [DraftManager.DraftFile] {
+
+        let all = self.refresh(in: directory)
+        let byPath = Dictionary(all.map { ($0.url.path, $0) }, uniquingKeysWith: { first, _ in first })
+
+        var result: [DraftManager.DraftFile] = []
+        for path in paths {
+            guard !Task.isCancelled else { break }
+            guard var draft = byPath[path] else { continue }
+
+            draft.tags = self.tags(for: draft)
+            if !filter.isEmpty, !filter.isSubset(of: draft.tags) { continue }
+
+            draft.isFuzzyMatch = true   // semantic hit → carries the ≈ glyph
+            draft.matchedTerm = nil      // no specific token earned it
+            result.append(draft)
+        }
+        return result
     }
 
 
@@ -479,7 +635,7 @@ private actor DraftSearchIndex {
     ///
     /// Each returned `DraftFile` has `matchedTerm` and `isFuzzyMatch` set so the UI can
     /// highlight the correct token and display the `≈` fuzzy glyph where appropriate.
-    func drafts(matching query: String, in directory: URL) -> [DraftManager.DraftFile] {
+    func drafts(matching query: String, in directory: URL, tags filter: Set<DraftTag> = []) -> [DraftManager.DraftFile] {
 
         let allDrafts = self.refresh(in: directory)
 
@@ -511,6 +667,11 @@ private actor DraftSearchIndex {
             let bodyIndex = self.bodyIndex(for: draft)
             let combinedSuperset = entry.titleIndex.trigramSuperset.union(bodyIndex.trigramSuperset)
             guard !combinedSuperset.isDisjoint(with: queryTrigramSuperset) else { continue }
+
+            // 2b. Tag pre-filter (hard): when a tag filter is active, the draft must carry all
+            // selected tags. Applied before ranking so filtered-out drafts cost no scoring.
+            let draftTags = self.tags(for: draft)
+            if !filter.isEmpty, !filter.isSubset(of: draftTags) { continue }
 
             // 3. Score each query token against this draft's token indexes.
             var tokenScores: [Double] = []
@@ -561,6 +722,7 @@ private actor DraftSearchIndex {
 
             // Build the result draft with transient match metadata.
             var result = draft
+            result.tags = draftTags
 
             if isPhrase || bestIsExact {
                 // Exact or phrase path — highlight the raw query; no fuzzy glyph.
@@ -759,6 +921,25 @@ private actor DraftSearchIndex {
         let idx = Self.buildTokenIndex(for: text)
         self.entries[draft.url]?.bodyIndex = idx
         return idx
+    }
+
+
+    /// Returns the auto-derived tags for `draft`, classifying and caching on first access.
+    ///
+    /// Reuses the body token index (built in the same lazy pass) and the cached content, so
+    /// no extra read or tokenization occurs. Invalidation is mtime-guarded like `bodyIndex`.
+    private func tags(for draft: DraftManager.DraftFile) -> Set<DraftTag> {
+
+        if let entry = self.entries[draft.url],
+           entry.draft.modifiedAt == draft.modifiedAt,
+           let tags = entry.tags {
+            return tags
+        }
+
+        let body = self.bodyIndex(for: draft)
+        let tags = DraftClassifier.classify(tokens: body.tokens, content: self.content(for: draft))
+        self.entries[draft.url]?.tags = tags
+        return tags
     }
 
 

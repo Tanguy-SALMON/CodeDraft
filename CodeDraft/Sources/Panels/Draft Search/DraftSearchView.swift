@@ -59,6 +59,12 @@ struct DraftSearchView: View {
 
         private(set) var isSearching = false
 
+        /// Tags currently selected in the filter row; multi-select narrows (AND).
+        var selectedTags: Set<DraftTag> = []
+
+        /// All tags present across the archive, in canonical order — the filter-row chips.
+        fileprivate(set) var availableTags: [DraftTag] = []
+
 
         // MARK: Private Properties
 
@@ -76,11 +82,12 @@ struct DraftSearchView: View {
         /// (`.results`), Spotlight-style, to avoid flicker between keystrokes.
         var phase: Phase {
 
+            let isFiltering = !self.input.isEmpty || !self.selectedTags.isEmpty
             if !self.results.isEmpty {
-                return self.input.isEmpty ? .recents : .results
+                return isFiltering ? .results : .recents
             }
             if self.isSearching { return .searching }
-            return self.input.isEmpty ? .emptyArchive : .noResults
+            return isFiltering ? .noResults : .emptyArchive
         }
 
 
@@ -97,6 +104,31 @@ struct DraftSearchView: View {
             self.input = ""
             self.results = []
             self.selection = nil
+            self.selectedTags = []
+            self.search()
+            self.loadTags()
+        }
+
+
+        /// Loads the set of tags present in the archive for the filter row.
+        private func loadTags() {
+
+            Task { [weak self] in
+                let tags = await DraftManager.shared.allTags()
+                guard let self, !Task.isCancelled else { return }
+                self.availableTags = tags
+            }
+        }
+
+
+        /// Toggles a tag in the filter selection and re-runs the search.
+        func toggleTag(_ tag: DraftTag) {
+
+            if self.selectedTags.contains(tag) {
+                self.selectedTags.remove(tag)
+            } else {
+                self.selectedTags.insert(tag)
+            }
             self.search()
         }
 
@@ -109,6 +141,7 @@ struct DraftSearchView: View {
         func search() {
 
             let query = self.input
+            let tags = self.selectedTags
 
             self.searchTask?.cancel()
             self.isSearching = true
@@ -120,9 +153,9 @@ struct DraftSearchView: View {
 
                 let found: [DraftManager.DraftFile]
                 if query.isEmpty {
-                    found = Array(await DraftManager.shared.allDrafts().prefix(Self.recentsLimit))
+                    found = Array(await DraftManager.shared.allDrafts(tags: tags).prefix(Self.recentsLimit))
                 } else {
-                    found = await DraftManager.shared.drafts(matching: query)
+                    found = await DraftManager.shared.drafts(matching: query, tags: tags)
                 }
 
                 guard let self, !Task.isCancelled else { return }
@@ -173,6 +206,10 @@ struct DraftSearchView: View {
         VStack(spacing: 0) {
             self.searchField
 
+            if !self.model.availableTags.isEmpty {
+                self.tagFilterRow
+            }
+
             switch self.model.phase {
                 case .recents:
                     self.resultList(header: String(localized: "Recents", table: "DraftSearch"))
@@ -209,6 +246,8 @@ struct DraftSearchView: View {
         // Panel height expands/collapses with a soft spring when the content area changes.
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: self.model.phase)
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: self.model.results)
+        .animation(.spring(response: 0.3, dampingFraction: 0.84), value: self.model.availableTags)
+        .animation(.spring(response: 0.3, dampingFraction: 0.84), value: self.model.selectedTags)
         .onChange(of: self.model.input) {
             self.model.search()
         }
@@ -250,6 +289,29 @@ struct DraftSearchView: View {
         }
         .font(.system(size: 20))
         .padding(12)
+    }
+
+
+    /// A horizontally-scrolling row of tag chips that filter the results (multi-select narrows).
+    private var tagFilterRow: some View {
+
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(self.model.availableTags) { tag in
+                    TagChip(
+                        tag: tag,
+                        isSelected: self.model.selectedTags.contains(tag),
+                        accent: self.themeAccent
+                    ) {
+                        self.model.toggleTag(tag)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+        }
+        .scrollClipDisabled()
+        .transition(.opacity.combined(with: .move(edge: .top)))
     }
 
 
@@ -417,6 +479,22 @@ private struct DraftResultRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+
+                // Per-result tag badges (up to 3; a "+n" pill collapses any overflow).
+                if !self.file.tags.isEmpty {
+                    HStack(spacing: 4) {
+                        let ordered = DraftTag.allCases.filter { self.file.tags.contains($0) }
+                        ForEach(ordered.prefix(3)) { tag in
+                            TagBadge(tag: tag)
+                        }
+                        if ordered.count > 3 {
+                            Text("+\(ordered.count - 3)")
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .padding(.top, 1)
+                }
             }
         }
         .padding(.vertical, 5)
@@ -534,6 +612,79 @@ private struct KeyHintLabel: View {
             self.label
                 .foregroundStyle(.tertiary)
         }
+    }
+}
+
+
+// MARK: - Tag Chip (interactive filter)
+
+/// A tappable filter chip in the panel's tag row. Selected chips fill with the tag's tint;
+/// unselected chips are muted outlines. A soft press animation gives a premium micro-interaction.
+private struct TagChip: View {
+
+    let tag: DraftTag
+    let isSelected: Bool
+    let accent: Color
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+
+    var body: some View {
+
+        Button(action: self.action) {
+            HStack(spacing: 3) {
+                Image(systemName: self.tag.symbolName)
+                    .font(.system(size: 9, weight: .semibold))
+                Text(self.tag.label)
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(self.isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(self.tag.tint))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background {
+                Capsule()
+                    .fill(self.isSelected ? AnyShapeStyle(self.tag.tint)
+                                          : AnyShapeStyle(self.tag.tint.opacity(self.isHovered ? 0.22 : 0.13)))
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(self.tag.tint.opacity(self.isSelected ? 0 : 0.35), lineWidth: 0.5)
+            }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(self.isHovered ? 1.04 : 1)
+        .animation(.spring(response: 0.22, dampingFraction: 0.7), value: self.isHovered)
+        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: self.isSelected)
+        .onHover { self.isHovered = $0 }
+        .accessibilityLabel(self.tag.label)
+        .accessibilityAddTraits(self.isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+
+// MARK: - Tag Badge (read-only result chip)
+
+/// A compact, non-interactive tag badge shown beneath a result's snippet.
+private struct TagBadge: View {
+
+    let tag: DraftTag
+
+
+    var body: some View {
+
+        HStack(spacing: 2) {
+            Image(systemName: self.tag.symbolName)
+                .font(.system(size: 8, weight: .semibold))
+            Text(self.tag.label)
+                .font(.system(size: 9, weight: .medium))
+        }
+        .foregroundStyle(self.tag.tint)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1)
+        .background(Capsule().fill(self.tag.tint.opacity(0.14)))
+        .accessibilityLabel(self.tag.label)
     }
 }
 

@@ -54,6 +54,7 @@ extension DefaultKeys {
     static let showsMinimap = DefaultKey<Bool>("showsMinimap")
     static let minimapWidth = DefaultKey<Int>("minimapWidth")
     static let minimapRendersText = DefaultKey<Bool>("minimapRendersText")
+    static let draftSemanticSearchEnabled = DefaultKey<Bool>("draftSemanticSearchEnabled")
     static let editorGridColor = DefaultKey<Data?>("editorGridColor")
     static let theme = DefaultKey<String>("defaultTheme")
     static let pinsThemeAppearance = DefaultKey<Bool>("pinsThemeAppearance")

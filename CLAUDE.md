@@ -90,7 +90,7 @@ Each planned or in-progress feature has a PRP (Product Requirements Proposal) in
 | 24 | Reformat Code — beautify minified files; routes by language (native XML/JSON, prettier, php-cs-fixer, clang-format…), one-step undo | Planned |
 | 25 | Find Results List — surface the Find All matches (line no. + context) as a clickable, navigable drawer under the find bar | Planned |
 | 26 | Draft Smart Search — ensemble ranking (exact + stem/subword + trigram + fuzzy ≈ glyph), model-free, on-device | Planned |
-| 27 | Draft Semantic Memory & Auto-Tags — on-device embeddings as a 4th search signal + auto #tags (builds on 26) | Planned |
+| 27 | Draft Semantic Memory & Auto-Tags — on-device embeddings as a 4th search signal + auto #tags (builds on 26) | Done |
 | 28 | Agentic Editor — visible Claude tool activity + in-buffer edits + git-style change markers (gutter green/blue/red, click-to-revert) | Planned |
 
 ---
