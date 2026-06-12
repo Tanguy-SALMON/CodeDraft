@@ -795,15 +795,9 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     override func menu(for event: NSEvent) -> NSMenu? {
         
         guard let menu = super.menu(for: event) else { return nil }
-        
-        // remove unwanted menu items
-        menu.items.removeAll { item in
-            item.submenu?.items.contains {
-                $0.action == #selector(changeLayoutOrientation) ||  // Layout Orientation submenu
-                $0.action == #selector(NSFontManager.orderFrontFontPanel)  // Font submenu
-            } ?? false
-        }
-        
+
+        self.pruneSystemMenuItems(from: menu)
+
         // add "Select All" menu item
         let pasteIndex = menu.indexOfItem(withTarget: nil, andAction: #selector(paste))
         if pasteIndex >= 0 {  // -1 == not found
@@ -812,18 +806,65 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
                             keyEquivalent: "",
                             at: pasteIndex + 1)
         }
-        
-        // remove the Substitutions submenu (smart quotes/dashes/text replacement) —
-        // unreliable and unused in this fork; the inline find bar covers replacement needs
-        menu.items.removeAll { item in
-            item.submenu?.items.contains {
-                $0.action == Selector(("replaceQuotesInSelection:")) ||
-                $0.action == Selector(("orderFrontSubstitutionsPanel:")) ||
-                $0.action == Selector(("toggleAutomaticQuoteSubstitution:"))
-            } ?? false
-        }
 
         return menu
+    }
+
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+
+        super.willOpenMenu(menu, with: event)
+
+        // AppKit injects Services, Look Up, Translate, Search, and AutoFill lazily —
+        // after `menu(for:)` returns — so they have to be pruned again here, right
+        // before the contextual menu is shown.
+        self.pruneSystemMenuItems(from: menu)
+    }
+
+
+    /// Strips the system-injected submenus and items this fork doesn't use from a contextual menu.
+    ///
+    /// - Parameter menu: The contextual menu to prune in place.
+    private func pruneSystemMenuItems(from menu: NSMenu) {
+
+        // Submenus matched by the action of a child item (stable across locales).
+        let unwantedSelectors: Set<Selector> = [
+            #selector(changeLayoutOrientation),                 // Layout Orientation
+            #selector(NSFontManager.orderFrontFontPanel),       // Font
+            Selector(("replaceQuotesInSelection:")),            // Substitutions (smart quotes/dashes)
+            Selector(("orderFrontSubstitutionsPanel:")),
+            Selector(("toggleAutomaticQuoteSubstitution:")),
+            Selector(("showGuessPanel:")),                      // Spelling and Grammar
+            Selector(("checkSpelling:")),
+            Selector(("toggleContinuousSpellChecking:")),
+            Selector(("uppercaseWord:")),                       // Transformations (Make Upper/Lower/Capitalize)
+            Selector(("lowercaseWord:")),
+            Selector(("capitalizeWord:")),
+            Selector(("startSpeaking:")),                       // Speech
+            Selector(("stopSpeaking:")),
+        ]
+        // Items AppKit exposes no public selector for — matched by title (Services, AutoFill)
+        // or by title prefix (Look Up/Translate/Search carry the selected text as a suffix).
+        let unwantedTitles: Set<String> = ["Services", "AutoFill"]
+        let unwantedPrefixes = ["Look Up", "Translate", "Search With", "Search Web"]
+
+        menu.items.removeAll { item in
+            if unwantedTitles.contains(item.title) { return true }
+            if unwantedPrefixes.contains(where: { item.title.hasPrefix($0) }) { return true }
+            return item.submenu?.items.contains { $0.action.map(unwantedSelectors.contains) ?? false } ?? false
+        }
+
+        // tidy up separators left behind by the removals (leading, trailing, doubled)
+        var cleaned: [NSMenuItem] = []
+        for item in menu.items where !(item.isSeparatorItem && (cleaned.last?.isSeparatorItem ?? true)) {
+            cleaned.append(item)
+        }
+        while cleaned.last?.isSeparatorItem == true {
+            cleaned.removeLast()
+        }
+        if cleaned.count != menu.items.count {
+            menu.items = cleaned
+        }
     }
     
     
@@ -1115,10 +1156,6 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
                  #selector(surroundSelection),
                  #selector(encodeURL),
                  #selector(decodeURL),
-                 #selector(exchangeFullwidth),
-                 #selector(exchangeHalfwidth),
-                 #selector(exchangeFullwidthRoman),
-                 #selector(exchangeHalfwidthRoman),
                  #selector(normalizeUnicode(_:)):
                 return self.isEditable
 
@@ -1169,12 +1206,7 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
             case #selector(performTextFinderAction):
                 guard let action = TextFinder.Action(rawValue: item.tag) else { return false }
                 return self.textFinder.validateAction(action)
-                
-            case #selector(straightenQuotesInSelection):
-                // -> Although `straightenQuotesInSelection(:_)` actually works also when selections are empty,
-                //    disable it to make the state same as `replaceQuotesInSelection(_:)`.
-                return self.isEditable && !self.selectedRange.isEmpty
-                
+
             case #selector(toggleComment):
                 (item as? NSMenuItem)?.title = self.canUncomment(partly: false)
                     ? String(localized: "Uncomment", table: "MainMenu")

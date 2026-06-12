@@ -49,44 +49,8 @@ extension EditorTextView {
             substring.removingPercentEncoding ?? substring
         }
     }
-    
-    
-    /// Transforms all full-width-available half-width characters in the selections to full-width.
-    @IBAction func exchangeFullwidth(_ sender: Any?) {
-        
-        self.transformSelection { substring in
-            substring.applyingTransform(.fullwidthToHalfwidth, reverse: true) ?? substring
-        }
-    }
-    
-    
-    /// Transforms all full-width characters in the selections to half-width.
-    @IBAction func exchangeHalfwidth(_ sender: Any?) {
-        
-        self.transformSelection { substring in
-            substring.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? substring
-        }
-    }
-    
-    
-    /// Transforms half-width roman characters in the selections to full-width.
-    @IBAction func exchangeFullwidthRoman(_ sender: Any?) {
-        
-        self.transformSelection { substring in
-            substring.fullwidthRoman()
-        }
-    }
-    
-    
-    /// Transforms full-width roman characters in the selections to half-width.
-    @IBAction func exchangeHalfwidthRoman(_ sender: Any?) {
-        
-        self.transformSelection { substring in
-            substring.fullwidthRoman(reverse: true)
-        }
-    }
-    
-    
+
+
     // MARK: Action Messages (Unicode Normalization)
     
     /// Normalizes Unicode in the selections.
@@ -110,15 +74,6 @@ extension EditorTextView {
         }) else { return }
         
         self.undoManager?.setActionName(form.localizedName)
-    }
-    
-    
-    // MARK: Action Messages (Smart Quotes)
-    
-    /// Straightens all curly quotes.
-    @IBAction func straightenQuotesInSelection(_ sender: Any?) {
-        
-        self.transformSelection(to: \.straighteningQuotes)
     }
 }
 
