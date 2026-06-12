@@ -30,8 +30,9 @@ import Foundation
 
 /// Manages a persistent archive of document drafts written to `~/.local/CotEditor/Drafts/`.
 ///
-/// Each draft is stored as a plain-UTF-8 `.txt` file named with a timestamp and sanitized title,
-/// allowing chronological sorting and lightweight search without any database.
+/// Each draft is stored as a plain-UTF-8 `.draft` file named with a timestamp and sanitized title,
+/// allowing chronological sorting and lightweight search without any database. Legacy `.txt`
+/// drafts are still listed and searched.
 @MainActor final class DraftManager {
 
     // MARK: Public Types
@@ -54,6 +55,16 @@ import Foundation
         /// `Identifiable` conformance — the URL uniquely identifies each file.
         var id: URL { self.url }
     }
+
+
+    // MARK: Constants
+
+    /// File extension for newly written drafts (plain UTF-8 text under a friendlier name).
+    private static let fileExtension = "draft"
+
+    /// Extensions recognized when listing/searching — includes the legacy `.txt` so older
+    /// drafts remain visible after the switch to `.draft`.
+    private static let recognizedExtensions: Set<String> = ["draft", "txt"]
 
 
     // MARK: Singleton
@@ -104,7 +115,7 @@ import Foundation
         // Capture values and format the filename on the main thread before going background.
         let timestamp = self.dateFormatter.string(from: Date())
         let sanitized = Self.sanitizedTitle(title)
-        let filename = "\(timestamp)_\(sanitized).txt"
+        let filename = "\(timestamp)_\(sanitized).\(Self.fileExtension)"
         let destination = self.archiveDirectory.appending(component: filename, directoryHint: .notDirectory)
         let directory = self.archiveDirectory
 
@@ -114,6 +125,35 @@ import Foundation
             guard let data = content.data(using: .utf8) else { return }
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try? data.write(to: destination, options: .atomic)
+        }.value
+    }
+
+
+    /// Writes `content` to the draft archive, **reusing one file per draft session**.
+    ///
+    /// Pass the URL returned by a previous call to overwrite the same file in place (so a
+    /// document autosaving every minute keeps a single, up-to-date archive entry instead of
+    /// spawning a new file each time). Pass `nil` to mint a fresh `<timestamp>_<title>.txt`.
+    ///
+    /// - Returns: The archive file URL that was written, or `nil` on failure. Best-effort I/O.
+    @discardableResult
+    func updateDraft(at existingURL: URL?, content: String, title: String) async -> URL? {
+
+        let directory = self.archiveDirectory
+        let destination: URL
+        if let existingURL {
+            destination = existingURL
+        } else {
+            let timestamp = self.dateFormatter.string(from: Date())
+            let filename = "\(timestamp)_\(Self.sanitizedTitle(title)).\(Self.fileExtension)"
+            destination = directory.appending(component: filename, directoryHint: .notDirectory)
+        }
+
+        return await Task.detached(priority: .background) { () -> URL? in
+            guard let data = content.data(using: .utf8) else { return nil }
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            guard (try? data.write(to: destination, options: .atomic)) != nil else { return nil }
+            return destination
         }.value
     }
 
@@ -132,12 +172,23 @@ import Foundation
                 options: .skipsHiddenFiles
             ) else { return [] }
 
-            let txtFiles = contents.filter { $0.pathExtension == "txt" }
+            let draftFiles = contents.filter { Self.recognizedExtensions.contains($0.pathExtension) }
 
             var drafts: [DraftFile] = []
-            drafts.reserveCapacity(txtFiles.count)
+            drafts.reserveCapacity(draftFiles.count)
 
-            for url in txtFiles {
+            for fileURL in draftFiles {
+                // Migrate legacy `.txt` drafts to `.draft` in place so the whole store is one
+                // uniform, plain-text extension — greppable with `--include='*.draft'`.
+                var url = fileURL
+                if url.pathExtension == "txt" {
+                    let renamed = url.deletingPathExtension().appendingPathExtension(Self.fileExtension)
+                    if !FileManager.default.fileExists(atPath: renamed.path),
+                       (try? FileManager.default.moveItem(at: url, to: renamed)) != nil {
+                        url = renamed
+                    }
+                }
+
                 let resourceValues = try? url.resourceValues(forKeys: [.contentModificationDateKey])
                 let modifiedAt = resourceValues?.contentModificationDate ?? Date.distantPast
 

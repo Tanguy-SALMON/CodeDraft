@@ -134,6 +134,13 @@ private let largeDocumentThreshold = 4_000_000
     private var syntaxUpdateObserver: NotificationCenter.ObservationToken?
     private var textStorageObserver: AnyCancellable?
     private var defaultObservers: Set<AnyCancellable> = []
+
+    /// Periodic autosave of untitled drafts into the persistent archive (see Draft Search, ⌘⇧K).
+    private var draftAutosaveTimer: Timer?
+    /// The archive file this draft session writes to — reused across autosaves to avoid duplicates.
+    private var draftArchiveURL: URL?
+    /// Content hash at the last successful draft autosave, to skip no-op writes.
+    private var lastDraftSavedHash: Int?
     
     
     // MARK: Lifecycle
@@ -281,9 +288,51 @@ private let largeDocumentThreshold = 4_000_000
         }
         
         self.applyContentToWindow()
+
+        self.startDraftAutosavingIfNeeded()
     }
-    
-    
+
+
+    /// Starts the once-per-document timer that snapshots untitled drafts into the archive.
+    private func startDraftAutosavingIfNeeded() {
+
+        guard self.draftAutosaveTimer == nil else { return }
+
+        // Snapshot untitled scratch (API requests, commands, notes…) every minute so it's
+        // always recoverable via Draft Search (⌘⇧K), even months later. `.common` mode keeps
+        // it firing during menu/scroll tracking.
+        let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.autosaveDraftIfNeeded() }
+        }
+        timer.tolerance = 10
+        RunLoop.main.add(timer, forMode: .common)
+        self.draftAutosaveTimer = timer
+    }
+
+
+    /// Snapshots the current content to the draft archive when this is a non-empty untitled
+    /// draft whose content changed since the last write. Reuses one archive file per session.
+    private func autosaveDraftIfNeeded() {
+
+        // Only untitled scratch is a draft; saved files already live on disk.
+        guard self.fileURL == nil else { return }
+
+        let content = self.textStorage.string
+        guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+
+        let hash = content.hashValue
+        guard hash != self.lastDraftSavedHash else { return }
+        self.lastDraftSavedHash = hash
+
+        let title = self.displayName ?? "untitled"
+        Task {
+            if let url = await DraftManager.shared.updateDraft(at: self.draftArchiveURL, content: content, title: title) {
+                self.draftArchiveURL = url
+            }
+        }
+    }
+
+
     override func addWindowController(_ windowController: NSWindowController) {
         
         assert(windowController is DocumentWindowController)
@@ -667,8 +716,9 @@ private let largeDocumentThreshold = 4_000_000
                 // Trigger CotEditor's existing autosave path so macOS Resume can restore the window.
                 try? await self.autosave(withImplicitCancellability: false)
 
-                // Write an independent copy to the draft archive.
-                await DraftManager.shared.saveDraft(content: content, title: title)
+                // Write to the draft archive — reusing this session's file (set by the
+                // minute-by-minute autosave) so closing doesn't duplicate the entry.
+                await DraftManager.shared.updateDraft(at: self.draftArchiveURL, content: content, title: title)
 
                 // Tell NSDocument to proceed with closing — no modal shown.
                 DelegateContext(delegate: delegate, selector: shouldCloseSelector, contextInfo: contextInfo)
@@ -684,7 +734,9 @@ private let largeDocumentThreshold = 4_000_000
     override func close() {
         
         super.close()
-        
+
+        self.draftAutosaveTimer?.invalidate()
+        self.draftAutosaveTimer = nil
         self.syntaxUpdateObserver = nil
         self.textStorageObserver?.cancel()
         self.defaultObservers.removeAll()
