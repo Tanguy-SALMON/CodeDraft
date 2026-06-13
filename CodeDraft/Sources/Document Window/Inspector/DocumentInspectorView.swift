@@ -1031,11 +1031,6 @@ private struct InputArea: View {
             .padding(.top, 2)
 
             HStack(spacing: 8) {
-                Button {} label: { Image(systemName: "plus") }
-                    .help("Attach")
-                Button {} label: { Image(systemName: "scope") }
-                    .help("Add context (@)")
-
                 // a quiet keyboard hint, retired once the user has sent their first message
                 if self.showsHint {
                     Text("⏎ send · ⇧⏎ newline")
