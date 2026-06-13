@@ -35,10 +35,10 @@
     --chip:      rgba(33,20,40,0.05);
     --shadow:    0 24px 60px rgba(120,70,180,0.16);
     --shadow-sm: 0 6px 22px rgba(120,70,180,0.10);
-    --b1: rgba(139,70,255,0.50);
-    --b2: rgba(255,95,208,0.42);
-    --b3: rgba(84,181,150,0.40);
-    --b4: rgba(255,177,92,0.40);
+    --b1: color-mix(in srgb, var(--grad-top) 52%, transparent);
+    --b2: color-mix(in srgb, var(--grad-bottom) 46%, transparent);
+    --b3: color-mix(in srgb, var(--grad-top) 40%, transparent);
+    --b4: color-mix(in srgb, var(--grad-bottom) 40%, transparent);
     --blob-op: 0.55;
   }
   html.dark {
@@ -54,10 +54,10 @@
     --chip:      rgba(255,255,255,0.06);
     --shadow:    0 28px 70px rgba(0,0,0,0.55);
     --shadow-sm: 0 8px 26px rgba(0,0,0,0.4);
-    --b1: rgba(139,70,255,0.55);
-    --b2: rgba(255,95,208,0.40);
-    --b3: rgba(84,181,150,0.34);
-    --b4: rgba(255,177,92,0.30);
+    --b1: color-mix(in srgb, var(--grad-top) 55%, transparent);
+    --b2: color-mix(in srgb, var(--grad-bottom) 42%, transparent);
+    --b3: color-mix(in srgb, var(--grad-top) 36%, transparent);
+    --b4: color-mix(in srgb, var(--grad-bottom) 32%, transparent);
     --blob-op: 0.5;
   }
 
@@ -124,6 +124,17 @@
   .btn-pill:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(139,70,255,0.46); }
 
   /* ---------- app icon ---------- */
+  /* CSS+SVG app mark — border + glyph read the brand gradient vars, so the icon
+     always matches the buttons/headline/background (no stale raster). */
+  .brandmark { position: relative; display: inline-block; border-radius: 23%; background: var(--brand-grad); flex: 0 0 auto; }
+  .brandmark .bmc { position: absolute; inset: 11%; border-radius: 19%; background: #141018; display: flex; align-items: center; justify-content: center; }
+  .brandmark svg { width: 62%; height: 62%; }
+  .brandmark .glyph-c { fill: none; stroke: url(#brandGrad); stroke-width: 9; stroke-linecap: round; }
+  .brandmark .glyph-d { fill: url(#brandGrad); }
+  .bm-nav { width: 30px; height: 30px; }
+  .bm-hero { width: 104px; height: 104px; display: block; margin: 0 auto 24px; filter: drop-shadow(0 20px 38px color-mix(in srgb, var(--grad-bottom) 40%, transparent)); }
+  @media (prefers-reduced-motion: no-preference) { .bm-hero { animation: floaty 6s ease-in-out infinite; } }
+
   .brand-icon { width: 28px; height: 28px; display: block; filter: drop-shadow(0 2px 7px rgba(139,70,255,.3)); }
   .hero-icon { width: 104px; height: 104px; display: block; margin: 0 auto 24px; filter: drop-shadow(0 20px 38px rgba(139,70,255,.34)); }
   @media (prefers-reduced-motion: no-preference) {
@@ -582,16 +593,19 @@
   <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
 </div>
 
-<!-- shared gradient for the wireframe icons -->
+<!-- shared gradients — both driven by the brand gradient vars (brand-gradient.css) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <linearGradient id="wgrad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#8b46ff"/><stop offset=".52" stop-color="#ff5fd0"/><stop offset="1" stop-color="#ffb15c"/>
+    <stop offset="0" style="stop-color: var(--grad-top)"/><stop offset="1" style="stop-color: var(--grad-bottom)"/>
+  </linearGradient>
+  <linearGradient id="brandGrad" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+    <stop offset="0" style="stop-color: var(--grad-top)"/><stop offset="1" style="stop-color: var(--grad-bottom)"/>
   </linearGradient>
 </defs></svg>
 
 <nav>
   <div class="bar">
-    <a class="brand" href="#top"><img class="brand-icon" src="app-icon.png" alt="" width="28" height="28"><span class="name">CodeDraft</span></a>
+    <a class="brand" href="#top"><span class="brandmark bm-nav"><span class="bmc"><svg viewBox="0 0 100 100" fill="none"><path class="glyph-c" d="M44 33 A 19 19 0 1 0 44 67"/><rect class="glyph-d" x="58" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="58" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="58" y="60" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="60" width="8" height="8" rx="2.4"/></svg></span></span><span class="name">CodeDraft</span></a>
     <span class="spacer"></span>
     <a class="link" href="#lab">Lab</a>
     <a class="link" href="#faq">FAQ</a>
@@ -606,7 +620,7 @@
 <div class="wrap" id="top">
 
   <header class="hero">
-    <img class="hero-icon" src="app-icon.png" alt="CodeDraft app icon" width="104" height="104">
+    <span class="brandmark bm-hero" role="img" aria-label="CodeDraft app icon"><span class="bmc"><svg viewBox="0 0 100 100" fill="none"><path class="glyph-c" d="M44 33 A 19 19 0 1 0 44 67"/><rect class="glyph-d" x="58" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="58" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="58" y="60" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="60" width="8" height="8" rx="2.4"/></svg></span></span>
     <span class="eyebrow"><span class="dot"></span> open source · native macOS · pure Swift</span>
     <h1>Write, search, and run<br><span class="grad">every draft you keep.</span></h1>
     <p class="lede">A plain-text editor that turns scratch text into a living, searchable archive — with on-device semantic memory, an agentic Claude editor, and a one-button runner.</p>
@@ -961,7 +975,7 @@
   </section>
 
   <footer>
-    <a class="brand" href="#top"><img class="brand-icon" src="app-icon.png" alt="" width="28" height="28"><span class="name">CodeDraft</span></a>
+    <a class="brand" href="#top"><span class="brandmark bm-nav"><span class="bmc"><svg viewBox="0 0 100 100" fill="none"><path class="glyph-c" d="M44 33 A 19 19 0 1 0 44 67"/><rect class="glyph-d" x="58" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="58" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="58" y="60" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="60" width="8" height="8" rx="2.4"/></svg></span></span><span class="name">CodeDraft</span></a>
     <span class="spacer"></span>
     <p>A personal fork of <a class="ilink" href="https://coteditor.com">CotEditor</a> · Apache-2.0 · macOS 26+</p>
     <a href="https://github.com/coteditor/CotEditor">GitHub ↗</a>
