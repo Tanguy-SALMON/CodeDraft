@@ -557,55 +557,6 @@
     }
 
     /* ---------- FEATURE CARDS (frosted block, same as source) ---------- */
-    .features-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-        gap: 32px;
-    }
-
-    .feature-card {
-        padding: 40px 34px;
-        border-radius: 16px;
-        background: rgba(255, 255, 255, 0.95);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-        backdrop-filter: blur(10px);
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        transition: transform 0.3s ease, box-shadow 0.3s ease;
-    }
-
-    .feature-card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
-    }
-
-    .feature-icon {
-        width: 52px;
-        height: 52px;
-        border-radius: 14px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 22px;
-        color: #fff;
-        background: var(--brand-grad);
-        margin-bottom: 22px;
-        box-shadow: 0 6px 16px rgba(23, 76, 235, 0.25);
-    }
-
-    .feature-card h3 {
-        font-size: 1.25rem;
-        font-weight: 600;
-        color: var(--ink);
-        margin-bottom: 10px;
-        letter-spacing: -0.2px;
-    }
-
-    .feature-card p {
-        font-size: 0.98rem;
-        font-weight: 300;
-        line-height: 1.6;
-        color: var(--ink-soft);
-    }
 
     /* ---------- ANIMATED FEATURE ICONS ---------- */
     :root {
@@ -710,26 +661,68 @@
     .pack-chip.pc4 { --tx:  84px; --ty:   6px; background: var(--c5); }
     .pack-chip.pc5 { --tx: -54px; --ty:  42px; background: var(--c3); color: #6b4e00; }
     .pack-chip.pc6 { --tx:  54px; --ty:  42px; background: var(--c2); }
+    /* UNZIP letters spread apart (unpack), ZIP letters squeeze together (compress) */
+    .pack-word {
+        position: absolute; left: 50%; top: 6px;
+        transform: translateX(-50%);
+        display: flex; z-index: 3;
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+        font-weight: 800; font-size: 0.82rem;
+    }
+    .pack-word .pl {
+        display: inline-block;
+        background: var(--rb-lin); background-size: 200% auto;
+        -webkit-background-clip: text; background-clip: text;
+        -webkit-text-fill-color: transparent;
+        filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.14));
+        opacity: 0;
+    }
+    /* each letter pops, then flies off on its own arc — firework */
+    .pack-unzip .pl { animation: plFireA 4.8s var(--ease-out) infinite; }
+    .pack-zip .pl   { animation: plFireB 4.8s var(--ease-out) infinite; }
+    @keyframes plFireA {
+        0%, 16% { opacity: 0; translate: 0 6px; scale: 0.4; rotate: 0deg; }
+        23% { opacity: 1; translate: 0 0; scale: 1.15; }
+        29% { scale: 1; }
+        44% { opacity: 1; translate: calc(var(--lx) * 0.45) calc(var(--ly) * 0.45); scale: 1.2; rotate: calc(var(--lr) * 0.5); }
+        54%, 100% { opacity: 0; translate: var(--lx) var(--ly); scale: 1.5; rotate: var(--lr); }
+    }
+    @keyframes plFireB {
+        0%, 56% { opacity: 0; translate: 0 6px; scale: 0.4; rotate: 0deg; }
+        63% { opacity: 1; translate: 0 0; scale: 1.15; }
+        69% { scale: 1; }
+        84% { opacity: 1; translate: calc(var(--lx) * 0.45) calc(var(--ly) * 0.45); scale: 1.2; rotate: calc(var(--lr) * 0.5); }
+        94%, 100% { opacity: 0; translate: var(--lx) var(--ly); scale: 1.5; rotate: var(--lr); }
+    }
+    /* per-letter burst directions (fan out + up) */
+    .pack-unzip .pl:nth-child(1) { --lx: -46px; --ly: -42px; --lr: -28deg; }
+    .pack-unzip .pl:nth-child(2) { --lx: -24px; --ly: -54px; --lr: -13deg; }
+    .pack-unzip .pl:nth-child(3) { --lx:   0px; --ly: -60px; --lr:   0deg; }
+    .pack-unzip .pl:nth-child(4) { --lx:  24px; --ly: -54px; --lr:  13deg; }
+    .pack-unzip .pl:nth-child(5) { --lx:  46px; --ly: -42px; --lr:  28deg; }
+    .pack-zip .pl:nth-child(1) { --lx: -30px; --ly: -50px; --lr: -20deg; }
+    .pack-zip .pl:nth-child(2) { --lx:   0px; --ly: -58px; --lr:   0deg; }
+    .pack-zip .pl:nth-child(3) { --lx:  30px; --ly: -50px; --lr:  20deg; }
+
+    /* ---- CANONICAL LIGHT CODE WINDOW — shared by all animations ---- */
+    .cwin { width: 100%; border-radius: 12px; overflow: hidden; background: #ffffff; box-shadow: 0 10px 26px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.9); }
+    .cwin-bar { height: 23px; display: flex; align-items: center; gap: 5px; padding: 0 11px; background: rgba(0,0,0,0.05); border-bottom: 1px solid rgba(0,0,0,0.05); }
+    .cwin-bar .d { width: 7px; height: 7px; border-radius: 50%; }
+    .cwin-bar .d:nth-of-type(1){ background:#ff5f57 } .cwin-bar .d:nth-of-type(2){ background:#febc2e } .cwin-bar .d:nth-of-type(3){ background:#28c840 }
+    .cwin-name { font-family: ui-monospace,'SF Mono',Menlo,monospace; font-size:0.6rem; font-weight:700; color:#555a66; letter-spacing:0.2px; }
+    .cwin-body { padding: 11px 12px 13px; }
+
+    /* ---- "Twelve Dark Themes" card exception — stays dark ---- */
+    .cwin.tw { background: #202020; box-shadow: 0 12px 30px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.05); }
+    .cwin.tw .cwin-bar { background: rgba(255,255,255,0.06); border-bottom: none; }
+    .cwin.tw .cwin-name { color: #c8c8d0; }
 
     /* ---- Universal syntax highlighting: server/dotfiles, cycling filename ---- */
     /* Configs & Dotfiles — code window; filename + code shape swap together */
     .srvsyn { width: 200px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
-    .ss-win {
-        width: 100%; border-radius: 12px; overflow: hidden;
-        background: #202020;
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    }
-    .ss-bar {
-        height: 23px; display: flex; align-items: center; gap: 5px;
-        padding: 0 11px; background: rgba(255, 255, 255, 0.06);
-    }
-    .ss-bar > .d { width: 7px; height: 7px; border-radius: 50%; }
-    .ss-bar > .d:nth-of-type(1) { background: #ff5f57; }
-    .ss-bar > .d:nth-of-type(2) { background: #febc2e; }
-    .ss-bar > .d:nth-of-type(3) { background: #28c840; }
     .ss-name {
         margin-left: 5px;                       /* filename aligned LEFT in the title bar */
-        font-size: 0.6rem; font-weight: 700; color: #c8c8d0; letter-spacing: 0.2px;
+        font-size: 0.6rem; font-weight: 700; color: #555a66; letter-spacing: 0.2px;
     }
     .ss-name::before { content: ".bashrc"; animation: ssName 12s steps(1, end) infinite; }
     @keyframes ssName {
@@ -750,24 +743,28 @@
     @keyframes ssShow { 0%, 1% { opacity: 0; } 3%, 22% { opacity: 1; } 24%, 100% { opacity: 0; } }
     .ss-row { display: flex; gap: 6px; align-items: center; }
     .tk { height: 6px; border-radius: 3px; }
-    .tk.kw { background: #41c9ff; }                    /* keyword   */
-    .tk.st { background: #63f57a; }                    /* string    */
-    .tk.nu { background: #ffd060; }                    /* number    */
-    .tk.vr { background: #c86fff; }                    /* var/value */
-    .tk.cm { background: #8fb8ff; }                    /* command   */
-    .tk.pu { background: rgba(255, 255, 255, 0.30); }  /* punctuation/braces */
+    .tk.kw { background: #a626a4; }               /* keyword (purple)    */
+    .tk.st { background: #50a14f; }               /* string (green)      */
+    .tk.nu { background: #b76b01; }               /* number (amber)      */
+    .tk.vr { background: #4078f2; }               /* var/value (blue)    */
+    .tk.cm { background: #0184bc; }               /* command (sky-blue)  */
+    .tk.pu { background: rgba(0,0,0,0.32); }      /* punctuation/braces  */
+    .tk.ts { background: rgba(0,0,0,0.18); margin-right: 2px; }  /* history timestamp */
 
     /* ---- AI Code Generation (take 2): chat with Claude → code writes itself ---- */
     .aichat { display: flex; gap: 8px; width: 250px; height: 122px; }
     .ac-pane {
-        background: rgba(127, 127, 127, 0.10);
         border-radius: 9px; padding: 9px;
         display: flex; flex-direction: column; gap: 6px; overflow: hidden;
     }
-    .ac-editor { flex: 1.2; }
-    .ac-chat { flex: 1; }
-    .ac-bar { display: flex; gap: 4px; margin-bottom: 1px; }
-    .ac-bar span { width: 6px; height: 6px; border-radius: 50%; background: rgba(127, 127, 127, 0.4); }
+    .ac-editor { flex: 1.2; background: #ffffff; box-shadow: 0 4px 14px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.9); }
+    .ac-chat { flex: 1; background: rgba(127,127,127,0.10); }
+    .ac-bar { display: flex; gap: 4px; margin-bottom: 3px; padding: 4px 0 2px; border-bottom: 1px solid rgba(0,0,0,0.05); }
+    .ac-bar span { width: 6px; height: 6px; border-radius: 50%; }
+    .ac-editor .ac-bar span:nth-child(1) { background: #ff5f57; }
+    .ac-editor .ac-bar span:nth-child(2) { background: #febc2e; }
+    .ac-editor .ac-bar span:nth-child(3) { background: #28c840; }
+    .ac-chat .ac-bar span { background: rgba(127,127,127,0.4); }
     /* editor: code lines type themselves in, staggered after the prompt */
     .ac-code { height: 6px; border-radius: 3px; transform-origin: left center; transform: scaleX(0); animation: acType 5.6s var(--ease-out) infinite; }
     @keyframes acType {
@@ -809,66 +806,15 @@
 
     /* ===== ANIMATED FEATURE ICONS ===== */
 
-    /* 1b — AI ORBIT */
-    .ai-orbit {
-        position: relative;
-        width: 120px;
-        height: 112px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-    .orbit-core {
-        width: 42px;
-        height: 42px;
-        border-radius: 50%;
-        background: var(--brand-grad);
-        color: #fff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 15px;
-        z-index: 2;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25), 0 0 24px rgba(23, 76, 235, 0.45), inset 0 1px 0 rgba(255,255,255,0.22);
-        animation: corePulse 2.8s var(--ease-smooth) infinite;
-    }
-    .orbit-ring {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        width: 0;
-        height: 0;
-        animation: spin 4s linear infinite;
-    }
-    .orbit-ring::before {
-        content: '';
-        position: absolute;
-        width: 9px;
-        height: 9px;
-        margin: -4.5px;
-        border-radius: 50%;
-        background: currentColor;
-        box-shadow: 0 0 6px currentColor, 0 0 14px currentColor;
-        opacity: 0.9;
-    }
-    .orbit-ring.r1 { color: var(--c1); animation-duration: 3.2s; }
-    .orbit-ring.r1::before { transform: translateY(-34px); }
-    .orbit-ring.r2 { color: var(--c4); animation-duration: 4.4s; animation-direction: reverse; }
-    .orbit-ring.r2::before { transform: translateY(-48px); }
-    .orbit-ring.r3 { color: var(--c5); animation-duration: 3.2s; animation-delay: -1.6s; }
-    .orbit-ring.r3::before { transform: translateY(-34px); }
-    .orbit-ring.r4 { color: var(--c6); animation-duration: 4.4s; animation-delay: -2.2s; animation-direction: reverse; }
-    .orbit-ring.r4::before { transform: translateY(-48px); }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
     /* 2b — MULTI-CURSOR: cursors stack line by line, then all lines edit at once */
+    .multi-cwin { width: 160px; }
     .multi2 {
         width: 132px;
-        height: 104px;
+        height: 80px;
         display: flex;
         flex-direction: column;
         justify-content: center;
-        gap: 13px;
+        gap: 10px;
     }
     .mc-line { display: flex; align-items: center; }
     .mc-text {
@@ -884,8 +830,7 @@
     /* wrap = appearance (accumulating); inner caret = blink. Nested opacity multiplies. */
     .mc-cur-wrap { margin-left: 3px; line-height: 0; }
     .mc-cur { display: block; width: 2.5px; height: 15px; border-radius: 1px; animation: blink 1.1s steps(1, end) infinite; }
-    .mc-cur { background: #333; box-shadow: 0 0 4px rgba(0,0,0,0.3); }
-    [data-theme="dark"] .mc-cur { background: #c7c7d2; box-shadow: 0 0 4px rgba(0,0,0,0.5); }
+    .mc-cur { background: #333333; box-shadow: none; }
     .mc-line:nth-child(1) .mc-cur-wrap { animation: mcCur1 7s var(--ease-smooth) infinite; }
     .mc-line:nth-child(2) .mc-cur-wrap { animation: mcCur2 7s var(--ease-smooth) infinite; }
     .mc-line:nth-child(3) .mc-cur-wrap { animation: mcCur3 7s var(--ease-smooth) infinite; }
@@ -908,24 +853,7 @@
     .term {
         position: relative;
         width: 200px;
-        border-radius: 12px;
-        overflow: hidden;
-        background: #202020;                       /* same window as Twelve Dark Themes */
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.05);
     }
-    .term-bar {
-        height: 23px;
-        display: flex;
-        align-items: center;
-        gap: 5px;
-        padding: 0 11px;
-        background: rgba(255, 255, 255, 0.06);
-    }
-    .term-bar span { width: 7px; height: 7px; border-radius: 50%; }
-    .term-bar span:nth-child(1) { background: #ff5f57; }
-    .term-bar span:nth-child(2) { background: #febc2e; }
-    .term-bar span:nth-child(3) { background: #28c840; }
-
     .term-body { padding: 13px 14px 16px; }
     .term-line {
         height: 5px;
@@ -972,27 +900,13 @@
 
     /* 4 — FIND & REPLACE */
     .find { width: 150px; }
-    .find-win {
-        width: 100%; border-radius: 11px; overflow: hidden;
-        background: #ffffff;                       /* daylight code window */
-        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    }
-    .find-bar {
-        height: 19px; display: flex; align-items: center; gap: 4px;
-        padding: 0 9px; background: rgba(0, 0, 0, 0.05);
-        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-    }
-    .find-bar span { width: 6px; height: 6px; border-radius: 50%; }
-    .find-bar span:nth-child(1) { background: #ff5f57; }
-    .find-bar span:nth-child(2) { background: #febc2e; }
-    .find-bar span:nth-child(3) { background: #28c840; }
     .find-body { position: relative; height: 96px; }
     .find-row {
         position: absolute;
         left: 10px;
         height: 7px;
         border-radius: 4px;
-        background: rgba(45, 55, 72, 0.10);
+        background: rgba(0, 0, 0, 0.10);
     }
     .find-row:nth-child(1) { top: 14px; width: 104px; }
     .find-row:nth-child(2) { top: 34px; width: 104px; }
@@ -1038,19 +952,7 @@
         width: 210px; height: 132px;
         display: flex; align-items: center; justify-content: center;
     }
-    .tw {
-        width: 100%; border-radius: 12px; overflow: hidden;
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
-        background: #202020;   /* every theme shares this near-black bg */
-    }
-    .tw-bar {
-        height: 23px; display: flex; align-items: center; gap: 5px;
-        padding: 0 11px; background: rgba(255, 255, 255, 0.07);
-    }
-    .tw-bar > span { width: 7px; height: 7px; border-radius: 50%; }
-    .tw-bar > span:nth-child(1) { background: #ff5f57; }
-    .tw-bar > span:nth-child(2) { background: #febc2e; }
-    .tw-bar > span:nth-child(3) { background: #28c840; }
+    .tw { width: 100%; }
     .tw-name {
         margin-left: auto;
         font-family: ui-monospace, 'SF Mono', Menlo, monospace;
@@ -1058,7 +960,7 @@
         animation: twName 12s ease-in-out infinite;
     }
     .tw-name::before { content: "Deep Undergrowth"; animation: twNameText 12s steps(1, end) infinite; }
-    .tw-code { padding: 11px 12px 13px; display: flex; flex-direction: column; gap: 7px; }
+    .tw-code { display: flex; flex-direction: column; gap: 7px; }
     .tw-row { display: flex; gap: 6px; align-items: center; }
     .t { height: 6px; border-radius: 3px; }
     .t.kw  { animation: twKw  12s ease-in-out infinite; }
@@ -1090,60 +992,7 @@
         0.00%,7.67%{content:"Deep Undergrowth"} 8.33%,16.00%{content:"Moonlight"} 16.67%,24.33%{content:"Witch Hour"} 25.00%,32.67%{content:"Deep City"} 33.33%,41.00%{content:"Midnight"} 41.67%,49.33%{content:"Synthwave"} 50.00%,57.67%{content:"Aurora"} 58.33%,66.00%{content:"Chromatic"} 66.67%,74.33%{content:"Prismatic"} 75.00%,82.67%{content:"Coastal Citrus"} 83.33%,91.00%{content:"Dusk Dunes"} 91.67%,99.33%{content:"Scorched Earth"}
     }
 
-    /* 6b — OPEN ANYTHING (extract to file types) */
-    .extract { position: relative; width: 134px; height: 104px; }
-    .ex-zip {
-        position: absolute;
-        left: 4px;
-        top: 50%;
-        transform: translateY(-50%);
-        font-size: 34px;
-        color: var(--c5);
-        filter: drop-shadow(0 3px 8px rgba(56, 189, 248, 0.45));
-        animation: zipPulse 3s var(--ease-smooth) infinite;
-    }
-    @keyframes zipPulse {
-        0%, 100% { transform: translateY(-50%) scale(1); filter: drop-shadow(0 3px 8px rgba(56, 189, 248, 0.40)); }
-        48%, 56% { transform: translateY(-50%) scale(1.10); filter: drop-shadow(0 4px 12px rgba(56, 189, 248, 0.65)); }
-    }
-
-    .ex-item {
-        position: absolute;
-        left: 56px;
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        animation: itemIn 3.8s var(--ease-out) infinite;
-    }
-    .ex-item:nth-child(2) { top: 16px; animation-delay: 0.15s; }
-    .ex-item:nth-child(3) { top: 45px; animation-delay: 0.55s; }
-    .ex-item:nth-child(4) { top: 74px; animation-delay: 0.95s; }
-
-    .ex-tag {
-        font-size: 8px;
-        font-weight: 700;
-        color: #fff;
-        padding: 3px 5px;
-        border-radius: 4px;
-        letter-spacing: 0.3px;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255,255,255,0.15) inset;
-    }
-    .ex-item:nth-child(2) .ex-tag { background: var(--c1); }
-    .ex-item:nth-child(3) .ex-tag { background: var(--c4); }
-    .ex-item:nth-child(4) .ex-tag { background: var(--c6); }
-
-    .ex-line {
-        width: 36px;
-        height: 6px;
-        border-radius: 3px;
-        background: rgba(45, 55, 72, 0.16);
-    }
-
-    @keyframes itemIn {
-        0% { opacity: 0; transform: translateX(-22px) scale(0.9); }
-        18%, 76% { opacity: 1; transform: translateX(0) scale(1); }
-        96%, 100% { opacity: 0; transform: translateX(0) scale(1); }
-    }
+    /* 6b — OPEN ANYTHING (old CSS removed; replaced by Task 4 below) */
 
     /* 7 — MINIMAP (scrolling document) */
     .mini2 { position: relative; width: 130px; height: 104px; overflow: hidden; }
@@ -1202,7 +1051,8 @@
     }
 
     /* 8b — REFORMAT (one inline line → formatted lines) */
-    .reformat2 { position: relative; width: 122px; height: 104px; }
+    .reformat-cwin { width: 156px; }
+    .reformat2 { position: relative; width: 122px; height: 84px; }
     .rf2-line {
         position: absolute;
         height: 7px;
@@ -1211,11 +1061,11 @@
         animation: rfFormat 4.4s var(--ease-out) infinite;
     }
     /* base position = the formatted result; --dx/--dy = offset back to the inline minified row */
-    .rf2-line:nth-child(1) { top: 14px; left: 12px; width: 22px; background: var(--c1); --dx: -4px; --dy: -2px;  animation-delay: 0s; }
-    .rf2-line:nth-child(2) { top: 32px; left: 24px; width: 16px; background: var(--c2); --dx: 8px;  --dy: -20px; animation-delay: 0.08s; }
-    .rf2-line:nth-child(3) { top: 50px; left: 24px; width: 26px; background: var(--c4); --dx: 26px; --dy: -38px; animation-delay: 0.16s; }
-    .rf2-line:nth-child(4) { top: 68px; left: 38px; width: 14px; background: var(--c5); --dx: 40px; --dy: -56px; animation-delay: 0.24s; }
-    .rf2-line:nth-child(5) { top: 86px; left: 12px; width: 20px; background: var(--c6); --dx: 82px; --dy: -74px; animation-delay: 0.32s; }
+    .rf2-line:nth-child(1) { top: 8px;  left: 12px; width: 22px; background: var(--c1); --dx: -4px; --dy: -2px;  animation-delay: 0s; }
+    .rf2-line:nth-child(2) { top: 24px; left: 24px; width: 16px; background: var(--c2); --dx: 8px;  --dy: -14px; animation-delay: 0.08s; }
+    .rf2-line:nth-child(3) { top: 40px; left: 24px; width: 26px; background: var(--c4); --dx: 26px; --dy: -30px; animation-delay: 0.16s; }
+    .rf2-line:nth-child(4) { top: 56px; left: 38px; width: 14px; background: var(--c5); --dx: 40px; --dy: -46px; animation-delay: 0.24s; }
+    .rf2-line:nth-child(5) { top: 72px; left: 12px; width: 20px; background: var(--c6); --dx: 82px; --dy: -62px; animation-delay: 0.32s; }
 
     @keyframes rfFormat {
         0%, 6%  { transform: translate(var(--dx), var(--dy)); opacity: 0.55; }
@@ -1243,77 +1093,10 @@
         animation: corePulse 2.2s ease-in-out infinite;
     }
 
-    /* 9b — FAVORITES POPOVER */
-    .fav { position: relative; width: 120px; height: 104px; }
-    .fav-icon {
-        position: absolute;
-        top: 4px;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 22px;
-        height: 22px;
-        border-radius: 7px;
-        background: var(--brand-grad);
-        color: #fff;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 10px;
-        box-shadow: 0 2px 8px rgba(23, 76, 235, 0.35), 0 0 16px rgba(23, 76, 235, 0.18), inset 0 1px 0 rgba(255,255,255,0.18);
-        animation: corePulse 2.8s var(--ease-smooth) infinite;
-        z-index: 2;
-    }
-    .fav-pop {
-        position: absolute;
-        top: 34px;
-        left: 16px;
-        width: 88px;
-        padding: 9px;
-        border-radius: 10px;
-        background: rgba(255, 255, 255, 0.96);
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12), 0 12px 28px rgba(0, 0, 0, 0.10), inset 0 1px 0 rgba(255,255,255,0.9);
-        border: 1px solid rgba(0, 0, 0, 0.05);
-    }
-    .fav-row {
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        margin-bottom: 8px;
-        opacity: 0;
-        animation: favRow 4s var(--ease-out) infinite;
-    }
-    .fav-row:last-child { margin-bottom: 0; }
-    .fav-row:nth-child(1) { animation-delay: 0.18s; }
-    .fav-row:nth-child(2) { animation-delay: 0.52s; }
-    .fav-row:nth-child(3) { animation-delay: 0.86s; }
-    .fav-star { font-size: 9px; }
-    .fav-row:nth-child(1) .fav-star { color: var(--c1); filter: drop-shadow(0 0 3px rgba(255,94,126,0.55)); }
-    .fav-row:nth-child(2) .fav-star { color: var(--c4); filter: drop-shadow(0 0 3px rgba(74,222,128,0.55)); }
-    .fav-row:nth-child(3) .fav-star { color: var(--c6); filter: drop-shadow(0 0 3px rgba(201,123,244,0.55)); }
-    .fav-line { flex: 1; height: 5px; border-radius: 3px; background: rgba(45, 55, 72, 0.18); }
-
-    @keyframes favRow {
-        0% { opacity: 0; transform: translateX(-8px) scale(0.96); }
-        14% { opacity: 1; transform: translateX(0) scale(1); }
-        80% { opacity: 1; transform: translateX(0) scale(1); }
-        96%, 100% { opacity: 0; transform: translateX(0) scale(1); }
-    }
+    /* 9b — FAVORITES POPOVER — full redesign in TASK 3 CSS block above */
 
     /* 10 — EDITOR GRID */
-    .grid-win {
-        width: 124px; border-radius: 11px; overflow: hidden;
-        background: #ffffff;                       /* daylight code window */
-        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    }
-    .grid-bar {
-        height: 19px; display: flex; align-items: center; gap: 4px;
-        padding: 0 9px; background: rgba(0, 0, 0, 0.05);
-        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-    }
-    .grid-bar span { width: 6px; height: 6px; border-radius: 50%; }
-    .grid-bar span:nth-child(1) { background: #ff5f57; }
-    .grid-bar span:nth-child(2) { background: #febc2e; }
-    .grid-bar span:nth-child(3) { background: #28c840; }
+    .grid-win { width: 124px; }
     .grid-anim {
         position: relative;
         width: 100px;
@@ -1371,26 +1154,12 @@
 
     /* 11 — SYNTAX HIGHLIGHTING */
     .syntax { width: 150px; }
-    .syn-win {
-        width: 100%; border-radius: 11px; overflow: hidden;
-        background: #ffffff;                       /* daylight code window */
-        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    }
-    .syn-bar {
-        height: 19px; display: flex; align-items: center; gap: 4px;
-        padding: 0 9px; background: rgba(0, 0, 0, 0.05);
-        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-    }
-    .syn-bar span { width: 6px; height: 6px; border-radius: 50%; }
-    .syn-bar span:nth-child(1) { background: #ff5f57; }
-    .syn-bar span:nth-child(2) { background: #febc2e; }
-    .syn-bar span:nth-child(3) { background: #28c840; }
     .syn-body { position: relative; height: 100px; }
     .syn-tok {
         position: absolute;
         height: 7px;
         border-radius: 3px;
-        background: rgba(45, 55, 72, 0.2);
+        background: rgba(0, 0, 0, 0.16);
         animation: tokColor 3.4s ease-in-out infinite;
     }
     .syn-tok:nth-child(1) { top: 12px; left: 10px; width: 24px; --tc: var(--c6); animation-delay: 0s; }
@@ -1404,10 +1173,10 @@
     .syn-tok:nth-child(9) { top: 84px; left: 10px; width: 18px; --tc: var(--c1); animation-delay: 1.2s; }
 
     @keyframes tokColor {
-        0%, 6% { background: rgba(45, 55, 72, 0.18); box-shadow: none; opacity: 0.6; }
-        24% { background: var(--tc); box-shadow: 0 0 5px var(--tc), 0 0 14px rgba(255,255,255,0.08); opacity: 1; }
-        76% { background: var(--tc); box-shadow: 0 0 5px var(--tc), 0 0 14px rgba(255,255,255,0.08); opacity: 1; }
-        96%, 100% { background: rgba(45, 55, 72, 0.18); box-shadow: none; opacity: 0.6; }
+        0%, 6% { background: rgba(0, 0, 0, 0.16); box-shadow: none; opacity: 0.5; }
+        24% { background: var(--tc); box-shadow: 0 0 5px var(--tc); opacity: 1; }
+        76% { background: var(--tc); box-shadow: 0 0 5px var(--tc); opacity: 1; }
+        96%, 100% { background: rgba(0, 0, 0, 0.16); box-shadow: none; opacity: 0.5; }
     }
 
     /* 12 — PASTE TO DRAFT */
@@ -1418,20 +1187,8 @@
         left: 50%;
         transform: translateX(-50%);
         width: 118px;
-        border-radius: 11px;
-        overflow: hidden;
-        background: #202020;                       /* same dark code window as Twelve Dark Themes */
-        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.05);
         animation: pasteIn 4s var(--ease-spring) infinite;
     }
-    .pc-bar {
-        height: 19px; display: flex; align-items: center; gap: 4px;
-        padding: 0 9px; background: rgba(255, 255, 255, 0.06);
-    }
-    .pc-bar span { width: 6px; height: 6px; border-radius: 50%; }
-    .pc-bar span:nth-child(1) { background: #ff5f57; }
-    .pc-bar span:nth-child(2) { background: #febc2e; }
-    .pc-bar span:nth-child(3) { background: #28c840; }
     .pc-body { padding: 10px 11px 11px; }
     .pc-line { height: 5px; border-radius: 3px; margin-bottom: 6px; }
     .pc-line:nth-child(1) { width: 82%; background: var(--c6); }
@@ -1497,6 +1254,339 @@
         82% { transform: translateX(-50%) translateY(0) scale(1.05); }  /* release */
         90% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
         99%, 100% { opacity: 0; transform: translateX(-50%) translateY(0) scale(1); }
+    }
+
+    /* ---- TASK 2: Opens 1 GB file, Stays Fluid ---- */
+    .perf-cwin { width: 200px; }
+    .perf-body { padding: 12px 13px 14px; }
+    .perf-badge {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 3px 9px; border-radius: 6px;
+        background: rgba(0,0,0,0.07);
+        font-family: ui-monospace,'SF Mono',Menlo,monospace;
+        font-size: 0.72rem; font-weight: 700; color: #b76b01;
+        margin-bottom: 9px;
+    }
+    .perf-badge-dot { width: 7px; height: 7px; border-radius: 50%; background: #b76b01; box-shadow: 0 0 6px rgba(183,107,1,0.5); }
+    .perf-track {
+        height: 7px; border-radius: 4px;
+        background: rgba(0,0,0,0.10);
+        overflow: hidden; margin-bottom: 10px; position: relative;
+    }
+    .perf-fill {
+        height: 100%; border-radius: 4px;
+        background: linear-gradient(90deg, #41c9ff, #63f57a);
+        transform-origin: left;
+        animation: perfFill 4.2s var(--ease-out) infinite;
+    }
+    @keyframes perfFill {
+        0%, 5%   { transform: scaleX(0); }
+        28%      { transform: scaleX(1); }
+        34%, 100%{ transform: scaleX(1); }
+    }
+    .perf-check {
+        font-family: ui-monospace,'SF Mono',Menlo,monospace;
+        font-size: 0.65rem; font-weight: 700; color: #50a14f;
+        opacity: 0; margin-bottom: 10px;
+        animation: perfCheck 4.2s var(--ease-out) infinite;
+    }
+    @keyframes perfCheck {
+        0%, 26%  { opacity: 0; transform: scale(0.7); }
+        32%      { opacity: 1; transform: scale(1.1); }
+        36%, 72% { opacity: 1; transform: scale(1); }
+        80%, 100%{ opacity: 0; transform: scale(1); }
+    }
+    .perf-lines { display: flex; flex-direction: column; gap: 5px; }
+    .perf-ln {
+        height: 6px; border-radius: 3px;
+        background: rgba(0,0,0,0.12);
+        position: relative; overflow: visible;
+    }
+    .perf-hit {
+        position: absolute;
+        top: 0; height: 6px; border-radius: 3px;
+        background: #e6a817;
+        opacity: 0;
+        animation: perfHit 4.2s ease-in-out infinite;
+    }
+    .perf-ln:nth-child(1) .perf-hit { left: 28%; width: 20%; animation-delay: 0.38s; }
+    .perf-ln:nth-child(2) .perf-hit { left: 52%; width: 18%; animation-delay: 0.62s; }
+    .perf-ln:nth-child(3) .perf-hit { left: 14%; width: 22%; animation-delay: 0.86s; }
+    @keyframes perfHit {
+        0%, 34%  { opacity: 0; }
+        48%      { opacity: 1; box-shadow: 0 0 6px #e6a817; }
+        66%      { opacity: 0.8; }
+        80%, 100%{ opacity: 0; }
+    }
+
+    /* ---- TASK 3: Menu-Bar Favorites (redesigned) ---- */
+    .fav { position: relative; width: 200px; height: 130px; }
+
+    /* Menu-bar strip */
+    .fav-menubar {
+        position: absolute; top: 0; left: 0; right: 0;
+        height: 24px;
+        background: rgba(240,240,245,0.96);
+        border-radius: 8px 8px 0 0;
+        border-bottom: 1px solid rgba(0,0,0,0.10);
+        display: flex; align-items: center; justify-content: flex-end;
+        padding: 0 8px; gap: 6px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.10);
+    }
+    .fav-menubar-time {
+        font-size: 0.6rem; font-weight: 600; color: #333; margin-right: auto; margin-left: 6px;
+        font-family: -apple-system,sans-serif;
+    }
+    /* app icon chip in menu bar */
+    .fav-mb-icon {
+        width: 20px; height: 20px;
+        background: #fff;
+        border-radius: 5px;
+        border: 1px solid rgba(0,0,0,0.12);
+        display: flex; align-items: center; justify-content: center;
+        color: #1d1d1f;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+        cursor: pointer;
+        position: relative;
+    }
+    .fav-mb-icon svg { width: 13px; height: 13px; }
+
+    /* draggable file chip */
+    .fav-file-chip {
+        position: absolute;
+        top: 30px; left: 12px;
+        display: flex; align-items: center; gap: 5px;
+        padding: 4px 9px;
+        border-radius: 8px;
+        background: #fff;
+        border: 1px solid rgba(0,0,0,0.10);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+        font-size: 0.62rem; font-weight: 700; color: #2d3748;
+        white-space: nowrap;
+        animation: favFileDrag 7.2s var(--ease-out) infinite;
+        z-index: 10;
+    }
+    .fav-file-chip i { color: var(--c5); font-size: 0.7rem; }
+    @keyframes favFileDrag {
+        /* phase (a): file drags toward the menu-bar icon */
+        0%   { opacity: 1; top: 30px; left: 12px; transform: scale(1) rotate(-2deg); }
+        14%  { opacity: 1; top: 4px;  left: 100px; transform: scale(0.85) rotate(0deg); }
+        18%  { opacity: 0; top: 4px;  left: 120px; transform: scale(0.7); }
+        /* hidden while the document + menu show */
+        19%, 88% { opacity: 0; top: 30px; left: 12px; transform: scale(1) rotate(-2deg); }
+        /* reappear for next loop */
+        93%, 100% { opacity: 1; top: 30px; left: 12px; transform: scale(1) rotate(-2deg); }
+    }
+
+    /* opened document: a code window fills with the dropped file's code */
+    .fav-doc {
+        position: absolute;
+        top: 32px; left: 10px; right: 10px;
+        border-radius: 9px; overflow: hidden;
+        background: #fff;
+        border: 1px solid rgba(0,0,0,0.08);
+        box-shadow: 0 6px 18px rgba(0,0,0,0.14);
+        opacity: 0;
+        animation: favDocShow 7.2s var(--ease-spring) infinite;
+        z-index: 3;
+    }
+    @keyframes favDocShow {
+        0%, 17% { opacity: 0; transform: translateY(8px) scale(0.94); }
+        23% { opacity: 1; transform: translateY(0) scale(1); }
+        86% { opacity: 1; transform: translateY(0) scale(1); }
+        92%, 100% { opacity: 0; transform: translateY(2px) scale(0.98); }
+    }
+    .fav-doc-bar { height: 15px; display: flex; align-items: center; gap: 3px; padding: 0 7px; background: rgba(0,0,0,0.05); border-bottom: 1px solid rgba(0,0,0,0.05); }
+    .fav-doc-bar .d { width: 5px; height: 5px; border-radius: 50%; }
+    .fav-doc-bar .d:nth-child(1) { background: #ff5f57; }
+    .fav-doc-bar .d:nth-child(2) { background: #febc2e; }
+    .fav-doc-bar .d:nth-child(3) { background: #28c840; }
+    .fav-doc-body { padding: 8px 9px; display: flex; flex-direction: column; gap: 5px; }
+    .fav-code { height: 5px; border-radius: 3px; transform-origin: left center; transform: scaleX(0); animation: favCode 7.2s var(--ease-out) infinite; }
+    .fav-code:nth-child(1) { width: 64%; background: #a626a4; animation-delay: 1.7s; }
+    .fav-code:nth-child(2) { width: 44%; background: #50a14f; animation-delay: 1.85s; }
+    .fav-code:nth-child(3) { width: 72%; background: #4078f2; animation-delay: 2.0s; }
+    .fav-code:nth-child(4) { width: 38%; background: #b76b01; animation-delay: 2.15s; }
+    @keyframes favCode { 0% { transform: scaleX(0); opacity: 0; } 3% { opacity: 1; } 14%, 86% { transform: scaleX(1); opacity: 1; } 92%, 100% { transform: scaleX(1); opacity: 0; } }
+
+    /* dropdown panel */
+    .fav-pop {
+        position: absolute;
+        top: 26px; right: 4px;
+        width: 110px;
+        padding: 7px 0 5px;
+        border-radius: 9px;
+        background: rgba(248,248,252,0.98);
+        box-shadow: 0 4px 14px rgba(0,0,0,0.16), 0 12px 28px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.9);
+        border: 1px solid rgba(0,0,0,0.07);
+        opacity: 0;
+        animation: favPopShow 7.2s var(--ease-spring) infinite;
+        z-index: 5;
+    }
+    @keyframes favPopShow {
+        0%, 44%  { opacity: 0; transform: translateY(-6px) scale(0.95); }
+        50%      { opacity: 1; transform: translateY(0) scale(1); }
+        82%      { opacity: 1; transform: translateY(0) scale(1); }
+        90%, 100%{ opacity: 0; transform: translateY(-4px) scale(0.97); }
+    }
+    .fav-section-label {
+        font-size: 0.52rem; font-weight: 700; text-transform: uppercase;
+        letter-spacing: 0.06em; color: #94a3b8;
+        padding: 2px 10px 4px;
+    }
+    .fav-divider {
+        height: 1px; background: rgba(0,0,0,0.06); margin: 3px 0;
+    }
+    .fav-row {
+        display: flex; align-items: center; gap: 6px;
+        padding: 4px 10px;
+        opacity: 0;
+        animation: favRowSlide 7.2s var(--ease-out) infinite;
+        margin-bottom: 0;
+    }
+    .fav-row:last-child { margin-bottom: 0; }
+    /* fav rows */
+    .fav-row.fr1 { animation-delay: 0.22s; }
+    .fav-row.fr2 { animation-delay: 0.40s; }
+    .fav-row.fr3 { animation-delay: 0.58s; }
+    /* recent rows */
+    .fav-row.fr4 { animation-delay: 0.76s; }
+    .fav-row.fr5 { animation-delay: 0.94s; }
+    @keyframes favRowSlide {
+        0%, 48%  { opacity: 0; transform: translateX(-5px); }
+        56%      { opacity: 1; transform: translateX(0); }
+        82%      { opacity: 1; }
+        90%, 100%{ opacity: 0; transform: translateX(0); }
+    }
+    .fav-row-icon { font-size: 0.6rem; width: 10px; text-align: center; }
+    .fav-row.fr1 .fav-row-icon { color: var(--c1); }
+    .fav-row.fr2 .fav-row-icon { color: var(--c4); }
+    .fav-row.fr3 .fav-row-icon { color: var(--c6); }
+    .fav-row.fr4 .fav-row-icon, .fav-row.fr5 .fav-row-icon { color: #94a3b8; }
+    .fav-line { flex: 1; height: 5px; border-radius: 3px; background: rgba(45,55,72,0.14); }
+
+    /* dark theme override for fav-pop + menubar */
+    [data-theme="dark"] .fav-menubar { background: rgba(28,28,36,0.96); border-bottom-color: rgba(255,255,255,0.08); }
+    [data-theme="dark"] .fav-menubar-time { color: #f5f5f7; }
+    [data-theme="dark"] .fav-mb-icon { background: #2a2a38; border-color: rgba(255,255,255,0.10); }
+    [data-theme="dark"] .fav-file-chip { background: #1a1a22; border-color: rgba(255,255,255,0.10); color: #f5f5f7; }
+    [data-theme="dark"] .fav-pop {
+        background: rgba(30, 30, 40, 0.98);
+        border-color: rgba(255, 255, 255, 0.08);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 12px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+    [data-theme="dark"] .fav-divider { background: rgba(255,255,255,0.07); }
+    [data-theme="dark"] .fav-line { background: rgba(255,255,255,0.12); }
+
+    /* ---- TASK 4: Open Anything (drag-drop redesign) ---- */
+    .extract { position: relative; width: 190px; height: 116px; }
+    .ex-cwin { width: 190px; position: relative; }
+    .ex-win-body { padding: 14px 14px 16px; display: flex; flex-direction: column; gap: 8px; position: relative; }
+
+    /* drop target overlay — lights up on "drop" */
+    .ex-drop-zone {
+        position: absolute; inset: 0;
+        border: 2px dashed rgba(56,189,248,0);
+        border-radius: 0 0 11px 11px;
+        transition: border-color 0.2s;
+        animation: exDropZone 5.6s ease-in-out infinite;
+        pointer-events: none;
+        z-index: 1;
+    }
+    @keyframes exDropZone {
+        0%, 18% { border-color: rgba(56,189,248,0); background: rgba(56,189,248,0); }
+        28%, 42% { border-color: rgba(56,189,248,0.35); background: rgba(56,189,248,0.05); }
+        52%, 100%{ border-color: rgba(56,189,248,0); background: rgba(56,189,248,0); }
+    }
+
+    /* draggable file badge */
+    .ex-drag-file {
+        position: absolute;
+        top: -18px; left: 50%;
+        transform: translateX(-50%);
+        display: flex; align-items: center; gap: 5px;
+        padding: 5px 10px; border-radius: 8px;
+        background: #fff;
+        border: 1px solid rgba(0,0,0,0.10);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+        font-size: 0.66rem; font-weight: 800; color: #1d1d1f;
+        z-index: 20;
+        animation: exDragFile 5.6s var(--ease-out) infinite;
+    }
+    .ex-drag-ext { background: var(--c1); color: #fff; padding: 2px 5px; border-radius: 4px; font-size: 0.58rem; }
+    [data-theme="dark"] .ex-drag-file { background: #1a1a22; border-color: rgba(255,255,255,0.12); color: #f5f5f7; }
+
+    @keyframes exDragFile {
+        0%   { top: -18px; left: 50%; opacity: 1; transform: translateX(-50%) rotate(-3deg); }
+        22%  { top: 28px;  left: 50%; opacity: 1; transform: translateX(-50%) rotate(0deg) scale(1.08); }
+        30%  { top: 30px;  left: 50%; opacity: 0; transform: translateX(-50%) scale(1.2); }
+        /* burst phase 30-52%: hidden */
+        52%  { opacity: 0; top: -18px; left: 50%; transform: translateX(-50%) rotate(-3deg); }
+        60%  { opacity: 1; top: -18px; left: 50%; transform: translateX(-50%) rotate(-3deg); }
+        100% { top: -18px; left: 50%; opacity: 1; transform: translateX(-50%) rotate(-3deg); }
+    }
+
+    /* burst particles */
+    .ex-burst {
+        position: absolute;
+        width: 8px; height: 8px;
+        border-radius: 50%;
+        opacity: 0;
+        top: 30px; left: 50%;
+        transform: translateX(-50%);
+        animation: exBurst 5.6s var(--ease-out) infinite;
+        z-index: 15;
+    }
+    .ex-burst:nth-child(2) { background: var(--c5); --bx: -40px; --by: -28px; animation-delay: 0s; }
+    .ex-burst:nth-child(3) { background: var(--c4); --bx:  40px; --by: -28px; animation-delay: 0.04s; }
+    .ex-burst:nth-child(4) { background: var(--c1); --bx: -20px; --by: -42px; animation-delay: 0.08s; }
+    .ex-burst:nth-child(5) { background: var(--c3); --bx:  20px; --by: -42px; animation-delay: 0.12s; }
+    .ex-burst:nth-child(6) { background: var(--c6); --bx:   0px; --by: -48px; animation-delay: 0.06s; width:6px; height:6px; }
+    @keyframes exBurst {
+        0%, 26%   { opacity: 0; transform: translateX(-50%) translate(0,0) scale(0.3); }
+        30%       { opacity: 0.85; transform: translateX(-50%) translate(0,0) scale(1.2); }
+        50%       { opacity: 0; transform: translateX(-50%) translate(var(--bx),var(--by)) scale(0.5); }
+        51%, 100% { opacity: 0; transform: translateX(-50%) translate(0,0) scale(0.3); }
+    }
+
+    /* code lines that fade in after drop */
+    .ex-code-line {
+        height: 6px; border-radius: 3px;
+        position: relative; overflow: hidden;
+        opacity: 0;
+        transform: translateY(4px) scaleX(0.9);
+        transform-origin: left;
+        animation: exCodeIn 5.6s var(--ease-out) infinite;
+    }
+    .ex-code-line:nth-child(7) { width: 82%; background: #0184bc; animation-delay: 0.38s; opacity: 0.75; }
+    .ex-code-line:nth-child(8) { width: 60%; background: #50a14f; animation-delay: 0.55s; opacity: 0.75; }
+    .ex-code-line:nth-child(9) { width: 72%; background: #a626a4; animation-delay: 0.72s; opacity: 0.75; }
+    .ex-code-line:nth-child(10) { width: 45%; background: #b76b01; animation-delay: 0.89s; opacity: 0.75; }
+    @keyframes exCodeIn {
+        0%, 40%  { opacity: 0; transform: translateY(4px) scaleX(0.9); }
+        54%      { opacity: 1; transform: translateY(0) scaleX(1); }
+        84%      { opacity: 1; transform: translateY(0) scaleX(1); }
+        90%, 100%{ opacity: 0; transform: translateY(0) scaleX(1); }
+    }
+    /* run button — pops in after the code, then gets clicked */
+    .ex-run {
+        position: absolute; bottom: 7px; right: 9px;
+        width: 18px; height: 18px; border-radius: 50%;
+        background: linear-gradient(135deg, #4ade80, #38bdf8);
+        color: #fff; display: flex; align-items: center; justify-content: center;
+        font-size: 7px; z-index: 16;
+        box-shadow: 0 2px 6px rgba(56,189,248,0.4), inset 0 1px 0 rgba(255,255,255,0.25);
+        opacity: 0; animation: exRun 5.6s var(--ease-out) infinite;
+    }
+    .ex-run i { margin-left: 1px; }
+    @keyframes exRun {
+        0%, 58% { opacity: 0; scale: 0.6; }
+        64% { opacity: 1; scale: 1.14; }
+        70% { scale: 1; }
+        75% { scale: 0.88; }
+        80% { scale: 1.05; }
+        86% { opacity: 1; scale: 1; }
+        90%, 100% { opacity: 0; scale: 1; }
     }
 
     /* ---------- THEMES STRIP ---------- */
@@ -1935,13 +2025,6 @@
     [data-theme="dark"] .section-head p  { color: var(--ink-soft); }
 
     /* --- feature cards --- */
-    [data-theme="dark"] .feature-card {
-        background: rgba(255, 255, 255, 0.04);
-        border-color: rgba(255, 255, 255, 0.08);
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
-    }
-    [data-theme="dark"] .feature-card h3 { color: var(--ink); }
-    [data-theme="dark"] .feature-card p  { color: var(--ink-soft); }
 
     /* --- animated feature cards & stage --- */
     [data-theme="dark"] .anim-card {
@@ -1959,19 +2042,7 @@
     [data-theme="dark"] .anim-title { color: var(--ink); }
     [data-theme="dark"] .anim-sub   { color: var(--ink-soft); }
 
-    /* animated icon internals that referenced light colors */
-    [data-theme="dark"] .find-row        { background: rgba(255, 255, 255, 0.08); }
-    [data-theme="dark"] .ex-line         { background: rgba(255, 255, 255, 0.12); }
-    [data-theme="dark"] .m2-map          { background: rgba(255, 255, 255, 0.06); }
-    [data-theme="dark"] .m2-tiny         { background: rgba(255, 255, 255, 0.22); }
-    [data-theme="dark"] .syn-tok         { background: rgba(255, 255, 255, 0.12); }
-    [data-theme="dark"] .fav-pop {
-        background: rgba(30, 30, 40, 0.96);
-        border-color: rgba(255, 255, 255, 0.08);
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.40), 0 12px 28px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255,255,255,0.06);
-    }
-    [data-theme="dark"] .fav-line        { background: rgba(255, 255, 255, 0.12); }
-    [data-theme="dark"] .grid-anim       { background: rgba(255, 255, 255, 0.02); }
+    /* animated icon internals — cwin is now light, so minimap stays on light in dark mode too */
 
     /* --- themes strip chips --- */
     [data-theme="dark"] .theme-chip {
@@ -2043,9 +2114,6 @@
         color: #4a4a5a;
         border-top-color: rgba(255, 255, 255, 0.06);
     }
-
-    /* tokColor animation uses rgba(45,55,72,0.2) for the dim state — override */
-    [data-theme="dark"] .syn-tok { background: rgba(255, 255, 255, 0.10); }
 
     /* =====================================================================
        END DARK THEME OVERRIDES
@@ -2120,76 +2188,55 @@
         backdrop-filter: blur(10px);
     }
 
-    /* --- Capture animation: draft types itself, then files into the folder --- */
-    .arch-card {
+    /* --- Capture: a draft types itself, then auto-saves to the drafts folder --- */
+    .cap-win {
         position: absolute;
-        top: 40px;
-        left: 50%;
-        width: 188px;
-        padding: 18px;
-        border-radius: 12px;
-        background: #fff;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10), 0 16px 36px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255,255,255,0.9);
-        transform: translateX(-50%);
-        animation: archCard 5.6s var(--ease-out) infinite;
+        top: 50%; left: 50%;
+        transform: translate(-50%, -50%);
+        width: 282px;
+        border-radius: 14px;
+        overflow: hidden;
+        background: #ffffff;
+        box-shadow: 0 6px 20px rgba(0,0,0,0.14), 0 22px 50px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.9);
+        font-family: ui-monospace, 'SF Mono', Menlo, monospace;
     }
-    .arch-line { height: 7px; border-radius: 4px; transform-origin: left center; }
-    .arch-line + .arch-line { margin-top: 10px; }
-    .arch-line:nth-child(1) { width: 82%; background: #ff5e7e; animation: archType 5.6s var(--ease-out) infinite; }
-    .arch-line:nth-child(2) { width: 56%; background: #4ade80; animation: archType 5.6s var(--ease-out) infinite 0.22s; }
-    .arch-line:nth-child(3) { width: 70%; background: #38bdf8; animation: archType 5.6s var(--ease-out) infinite 0.44s; }
-    @keyframes archType {
-        0% { transform: scaleX(0); opacity: 0; }
-        6% { opacity: 1; }
-        24%, 88% { transform: scaleX(1); opacity: 1; }
-        100% { transform: scaleX(1); opacity: 1; }
+    .cw-bar {
+        height: 30px; display: flex; align-items: center; gap: 6px;
+        padding: 0 13px; background: rgba(0,0,0,0.05); border-bottom: 1px solid rgba(0,0,0,0.05);
     }
-    @keyframes archCard {
-        0% { transform: translateX(-50%) translateY(-14px) scale(0.96); opacity: 0; }
-        7% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-        44% { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
-        68% { transform: translateX(-50%) translateY(148px) scale(0.30); opacity: 0.80; }
-        80%, 100% { transform: translateX(-50%) translateY(158px) scale(0.16); opacity: 0; }
+    .cw-bar .d { width: 9px; height: 9px; border-radius: 50%; }
+    .cw-bar .d:nth-of-type(1) { background: #ff5f57; }
+    .cw-bar .d:nth-of-type(2) { background: #febc2e; }
+    .cw-bar .d:nth-of-type(3) { background: #28c840; }
+    .cw-file { margin-left: 6px; font-size: 0.74rem; font-weight: 600; color: #555a66; display: inline-flex; align-items: center; gap: 7px; }
+    .cw-dirty { width: 7px; height: 7px; border-radius: 50%; background: #febc2e; animation: cwDirty 5s ease-in-out infinite; }
+    @keyframes cwDirty { 0%, 55% { opacity: 1; } 64%, 100% { opacity: 0; } }
+    .cw-body { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 11px; }
+    .cw-line { height: 8px; border-radius: 4px; transform-origin: left center; }
+    .cw-line:nth-child(1) { width: 70%; background: #0184bc; animation: cwType 5s var(--ease-out) infinite 0s; }
+    .cw-line:nth-child(2) { width: 48%; background: #50a14f; animation: cwType 5s var(--ease-out) infinite 0.2s; }
+    .cw-line:nth-child(3) { width: 62%; background: #a626a4; animation: cwType 5s var(--ease-out) infinite 0.4s; }
+    .cw-line:nth-child(4) { width: 40%; background: #b76b01; animation: cwType 5s var(--ease-out) infinite 0.6s; }
+    @keyframes cwType { 0% { transform: scaleX(0); opacity: 0; } 5% { opacity: 1; } 22%, 100% { transform: scaleX(1); opacity: 1; } }
+    .cw-status {
+        height: 26px; display: flex; align-items: center; gap: 7px;
+        padding: 0 13px; background: rgba(0,0,0,0.03);
+        border-top: 1px solid rgba(0,0,0,0.07);
+        font-size: 0.66rem; font-weight: 600;
     }
-    .arch-folder {
-        position: absolute;
-        bottom: 26px;
-        left: 50%;
-        transform: translateX(-50%);
-        font-size: 40px;
-        color: #c97bf4;
-        filter: drop-shadow(0 4px 10px rgba(201, 123, 244, 0.38));
-        animation: archFolder 5.6s var(--ease-spring) infinite;
+    .cw-spin {
+        width: 11px; height: 11px; border-radius: 50%;
+        border: 2px solid rgba(0,0,0,0.14); border-top-color: #0184bc;
+        animation: cwSpin 0.6s linear infinite, cwSaveShow 5s ease-in-out infinite;
     }
-    @keyframes archFolder {
-        0%, 60% { transform: translateX(-50%) scale(1); filter: drop-shadow(0 4px 10px rgba(201,123,244,0.32)); }
-        70% { transform: translateX(-50%) scale(1.22); filter: drop-shadow(0 6px 16px rgba(201,123,244,0.60)); }
-        82%, 100% { transform: translateX(-50%) scale(1); filter: drop-shadow(0 4px 10px rgba(201,123,244,0.32)); }
-    }
-    .arch-toast {
-        position: absolute;
-        bottom: 90px;
-        left: 50%;
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        padding: 7px 14px;
-        border-radius: 980px;
-        font-size: 0.78rem;
-        font-weight: 600;
-        color: #fff;
-        white-space: nowrap;
-        background: linear-gradient(120deg, #4ade80, #38bdf8);
-        box-shadow: 0 3px 10px rgba(56, 189, 248, 0.32), 0 0 24px rgba(74, 222, 128, 0.22), inset 0 1px 0 rgba(255,255,255,0.20);
-        opacity: 0;
-        animation: archToast 5.6s var(--ease-spring) infinite;
-    }
-    @keyframes archToast {
-        0%, 68% { opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.86); }
-        76% { opacity: 1; transform: translateX(-50%) translateY(-1px) scale(1.06); }
-        82%, 88% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-        97%, 100% { opacity: 0; transform: translateX(-50%) translateY(-2px) scale(0.98); }
-    }
+    @keyframes cwSpin { to { transform: rotate(360deg); } }
+    @keyframes cwSaveShow { 0%, 52% { opacity: 0; } 55%, 62% { opacity: 1; } 64%, 100% { opacity: 0; } }
+    .cw-saving { color: #555a66; opacity: 0; animation: cwSaveShow 5s ease-in-out infinite; }
+    .cw-check { color: #50a14f; opacity: 0; animation: cwCheck 5s ease-in-out infinite; }
+    @keyframes cwCheck { 0%, 62% { opacity: 0; transform: scale(0.6); } 68% { opacity: 1; transform: scale(1.15); } 74%, 100% { opacity: 1; transform: scale(1); } }
+    .cw-saved { color: #50a14f; opacity: 0; animation: cwSavedShow 5s ease-in-out infinite; }
+    @keyframes cwSavedShow { 0%, 62% { opacity: 0; } 68%, 100% { opacity: 1; } }
+    .cw-path { margin-left: auto; color: #9aa0ac; }
 
     /* --- Retrieve animation: fuzzy query → ranked results, top match glows --- */
     .srch-bar {
@@ -2262,7 +2309,6 @@
             inset 0 1px 0 rgba(255, 255, 255, 0.07),
             inset 0 -1px 0 rgba(0, 0, 0, 0.20);
     }
-    [data-theme="dark"] .arch-card { background: #1a1a22; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.40), 0 16px 36px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255,255,255,0.06); }
     [data-theme="dark"] .srch-bar { background: #1a1a22; border-color: rgba(255, 255, 255, 0.08); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 8px 20px rgba(0, 0, 0, 0.40), inset 0 1px 0 rgba(255,255,255,0.06); }
     [data-theme="dark"] .srch-q { color: #f5f5f7; }
     [data-theme="dark"] .srch-row { background: #1a1a22; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.30), 0 6px 16px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255,255,255,0.05); }
@@ -2321,7 +2367,7 @@
                 CodeDraft
             </a>
             <div class="nav-right">
-                <a class="nav-item" href="#features">Features</a>
+                <a class="nav-item" href="#motion">Features</a>
                 <a class="nav-item" href="#themes">Themes</a>
                 <button class="nav-toggle" aria-label="Toggle appearance"><span class="ts-thumb"><svg class="ts-sun" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="ts-sun-rays"><path d="M16 5.4c1.6 1.3-1.6 2.3 0 3.6" transform="rotate(0 16 16)"/><path d="M16 5.4c1.6 1.3-1.6 2.3 0 3.6" transform="rotate(45 16 16)"/><path d="M16 5.4c1.6 1.3-1.6 2.3 0 3.6" transform="rotate(90 16 16)"/><path d="M16 5.4c1.6 1.3-1.6 2.3 0 3.6" transform="rotate(135 16 16)"/><path d="M16 5.4c1.6 1.3-1.6 2.3 0 3.6" transform="rotate(180 16 16)"/><path d="M16 5.4c1.6 1.3-1.6 2.3 0 3.6" transform="rotate(225 16 16)"/><path d="M16 5.4c1.6 1.3-1.6 2.3 0 3.6" transform="rotate(270 16 16)"/><path d="M16 5.4c1.6 1.3-1.6 2.3 0 3.6" transform="rotate(315 16 16)"/></g><path class="ts-sun-core" d="M16 12.5a3.5 3.5 0 1 1-3.2 2.1"/></svg><i class="fa-solid fa-moon"></i></span></button>
                 <a class="nav-download" href="#download"><i class="fa-brands fa-apple ico-anim"></i> Download</a>
@@ -2338,7 +2384,7 @@
             <p class="req">Requires macOS 26 or later · Apple silicon</p>
             <div class="hero-actions">
                 <a class="btn btn-gborder" href="#download"><i class="fa-brands fa-apple ico-anim"></i> Download for macOS</a>
-                <a class="btn btn-ghost" href="#features"><i class="fa-solid fa-bolt ico-anim"></i> See what's inside</a>
+                <a class="btn btn-ghost" href="#motion"><i class="fa-solid fa-bolt ico-anim"></i> See what's inside</a>
             </div>
         </div>
         <div class="shot-wrap">
@@ -2355,29 +2401,19 @@
             </div>
             <div class="anim-grid">
 
-                <!-- AI Code Generation — orbit -->
-                <div class="anim-card">
-                    <div class="anim-stage">
-                        <div class="ai-orbit">
-                            <div class="orbit-ring r1"></div>
-                            <div class="orbit-ring r2"></div>
-                            <div class="orbit-ring r3"></div>
-                            <div class="orbit-ring r4"></div>
-                            <div class="orbit-core"><i class="fa-solid fa-brain"></i></div>
-                        </div>
-                    </div>
-                    <div class="anim-title">AI Code Generation</div>
-                    <div class="anim-sub">Claude thinks, then writes straight into the buffer.</div>
-                </div>
-
                 <!-- Multi-Cursor — stack cursors, then edit every line at once -->
                 <div class="anim-card">
                     <div class="anim-stage">
-                        <div class="multi2">
-                            <div class="mc-line"><span class="mc-text"></span><span class="mc-cur-wrap"><span class="mc-cur"></span></span></div>
-                            <div class="mc-line"><span class="mc-text"></span><span class="mc-cur-wrap"><span class="mc-cur"></span></span></div>
-                            <div class="mc-line"><span class="mc-text"></span><span class="mc-cur-wrap"><span class="mc-cur"></span></span></div>
-                            <div class="mc-line"><span class="mc-text"></span><span class="mc-cur-wrap"><span class="mc-cur"></span></span></div>
+                        <div class="cwin multi-cwin">
+                            <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
+                            <div class="cwin-body">
+                                <div class="multi2">
+                                    <div class="mc-line"><span class="mc-text"></span><span class="mc-cur-wrap"><span class="mc-cur"></span></span></div>
+                                    <div class="mc-line"><span class="mc-text"></span><span class="mc-cur-wrap"><span class="mc-cur"></span></span></div>
+                                    <div class="mc-line"><span class="mc-text"></span><span class="mc-cur-wrap"><span class="mc-cur"></span></span></div>
+                                    <div class="mc-line"><span class="mc-text"></span><span class="mc-cur-wrap"><span class="mc-cur"></span></span></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="anim-title">Multi-Cursor</div>
@@ -2387,8 +2423,8 @@
                 <!-- One-Button Run — terminal -->
                 <div class="anim-card">
                     <div class="anim-stage">
-                        <div class="term">
-                            <div class="term-bar"><span></span><span></span><span></span></div>
+                        <div class="cwin term">
+                            <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
                             <div class="term-body">
                                 <div class="term-line"></div>
                                 <div class="term-line"></div>
@@ -2399,7 +2435,7 @@
                         </div>
                     </div>
                     <div class="anim-title">One-Button Run</div>
-                    <div class="anim-sub">Saves first, detects the interpreter, shows the exit code.</div>
+                    <div class="anim-sub">Runs scripts with the interpreter auto-detected, or reopens office docs in their native app — always saving first.</div>
                 </div>
 
             </div>
@@ -2411,8 +2447,8 @@
                 <div class="anim-card">
                     <div class="anim-stage">
                         <div class="find">
-                            <div class="find-win">
-                                <div class="find-bar"><span></span><span></span><span></span></div>
+                            <div class="cwin">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
                                 <div class="find-body">
                                     <div class="find-row"></div>
                                     <div class="find-row"></div>
@@ -2434,14 +2470,16 @@
                 <div class="anim-card">
                     <div class="anim-stage">
                         <div class="themes-anim">
-                            <div class="tw">
-                                <div class="tw-bar"><span></span><span></span><span></span><em class="tw-name"></em></div>
-                                <div class="tw-code">
-                                    <div class="tw-row"><span class="t kw" style="width:22px"></span><span class="t fn" style="width:30px"></span><span class="t var" style="width:16px"></span></div>
-                                    <div class="tw-row" style="padding-left:14px"><span class="t var" style="width:18px"></span><span class="t num" style="width:14px"></span><span class="t str" style="width:36px"></span></div>
-                                    <div class="tw-row" style="padding-left:14px"><span class="t kw" style="width:16px"></span><span class="t var" style="width:44px"></span></div>
-                                    <div class="tw-row" style="padding-left:28px"><span class="t fn" style="width:24px"></span><span class="t str" style="width:30px"></span></div>
-                                    <div class="tw-row"><span class="t kw" style="width:14px"></span><span class="t var" style="width:20px"></span></div>
+                            <div class="cwin tw">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span><em class="tw-name cwin-name"></em></div>
+                                <div class="cwin-body">
+                                    <div class="tw-code">
+                                        <div class="tw-row"><span class="t kw" style="width:22px"></span><span class="t fn" style="width:30px"></span><span class="t var" style="width:16px"></span></div>
+                                        <div class="tw-row" style="padding-left:14px"><span class="t var" style="width:18px"></span><span class="t num" style="width:14px"></span><span class="t str" style="width:36px"></span></div>
+                                        <div class="tw-row" style="padding-left:14px"><span class="t kw" style="width:16px"></span><span class="t var" style="width:44px"></span></div>
+                                        <div class="tw-row" style="padding-left:28px"><span class="t fn" style="width:24px"></span><span class="t str" style="width:30px"></span></div>
+                                        <div class="tw-row"><span class="t kw" style="width:14px"></span><span class="t var" style="width:20px"></span></div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -2457,18 +2495,52 @@
             <div class="anim-grid" style="margin-top: 32px;">
 
 
-                <!-- Open Anything — extraction -->
+                <!-- Open Anything — drag-drop redesign -->
                 <div class="anim-card">
                     <div class="anim-stage">
                         <div class="extract">
-                            <i class="fa-solid fa-file-zipper ex-zip"></i>
-                            <div class="ex-item"><b class="ex-tag">PDF</b><span class="ex-line"></span></div>
-                            <div class="ex-item"><b class="ex-tag">DOC</b><span class="ex-line"></span></div>
-                            <div class="ex-item"><b class="ex-tag">CSV</b><span class="ex-line"></span></div>
+                            <div class="cwin ex-cwin">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
+                                <div class="ex-win-body">
+                                    <div class="ex-drop-zone"></div>
+                                    <div class="ex-burst"></div>
+                                    <div class="ex-burst"></div>
+                                    <div class="ex-burst"></div>
+                                    <div class="ex-burst"></div>
+                                    <div class="ex-burst"></div>
+                                    <div class="ex-code-line"></div>
+                                    <div class="ex-code-line"></div>
+                                    <div class="ex-code-line"></div>
+                                    <div class="ex-code-line"></div>
+                                    <div class="ex-run"><i class="fa-solid fa-play"></i></div>
+                                </div>
+                            </div>
+                            <div class="ex-drag-file"><i class="fa-solid fa-file"></i><span class="ex-drag-ext">.docx</span></div>
                         </div>
                     </div>
                     <div class="anim-title">Open Anything</div>
-                    <div class="anim-sub">Another take — unpacked straight to readable text.</div>
+                    <div class="anim-sub">Drag &amp; drop any archive, Office doc or binary — open in a second, then run it.</div>
+                </div>
+
+                <!-- Opens 1 GB file, Stays Fluid (Task 2) -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="cwin perf-cwin">
+                            <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
+                            <div class="perf-body">
+                                <div class="perf-badge"><span class="perf-badge-dot"></span>1.0 GB</div>
+                                <div class="perf-track"><div class="perf-fill"></div></div>
+                                <div class="perf-check">&#10003; Loaded instantly</div>
+                                <div class="perf-lines">
+                                    <div class="perf-ln"><div class="perf-hit"></div></div>
+                                    <div class="perf-ln"><div class="perf-hit"></div></div>
+                                    <div class="perf-ln"><div class="perf-hit"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Opens 1 GB file, Stays Fluid</div>
+                    <div class="anim-sub">Gigabyte files load instantly and scroll smooth — with search &amp; replace built for speed.</div>
                 </div>
 
             </div>
@@ -2513,33 +2585,62 @@
                 <!-- Reformat — minified unfolds -->
                 <div class="anim-card">
                     <div class="anim-stage">
-                        <div class="reformat2">
-                            <div class="rf2-line"></div>
-                            <div class="rf2-line"></div>
-                            <div class="rf2-line"></div>
-                            <div class="rf2-line"></div>
-                            <div class="rf2-line"></div>
-                            <i class="fa-solid fa-align-left rf2-wand"></i>
+                        <div class="cwin reformat-cwin">
+                            <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
+                            <div class="cwin-body">
+                                <div class="reformat2">
+                                    <div class="rf2-line"></div>
+                                    <div class="rf2-line"></div>
+                                    <div class="rf2-line"></div>
+                                    <div class="rf2-line"></div>
+                                    <div class="rf2-line"></div>
+                                    <i class="fa-solid fa-align-left rf2-wand"></i>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="anim-title">Reformat Code</div>
                     <div class="anim-sub">Ctrl+Opt+F unfolds a minified blob into clean lines. One undo.</div>
                 </div>
 
-                <!-- Favorites popover -->
+                <!-- Favorites popover — redesigned -->
                 <div class="anim-card">
                     <div class="anim-stage">
                         <div class="fav">
-                            <div class="fav-icon"><i class="fa-solid fa-star"></i></div>
+                            <!-- menu-bar strip -->
+                            <div class="fav-menubar">
+                                <span class="fav-menubar-time">9:41</span>
+                                <div class="fav-mb-icon">
+                                    <svg viewBox="0 0 100 100" fill="none"><path d="M44 33 A 19 19 0 1 0 44 67" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><rect x="58" y="32" width="8" height="8" rx="2.4" fill="currentColor"/><rect x="74" y="32" width="8" height="8" rx="2.4" fill="currentColor"/><rect x="58" y="46" width="8" height="8" rx="2.4" fill="currentColor"/><rect x="74" y="46" width="8" height="8" rx="2.4" fill="currentColor"/><rect x="58" y="60" width="8" height="8" rx="2.4" fill="currentColor"/><rect x="74" y="60" width="8" height="8" rx="2.4" fill="currentColor"/></svg>
+                                </div>
+                            </div>
+                            <!-- draggable file chip (phase a) -->
+                            <div class="fav-file-chip"><i class="fa-solid fa-file-code"></i> notes.md</div>
+                            <!-- opened document: code window fills (phase a.2) -->
+                            <div class="fav-doc">
+                                <div class="fav-doc-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
+                                <div class="fav-doc-body">
+                                    <div class="fav-code"></div>
+                                    <div class="fav-code"></div>
+                                    <div class="fav-code"></div>
+                                    <div class="fav-code"></div>
+                                </div>
+                            </div>
+                            <!-- dropdown (phases b + c) -->
                             <div class="fav-pop">
-                                <div class="fav-row"><i class="fa-solid fa-star fav-star"></i><span class="fav-line"></span></div>
-                                <div class="fav-row"><i class="fa-solid fa-star fav-star"></i><span class="fav-line"></span></div>
-                                <div class="fav-row"><i class="fa-solid fa-star fav-star"></i><span class="fav-line"></span></div>
+                                <div class="fav-section-label">Favorites</div>
+                                <div class="fav-row fr1"><i class="fa-solid fa-bookmark fav-row-icon"></i><span class="fav-line"></span></div>
+                                <div class="fav-row fr2"><i class="fa-solid fa-bookmark fav-row-icon"></i><span class="fav-line"></span></div>
+                                <div class="fav-divider"></div>
+                                <div class="fav-section-label">Recent</div>
+                                <div class="fav-row fr3"><i class="fa-regular fa-clock fav-row-icon"></i><span class="fav-line"></span></div>
+                                <div class="fav-row fr4"><i class="fa-regular fa-clock fav-row-icon"></i><span class="fav-line"></span></div>
+                                <div class="fav-row fr5"><i class="fa-regular fa-clock fav-row-icon"></i><span class="fav-line"></span></div>
                             </div>
                         </div>
                     </div>
                     <div class="anim-title">Menu-Bar Favorites</div>
-                    <div class="anim-sub">Favorites and recents a click away; drop a file on the icon to open it.</div>
+                    <div class="anim-sub">Drop a file to open it, pin favorites, browse recents — all from the menu bar.</div>
                 </div>
 
             </div>
@@ -2550,8 +2651,8 @@
                 <!-- Editor Grid -->
                 <div class="anim-card">
                     <div class="anim-stage">
-                        <div class="grid-win">
-                            <div class="grid-bar"><span></span><span></span><span></span></div>
+                        <div class="cwin grid-win">
+                            <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
                             <div class="grid-anim">
                                 <div class="grid-cell"></div>
                             </div>
@@ -2565,8 +2666,8 @@
                 <div class="anim-card">
                     <div class="anim-stage">
                         <div class="syntax">
-                            <div class="syn-win">
-                                <div class="syn-bar"><span></span><span></span><span></span></div>
+                            <div class="cwin">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
                                 <div class="syn-body">
                                     <div class="syn-tok"></div>
                                     <div class="syn-tok"></div>
@@ -2589,8 +2690,8 @@
                 <div class="anim-card">
                     <div class="anim-stage">
                         <div class="paste">
-                            <div class="paste-card">
-                                <div class="pc-bar"><span></span><span></span><span></span></div>
+                            <div class="cwin paste-card">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
                                 <div class="pc-body">
                                     <div class="pc-line"></div>
                                     <div class="pc-line"></div>
@@ -2621,6 +2722,8 @@
                             <span class="pack-chip pc4">ODT</span>
                             <span class="pack-chip pc5">EPUB</span>
                             <span class="pack-chip pc6">KEY</span>
+                            <span class="pack-word pack-unzip"><span class="pl">U</span><span class="pl">N</span><span class="pl">Z</span><span class="pl">I</span><span class="pl">P</span></span>
+                            <span class="pack-word pack-zip"><span class="pl">Z</span><span class="pl">I</span><span class="pl">P</span></span>
                         </div>
                     </div>
                     <div class="anim-title">Unpack &amp; Repack</div>
@@ -2631,8 +2734,8 @@
                 <div class="anim-card">
                     <div class="anim-stage">
                         <div class="srvsyn">
-                            <div class="ss-win">
-                                <div class="ss-bar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="ss-name"></span></div>
+                            <div class="cwin">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="ss-name cwin-name"></span></div>
                                 <div class="ss-body">
                                     <!-- .bashrc — export / alias, key=value -->
                                     <div class="ss-snip s1">
@@ -2660,11 +2763,11 @@
                                     </div>
                                     <!-- .bash_history — flat command list -->
                                     <div class="ss-snip s4">
-                                        <div class="ss-row"><span class="tk cm" style="width:16px"></span><span class="tk vr" style="width:30px"></span></div>
-                                        <div class="ss-row"><span class="tk cm" style="width:12px"></span><span class="tk vr" style="width:20px"></span></div>
-                                        <div class="ss-row"><span class="tk cm" style="width:20px"></span><span class="tk vr" style="width:26px"></span><span class="tk vr" style="width:14px"></span></div>
-                                        <div class="ss-row"><span class="tk cm" style="width:16px"></span><span class="tk vr" style="width:42px"></span></div>
-                                        <div class="ss-row"><span class="tk cm" style="width:10px"></span></div>
+                                        <div class="ss-row"><span class="tk ts" style="width:30px"></span><span class="tk cm" style="width:16px"></span><span class="tk vr" style="width:30px"></span></div>
+                                        <div class="ss-row"><span class="tk ts" style="width:30px"></span><span class="tk cm" style="width:12px"></span><span class="tk vr" style="width:20px"></span></div>
+                                        <div class="ss-row"><span class="tk ts" style="width:30px"></span><span class="tk cm" style="width:20px"></span><span class="tk vr" style="width:24px"></span></div>
+                                        <div class="ss-row"><span class="tk ts" style="width:30px"></span><span class="tk cm" style="width:16px"></span><span class="tk vr" style="width:34px"></span></div>
+                                        <div class="ss-row"><span class="tk ts" style="width:30px"></span><span class="tk cm" style="width:10px"></span></div>
                                     </div>
                                 </div>
                             </div>
@@ -2722,13 +2825,20 @@
                 </div>
                 <div class="cap-visual">
                     <div class="cap-stage">
-                        <div class="arch-card">
-                            <div class="arch-line"></div>
-                            <div class="arch-line"></div>
-                            <div class="arch-line"></div>
+                        <div class="cap-win">
+                            <div class="cw-bar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="cw-file">untitled<span class="cw-dirty"></span></span></div>
+                            <div class="cw-body">
+                                <div class="cw-line"></div>
+                                <div class="cw-line"></div>
+                                <div class="cw-line"></div>
+                                <div class="cw-line"></div>
+                            </div>
+                            <div class="cw-status">
+                                <span class="cw-spin"></span><span class="cw-saving">Saving…</span>
+                                <i class="fa-solid fa-check cw-check"></i><span class="cw-saved">Saved</span>
+                                <span class="cw-path">~/codedraft/draft</span>
+                            </div>
                         </div>
-                        <div class="arch-toast"><i class="fa-solid fa-check"></i> Saved to drafts</div>
-                        <div class="arch-folder"><i class="fa-solid fa-folder-open"></i></div>
                     </div>
                 </div>
             </div>
@@ -2757,73 +2867,6 @@
                 </div>
             </div>
 
-        </div>
-    </section>
-
-    <!-- FEATURES -->
-    <section id="features">
-        <div class="container">
-            <div class="section-head">
-                <h2>Built for the way you actually write code.</h2>
-                <p>Every change from CotEditor earns its place — and nothing that doesn't fit gets to stay.</p>
-            </div>
-            <div class="features-grid">
-
-                <div class="feature-card">
-                    <div class="feature-icon"><i class="fa-solid fa-robot"></i></div>
-                    <h3>AI chat, built in</h3>
-                    <p>A Claude chat panel lives in the inspector, backed by the local Claude Code CLI. Ask, refactor, and edit in-buffer with visible tool activity and one-step undo.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon"><i class="fa-solid fa-moon"></i></div>
-                    <h3>Twelve dark themes</h3>
-                    <p>Black Magic Forest, Future Neon, LSD Harmonic, Sand and Sun and more — all sharing one calm dark background. The stock themes are gone.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon"><i class="fa-solid fa-play"></i></div>
-                    <h3>One play button</h3>
-                    <p>Run scripts in a terminal with the interpreter auto-detected, reopen office docs in their native app, or open anything else in its default app — always saving first.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon"><i class="fa-solid fa-magnifying-glass"></i></div>
-                    <h3>Inline find &amp; replace</h3>
-                    <p>A VS Code-style bar with match count, regex, whole-word, case-preserving replace, and search across every open document. Replace All undoes in one step.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon"><i class="fa-solid fa-i-cursor"></i></div>
-                    <h3>Multi-cursor</h3>
-                    <p>Cmd+D adds the next match as a new cursor, Cmd+Shift+L selects them all. Edit dozens of occurrences at once, just like the editors you already know.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon"><i class="fa-solid fa-box-archive"></i></div>
-                    <h3>Open anything</h3>
-                    <p>Drop a zip, deb, jar, pdf, docx, xlsx or epub and it extracts and opens as a project. Office and PDF files convert straight to readable text and CSV.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon"><i class="fa-solid fa-map"></i></div>
-                    <h3>Minimap &amp; grid</h3>
-                    <p>A scaled document overview rides the right edge, with an optional theme-colored graph-paper grid. Both there when you want them, gone when you don't.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
-                    <h3>Reformat in one step</h3>
-                    <p>Ctrl+Opt+F beautifies the current file, routed by language — native XML/JSON, prettier, php-cs-fixer, clang-format, gofmt, rustfmt, black. One undo.</p>
-                </div>
-
-                <div class="feature-card">
-                    <div class="feature-icon"><i class="fa-solid fa-feather"></i></div>
-                    <h3>Stays out of the way</h3>
-                    <p>Roughly 10,000 lines removed — scripts, print, the legacy find window, donation code. Above ~4 MB, highlighting steps aside so typing stays smooth.</p>
-                </div>
-
-            </div>
         </div>
     </section>
 
@@ -2883,47 +2926,6 @@
     </section>
 
     <!-- FOOTER -->
-    <!-- NEUMORPHISM BUTTON SHOWCASE -->
-    <section id="buttons">
-        <div class="container">
-            <div class="section-head">
-                <h2>Buttons — neumorphism paradise.</h2>
-                <p>A faithful reproduction: a hidden gradient under a matching-color lid, revealed on hover. Hover and click them.</p>
-            </div>
-            <div class="nbz">
-                <div class="nb-grid">
-                    <div class="nb-card">
-                        <h3>Circular Pulse</h3>
-                        <button class="nb-btn nb-circular"><i class="fa-solid fa-wand-magic-sparkles icon"></i></button>
-                    </div>
-                    <div class="nb-card">
-                        <h3>Rainbow Border</h3>
-                        <button class="nb-btn nb-long"><span>✨ Design Magic</span></button>
-                    </div>
-                    <div class="nb-card">
-                        <h3>Morphing Square</h3>
-                        <button class="nb-btn nb-morphing"><i class="fa-solid fa-bolt icon"></i></button>
-                    </div>
-                    <div class="nb-card">
-                        <h3>Floating Action</h3>
-                        <button class="nb-btn nb-fab"><i class="fa-solid fa-plus icon"></i></button>
-                    </div>
-                    <div class="nb-card">
-                        <h3>Glowing Pill</h3>
-                        <button class="nb-btn nb-pill"><span>🚀 Launch App</span></button>
-                    </div>
-                    <div class="nb-card">
-                        <h3>Gradient Border</h3>
-                        <button class="nb-btn nb-gborder"><span>💎 Premium</span></button>
-                    </div>
-                </div>
-                <div style="text-align: center; margin-top: 46px;">
-                    <button class="nb-btn nb-hero" style="margin: 0 auto;"><span>🚀 Start Building Magic</span></button>
-                </div>
-            </div>
-        </div>
-    </section>
-
     <footer>
         <div class="footer-inner">
             <div>
@@ -2954,7 +2956,7 @@
             <div class="footer-cols">
                 <div class="footer-col">
                     <h4><i class="fa-solid fa-cube"></i> Product</h4>
-                    <a href="#features"><i class="fa-solid fa-bolt"></i> Features</a>
+                    <a href="#motion"><i class="fa-solid fa-bolt"></i> Features</a>
                     <a href="#themes"><i class="fa-solid fa-palette"></i> Themes</a>
                     <a href="#download"><i class="fa-solid fa-cloud-arrow-down"></i> Download</a>
                 </div>
