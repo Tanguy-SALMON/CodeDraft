@@ -360,6 +360,30 @@
   .fb-overlay h4 { color: #fff; }
   .fb-overlay p { color: rgba(255,255,255,.85); }
 
+  /* ---------- FAQ ---------- */
+  .faq-list { max-width: 770px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .faq {
+    background: var(--glass); border: 1px solid var(--hair); border-radius: 18px; overflow: hidden;
+    backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: var(--shadow-sm); transition: border-color .25s ease, box-shadow .25s ease;
+  }
+  .faq[open] { border-color: rgba(139,70,255,.32); }
+  .faq summary {
+    list-style: none; cursor: pointer; padding: 20px 22px; display: flex; align-items: center; gap: 16px;
+    font-size: 15.5px; font-weight: 620; color: var(--ink); letter-spacing: -0.005em;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq .q { flex: 1; }
+  .faq .pm { width: 20px; height: 20px; flex: 0 0 auto; color: var(--accent-soft); transition: transform .3s cubic-bezier(.2,.7,.2,1); }
+  .faq[open] .pm { transform: rotate(180deg); }
+  .faq .ans { padding: 0 22px 20px; font-size: 14px; color: var(--ink-dim); line-height: 1.62; }
+  .faq .ans a { color: var(--accent-soft); text-decoration: none; border-bottom: 1px solid rgba(139,70,255,.35); }
+  .faq .ans strong { color: var(--ink); font-weight: 620; }
+  @media (prefers-reduced-motion: no-preference) {
+    .faq[open] .ans { animation: faqIn .34s cubic-bezier(.2,.7,.2,1); }
+    @keyframes faqIn { from { opacity: 0; transform: translateY(-7px); } to { opacity: 1; transform: none; } }
+  }
+
   /* ---------- entrance ---------- */
   @media (prefers-reduced-motion: no-preference) {
     .reveal { opacity: 0; transform: translateY(18px); animation: rise .8s cubic-bezier(.2,.7,.2,1) forwards; }
@@ -390,6 +414,7 @@
     <a class="link" href="#features">Features</a>
     <a class="link" href="#native">Native</a>
     <a class="link" href="#open">Open&nbsp;source</a>
+    <a class="link" href="#faq">FAQ</a>
     <button class="toggle" id="themeToggle" aria-label="Toggle theme" title="Toggle theme">
       <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
       <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>
@@ -665,6 +690,57 @@
         <h3>Private by design</h3>
         <p>Your drafts hold credentials, tokens, and internal URLs — so they never leave the machine. They live in <code>~/.local/CodeDraft</code> as plain, greppable text, and every search signal — ranking, typo-matching, and semantic embeddings — runs <strong>fully on-device</strong>. No network, no telemetry.</p>
       </div>
+    </div>
+  </section>
+
+  <!-- ---------- FAQ ---------- -->
+  <section class="block" id="faq">
+    <div class="sec-head">
+      <span class="kicker">FAQ</span>
+      <h2>Questions, answered</h2>
+    </div>
+    <div class="faq-list">
+
+      <details class="faq">
+        <summary><span class="q">Is CodeDraft free and open source?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="ans">Yes — it's a personal, Apache-2.0 fork of <a class="ilink" href="https://coteditor.com">CotEditor</a>. Clone it, build it with one command, and ship your own changes. No account, no payment, no lock-in.</div>
+      </details>
+
+      <details class="faq">
+        <summary><span class="q">What do I need to run it?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="ans"><strong>macOS 26 or later</strong> on Apple Silicon. Local builds are ad-hoc signed, so you don't need an Apple Developer account — just Xcode and <code>./build_app.sh</code>.</div>
+      </details>
+
+      <details class="faq">
+        <summary><span class="q">How is it different from CotEditor?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="ans">Same ~64k-line native core, then <strong>~400 Swift files reworked</strong>: a draft archive with ⌘K smart search, semantic memory, paste-to-draft, an AI panel, a one-button runner, and a minimap — with stock themes, low-value menus, and unused grammars trimmed out.</div>
+      </details>
+
+      <details class="faq">
+        <summary><span class="q">Where are my drafts stored — and are they private?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="ans">In <code>~/.local/CodeDraft</code> as plain UTF-8 text — greppable and entirely yours. Search, ranking, typo-matching, and semantic embeddings all run <strong>on-device</strong>: no network, no telemetry.</div>
+      </details>
+
+      <details class="faq">
+        <summary><span class="q">Does the AI send my code to the cloud?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="ans">Two separate things. <strong>Draft search &amp; semantic memory are 100% on-device</strong> (Apple's NaturalLanguage framework) — they never touch the network. The <strong>AI Chat &amp; Agentic Editor</strong> are powered by the Claude Code CLI, which <em>does</em> call Anthropic's API — so when you use the assistant, the text you send it goes to Claude. It only runs when you invoke it, and only sends what you give it. Want zero cloud? The editor and all search work fully offline without it.</div>
+      </details>
+
+      <details class="faq">
+        <summary><span class="q">Do I need an API key or subscription for the AI?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="ans">The assistant reuses the <strong>Claude Code CLI</strong> you already have installed and its existing sign-in (your Claude subscription or API setup). CodeDraft adds no key and no billing of its own. No CLI installed? Everything except the AI panel still works.</div>
+      </details>
+
+      <details class="faq">
+        <summary><span class="q">What can the Agentic Editor actually do?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="ans">Describe a change in the chat and Claude edits the open document in place. Every edit shows as a <strong>git-style change marker</strong> (gutter + inline), you can click any hunk to revert or peek the original, and the whole thing collapses into a <strong>single undo</strong> — so the AI never runs away with your file.</div>
+      </details>
+
+      <details class="faq">
+        <summary><span class="q">Which Claude model does it use?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="ans">Whatever your Claude Code CLI is configured with — e.g. <strong>Claude Opus</strong> or <strong>Sonnet</strong>. Switch the model in the CLI and the panel follows; CodeDraft doesn't pin you to one.</div>
+      </details>
+
     </div>
   </section>
 
