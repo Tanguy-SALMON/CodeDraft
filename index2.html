@@ -468,9 +468,6 @@
     <a class="brand" href="#top"><span class="pill">DRAFT</span><span class="name">CodeDraft</span></a>
     <span class="spacer"></span>
     <a class="link" href="#lab">Lab</a>
-    <a class="link" href="#features">Features</a>
-    <a class="link" href="#native">Native</a>
-    <a class="link" href="#open">Open&nbsp;source</a>
     <a class="link" href="#faq">FAQ</a>
     <button class="toggle" id="themeToggle" aria-label="Toggle theme" title="Toggle theme">
       <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
@@ -491,7 +488,7 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
         Download for macOS
       </a>
-      <a class="btn ghost" href="#open">Build from source →</a>
+      <a class="btn ghost" href="#lab">See the design lab →</a>
     </div>
     <p class="dl-note">Free &amp; open source · Apache-2.0 · requires macOS 26 · Apple Silicon</p>
 
@@ -645,139 +642,6 @@
         <div class="cap">Headline set in mono (compare with the SF Pro hero)</div>
       </div>
 
-    </div>
-  </section>
-
-  <!-- ---------- features ---------- -->
-  <section class="block" id="features">
-    <div class="sec-head">
-      <span class="kicker">What it does</span>
-      <h2>The editor, sharpened</h2>
-    </div>
-    <div class="grid">
-
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
-        <h3>Draft Smart Search</h3>
-        <p>A Spotlight-style panel over your whole draft archive. A five-signal ensemble — exact, prefix, stem, typo, trigram — ranks results instantly, with a fuzzy <strong>≈</strong> match for near-misses. Model-free.</p>
-        <span class="kbd"><b>⌘</b><b>K</b></span>
-      </article>
-
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4 4 4 0 0 0-1 7.5V17a3 3 0 0 0 6 0V7a4 4 0 0 0-1-4Z"/><path d="M12 3a4 4 0 0 1 4 4 4 4 0 0 1 1 7.5"/><path d="M9 21h6"/></svg></span>
-        <h3>Semantic Memory &amp; Auto-Tags</h3>
-        <p>Find drafts by meaning, not just words. On-device embeddings act as a lexical-gated recall signal, and content is auto-tagged — <strong>#command</strong>, <strong>#url</strong>, <strong>#secret</strong> — as you write.</p>
-      </article>
-
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1Z"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="m9 14 2 2 4-4"/></svg></span>
-        <h3>Paste-to-Draft</h3>
-        <p>Paste a snippet and it detects the language, colors itself, auto-names from the first line as a Unix slug, and saves a runnable <strong>.py</strong> / <strong>.sh</strong> / <strong>.js</strong> draft — then runs it. Zero clicks.</p>
-      </article>
-
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.9 4.6L18.5 9l-3.4 3 1 5L12 14.8 7.9 17l1-5L5.5 9l4.6-1.4Z"/></svg></span>
-        <h3>Agentic Editor</h3>
-        <p>Watch Claude edit your buffer live: git-style change markers in the gutter and inline, click any hunk to revert, peek the original — all collapsed into a single undo.</p>
-      </article>
-
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l.9-5.3A8 8 0 1 1 21 12Z"/><path d="M9 11h6M9 14h4"/></svg></span>
-        <h3>AI Chat Panel</h3>
-        <p>The Claude Code CLI, embedded in the inspector. Chat, run commands, and let it edit the open document — themed to match the app, without leaving the editor.</p>
-      </article>
-
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5-12-7.5Z"/></svg></span>
-        <h3>Smart Open &amp; Run</h3>
-        <p>One play button. It runs scripts by shebang or extension, or opens a file in its matching app — always saving first, always giving feedback.</p>
-      </article>
-
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M16 4v16"/><path d="M18.5 8h1M18.5 11h1M18.5 14h1"/></svg></span>
-        <h3>Minimap</h3>
-        <p>A scaled overview of the whole document down the right edge, with the viewport tracked to the rendered blocks. Glance, then jump.</p>
-      </article>
-
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 16h6"/></svg></span>
-        <h3>Office &amp; Binary Extraction</h3>
-        <p>Drop a <strong>.docx</strong>, <strong>.xlsx</strong>, <strong>.pptx</strong>, or <strong>.pdf</strong> and read it as clean text or CSV — even git loose objects decompress into readable content.</p>
-      </article>
-
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 14.6 9l6 .5-4.5 4 1.4 5.9L12 16.5 6.5 19.4 7.9 13.5 3.4 9.5l6-.5L12 3.5Z"/></svg></span>
-        <h3>Favorite Files</h3>
-        <p>Pin the files you live in to the status-bar menu and open any of them in one click — no Finder detour.</p>
-        <span class="kbd"><b>⌘</b><b>⇧</b><b>B</b></span>
-      </article>
-
-    </div>
-  </section>
-
-  <!-- ---------- native ---------- -->
-  <section class="block" id="native">
-    <div class="sec-head">
-      <span class="kicker">Native &amp; Swift</span>
-      <h2>Pure Swift, fully native</h2>
-      <p>~400 Swift files reworked and a dozen new features added on top of <a class="ilink" href="https://coteditor.com">CotEditor</a>'s ~64k-line core — no Electron, no web view, just AppKit, SwiftUI, and Apple's own frameworks.</p>
-    </div>
-    <div class="grid">
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 8h18"/><path d="M8 21h8"/><path d="M12 18v3"/></svg></span>
-        <h3>100% native UI</h3>
-        <p>Every window, panel, and control is built in <strong>AppKit</strong> and <strong>SwiftUI</strong> — no Electron, no web view, no cross-platform shim. It feels like a Mac app because it is one.</p>
-      </article>
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9 1.5v3M15 1.5v3M9 19.5v3M15 19.5v3M1.5 9h3M1.5 15h3M19.5 9h3M19.5 15h3"/><path d="M10 10h4v4h-4z"/></svg></span>
-        <h3>On-device intelligence</h3>
-        <p>Draft search rides Apple's <strong>NaturalLanguage</strong> framework — tokenization, lemmatization, and <strong>NLContextualEmbedding</strong> for true semantic recall. Advanced Swift, running entirely on your Mac.</p>
-      </article>
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7l7-4Z"/><path d="M9 12h6M12 9v6"/></svg></span>
-        <h3>Built for the platform</h3>
-        <p>Native <strong>TextKit</strong> rendering, <strong>tree-sitter</strong> highlighting, and <strong>Swift concurrency</strong> (actors) under the hood — fast, memory-safe, at home on macOS&nbsp;26.</p>
-      </article>
-    </div>
-  </section>
-
-  <!-- ---------- open source ---------- -->
-  <section class="block" id="open">
-    <div class="sec-head">
-      <span class="kicker">100% open source</span>
-      <h2>Yours to build on</h2>
-      <p>Built on <a class="ilink" href="https://coteditor.com">CotEditor</a>'s mature foundation, then re-focused — clone it, compile it, ship your own features in an afternoon.</p>
-    </div>
-    <div class="steps">
-      <div class="step">
-        <span class="num">1</span>
-        <h3>One command to build</h3>
-        <p>No developer account, no Homebrew dependency, no ceremony. The script builds, ad-hoc signs, and launches.</p>
-        <code><span class="c">$</span> ./build_app.sh --debug</code>
-      </div>
-      <div class="step">
-        <span class="num">2</span>
-        <h3>Easy to add a feature</h3>
-        <p>Every feature starts as a <strong>PRP</strong> — a short proposal that leads with the experience. Drop a Swift file under <code>Sources/</code> and Xcode auto-compiles it.</p>
-        <code><span class="c">PRP/</span>29.PRP-Paste-To-Draft.md</code>
-      </div>
-      <div class="step">
-        <span class="num">3</span>
-        <h3>Build features by chatting</h3>
-        <p>The built-in AI chat and agentic editor let you describe a change and watch Claude implement it inline — change markers, a single undo.</p>
-        <code><span class="c">⌘</span> open AI panel → describe → ship</code>
-      </div>
-    </div>
-  </section>
-
-  <!-- ---------- privacy / nature band ---------- -->
-  <section class="block" id="private">
-    <div class="band">
-      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.5 3 8 7 9 4-1 7-4.5 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
-      <div class="txt">
-        <h3>Private by design</h3>
-        <p>Your drafts hold credentials, tokens, and internal URLs — so they never leave the machine. They live in <code>~/.local/CodeDraft</code> as plain, greppable text, and every search signal — ranking, typo-matching, and semantic embeddings — runs <strong>fully on-device</strong>. No network, no telemetry.</p>
-      </div>
     </div>
   </section>
 
