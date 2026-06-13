@@ -350,7 +350,15 @@
   .fb h4 { margin: 0; font-size: 16.5px; font-weight: 640; letter-spacing: -0.01em; }
   .fb p { margin: 9px 0 0; font-size: 13.5px; color: var(--ink-dim); line-height: 1.56; }
 
-  .fb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; align-items: start; }
+  .fb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; align-items: stretch; }
+  .fb-grid .fb { display: flex; flex-direction: column; }
+  .fb-grid .fb .pad { flex: 1; }
+  /* in the grid, both cards share one flush, matched 16:9 media frame */
+  .fb-grid .vid, .fb-grid .thumb { border-radius: 0; aspect-ratio: 16 / 9; border-bottom: 1px solid var(--hair); }
+  .thumb { position: relative; overflow: hidden; background: var(--chip); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block;
+    transition: transform .4s cubic-bezier(.2,.7,.2,1); }
+  .fb:hover .thumb img { transform: scale(1.03); }
 
   /* B · split — screenshot floats on a tinted panel beside the copy */
   .fb-split { display: grid; grid-template-columns: 1.05fr 1fr; align-items: stretch; }
@@ -532,7 +540,7 @@
     <div class="vlabel">Variant A · integrated screenshot, media on top</div>
     <div class="fb-grid">
       <article class="fb">
-        <div class="shotwrap"><img src="screenshot.png" alt="CodeDraft editor"></div>
+        <div class="thumb"><img src="screenshot.png" alt="CodeDraft editor"></div>
         <div class="pad">
           <div class="row"><span class="chip"><svg class="wic-mini" viewBox="0 0 48 48" fill="none"><path class="ln" d="M22 9 25 19 35 22 25 25 22 35 19 25 9 22 19 19Z"/><path class="ln" d="M35 11 36.3 14.7 40 16 36.3 17.3 35 21 33.7 17.3 30 16 33.7 14.7Z"/></svg></span><h4>Agentic Editor</h4></div>
           <p>Watch Claude edit your buffer live, with change markers and one-tap revert.</p>
