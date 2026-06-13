@@ -199,7 +199,11 @@
   .sec-head { text-align: center; margin-bottom: 38px; }
   .sec-head .kicker { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent-soft); }
   .sec-head h2 { font-size: clamp(24px, 4vw, 34px); font-weight: 660; letter-spacing: -0.02em; margin: 10px 0 0; }
-  .sec-head p { font-size: 15px; color: var(--text-dim); max-width: 560px; margin: 12px auto 0; }
+  .sec-head p { font-size: 15px; color: var(--text-dim); max-width: 600px; margin: 12px auto 0; }
+
+  /* inline accent link (e.g. every CotEditor mention) */
+  a.ilink { color: var(--accent-soft); text-decoration: none; border-bottom: 1px solid rgba(139,70,255,0.35); transition: color .25s ease, border-color .25s ease; }
+  a.ilink:hover { color: var(--accent); border-color: var(--accent); }
 
   /* ---------- feature grid ---------- */
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
@@ -451,7 +455,7 @@
     <div class="sec-head">
       <span class="kicker">100% open source</span>
       <h2>Yours to build on</h2>
-      <p>A personal fork of CotEditor under Apache-2.0 — clone it, compile it, and ship your own features in an afternoon.</p>
+      <p>Built on <a class="ilink" href="https://coteditor.com">CotEditor</a>'s mature foundation, then re-focused: stock themes and low-value menus stripped out, six tree-sitter grammars dropped (−34&nbsp;MB), and a whole draft-centric workflow added on top. Apache-2.0 — clone it, compile it, ship your own features in an afternoon.</p>
     </div>
 
     <div class="os-grid">
@@ -492,7 +496,7 @@
   <footer>
     <a class="brand" href="#top"><span class="pill">DRAFT</span><span class="name">CodeDraft</span></a>
     <span class="spacer"></span>
-    <p>A personal fork of CotEditor · Apache-2.0 · macOS 26+</p>
+    <p>A personal fork of <a class="ilink" href="https://coteditor.com">CotEditor</a> · Apache-2.0 · macOS 26+</p>
     <a href="https://github.com/coteditor/CotEditor">GitHub ↗</a>
   </footer>
 
