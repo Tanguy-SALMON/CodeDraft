@@ -170,6 +170,24 @@ if [[ "${NO_LAUNCH}" != "true" ]]; then
     open "${LAUNCH_PATH}"
 fi
 
+# ----- 7b. (opt-in) regenerate desktop wallpaper from the icon's colors --------
+# OFF by default. Set CODEDRAFT_WALLPAPER=1 to regenerate wallpapers/ from the
+# icon's current (build-randomized) gradient and set it as the desktop, so a
+# screenshot shares the icon's color. Normal builds are unaffected.
+#   override resolution with CODEDRAFT_WALLPAPER_RES=5120x2880
+if [[ "${CODEDRAFT_WALLPAPER:-0}" == "1" ]]; then
+    if command -v python3 >/dev/null 2>&1; then
+        echo "==> regenerating wallpaper from icon colors"
+        if python3 "${PWD}/tools/wallpaper_sibling.py" "${CODEDRAFT_WALLPAPER_RES:-2560x1440}"; then
+            WP="${PWD}/wallpapers/sibling_random.png"
+            osascript -e "tell application \"System Events\" to set picture of every desktop to \"${WP}\"" 2>/dev/null \
+                && echo "    desktop set to ${WP}"
+        fi
+    else
+        echo "    (CODEDRAFT_WALLPAPER set but python3 not found — skipped)"
+    fi
+fi
+
 # ----- 8. report --------------------------------------------------------------
 SIZE=$(du -sh "${APP_BUNDLE}" | awk '{print $1}')
 echo

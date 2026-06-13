@@ -24,3 +24,6 @@ __pycache__/
 .icon_orig.json
 .icon_bg_backup.json
 /icon_previews/
+
+# Generated wallpapers (regenerate with tools/wallpaper_gen.py / wallpaper_sibling.py)
+/wallpapers/
