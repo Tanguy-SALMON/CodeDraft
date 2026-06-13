@@ -173,6 +173,26 @@
     background: linear-gradient(120deg, var(--grad-top), var(--grad-bottom));
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
+  /* playful gradient icon-chips — rounded squares that echo the app-icon mark */
+  header.hero h1 .funk {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: .82em; height: .82em; margin: 0 .05em; border-radius: .24em;
+    color: #fff; vertical-align: -0.05em; transform: rotate(var(--r, 0deg));
+    box-shadow: 0 7px 18px rgba(0,0,0,.20), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  header.hero h1 .funk svg { width: .5em; height: .5em; display: block; }
+  header.hero h1 .funk-1 { --r: -10deg; background: linear-gradient(135deg, #a855f7, #3b82f6); }
+  header.hero h1 .funk-2 { --r:   8deg; background: linear-gradient(135deg, #22e3a0, #10b981); }
+  header.hero h1 .funk-3 { --r:  -6deg; background: linear-gradient(135deg, #fb923c, #ef4444); }
+  @media (prefers-reduced-motion: no-preference) {
+    header.hero h1 .funk { animation: funkFloat 3.6s ease-in-out infinite; }
+    header.hero h1 .funk-2 { animation-delay: .35s; }
+    header.hero h1 .funk-3 { animation-delay: .7s; }
+    @keyframes funkFloat {
+      0%,100% { transform: rotate(var(--r)) translateY(0); }
+      50%     { transform: rotate(var(--r)) translateY(-.16em); }
+    }
+  }
   header.hero p.lede { font-size: clamp(16px, 2.2vw, 20px); color: var(--ink-dim); max-width: 640px; margin: 0 auto 34px; }
   .cta { display: inline-flex; gap: 13px; flex-wrap: wrap; justify-content: center; align-items: center; }
   .btn {
@@ -765,7 +785,7 @@
   <header class="hero">
     <span class="brandmark bm-hero" role="img" aria-label="CodeDraft app icon"><span class="bmc"><svg viewBox="0 0 100 100" fill="none"><path class="glyph-c" d="M44 33 A 19 19 0 1 0 44 67"/><rect class="glyph-d" x="58" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="58" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="58" y="60" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="60" width="8" height="8" rx="2.4"/></svg></span></span>
     <span class="eyebrow"><span class="dot"></span> open source · native macOS · pure Swift</span>
-    <h1>Write, search, and run<br><span class="grad">every draft you keep.</span></h1>
+    <h1>Write <span class="funk funk-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><path d="M16 8 2 22"/></svg></span>, search <span class="funk funk-2" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg></span> &amp; run <span class="funk funk-3" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5l12 7-12 7z"/></svg></span><br><span class="grad">every draft you keep.</span></h1>
     <p class="lede">A plain-text editor that turns scratch text into a living, searchable archive — with on-device semantic memory, an agentic Claude editor, and a one-button runner.</p>
     <div class="cta">
       <a class="btn primary" id="download" href="https://github.com/coteditor/CotEditor/releases/latest">
