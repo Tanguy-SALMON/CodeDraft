@@ -122,9 +122,15 @@ Examples:
 |------|---------------|
 | `CodeDraft/Sources/Document/Document.swift` | NSDocument subclass — controls open/close/save lifecycle |
 | `CodeDraft/Sources/Application/AppDelegate.swift` | App entry point — menu actions, window controllers |
-| `CodeDraft/Sources/Views/EditorTextView.swift` | The text view — typing, layout, rendering |
-| `CodeDraft/Sources/Models/SyntaxController.swift` | Drives syntax highlighting |
+| `CodeDraft/Sources/Document Window/Text View/EditorTextView.swift` | The text view — typing, layout, rendering |
+| `CodeDraft/Sources/Document Window/Content View/EditorTextViewController.swift` | Owns the text view; `NSTextViewDelegate` (Paste-to-Draft detection lives here) |
+| `CodeDraft/Sources/Setting Managers/SyntaxManager.swift` | Syntax detection (`settingName(documentName:content:)`) + highlighting wiring |
+| `CodeDraft/Sources/Document Window/Inspector/ClaudeService.swift` · `DocumentInspectorView.swift` | AI Chat panel — `claude` CLI subprocess, event stream, context status line (PRP 20) |
 | `CodeDraft/Storyboards/Base.lproj/Main.storyboard` | Menu bar, window layout, IBActions |
+| `CodeDraft/Sources/Models/DraftManager.swift` | Draft archive store (`~/.local/CodeDraft/Drafts/`) + search index (PRP 1/26/27) |
+| `CodeDraft/Sources/Models/DraftNaming.swift` | Content → Unix-slug names for untitled drafts (PRP 29) |
+| `CodeDraft/Sources/Models/DraftLanguageGuesser.swift` | Content-based language detection for pasted snippets (PRP 29) |
+| `CodeDraft/Sources/Document/SmartRunner.swift` | Pure play-button routing: shebang → extension → syntax name (PRP 23/29) |
 | `build_app.sh` | CLI build script (wraps xcodebuild, ad-hoc signs, optionally launches) |
 
 ---
@@ -134,3 +140,13 @@ Examples:
 - Minimum deployment target: macOS 26.0 (set in project build settings)
 - Code signing: ad-hoc (`-`) for local builds — no developer account needed
 - SwiftLint is active at build time via `SwiftLintPlugins` package; `-skipPackagePluginValidation` is set in `build_app.sh` to allow CLI builds without interactive trust prompts
+- **Naming split — intentional, don't "fix" it.** The Xcode **target** and **scheme** are still named **`CotEditor`** (so `build_app.sh` uses `-scheme CotEditor`, and build logs read `target 'CotEditor'`), but everything shipped is **CodeDraft**: product `CodeDraft.app`, `PRODUCT_NAME = CodeDraft`, Swift module **`CodeDraft`**, bundle id `com.codedraft.CodeDraft`. The leftover `CotEditor` is a cosmetic label only — renaming the target is ~60 `project.pbxproj` refs + scheme files + the test target and is not worth the churn/merge friction with upstream.
+- **Tests don't build as-is:** the app module is `CodeDraft` but ~35 files under `Tests/` still `import CotEditor` (and the test bundles keep upstream ids `com.coteditor.CotEditorTests` / `com.wolfrosch.CotEditorUITests`). Verify Foundation-only models with a standalone `swiftc` harness (e.g. `xcrun swiftc -O main.swift Model.swift`) rather than `xcodebuild test`.
+- **`build_app.sh` can report success on a failed compile** and ship a stale `CodeDraft.app`. For an authoritative check, run `xcodebuild … build` to a log and grep `: error:` + the `** BUILD SUCCEEDED **` line. New `.swift` files **auto-join the build** (Xcode 16 `PBXFileSystemSynchronizedRootGroup`) — no `project.pbxproj` edit needed.
+
+### Paste-to-Draft data flow (PRP 29)
+
+- **Trigger**: `EditorTextView.readSelection(from:type:)` fires the `Delegate.editorTextViewDidInsertIntoEmptyDocument` hook only when the buffer was empty *before* a paste/drop → `EditorTextViewController` forwards to `Document.captureSnippetIfNeeded()`.
+- **Capture**: `captureSnippetIfNeeded()` (untitled scratch + multi-line/≥40-char gate) detects language via `DraftLanguageGuesser` / `SyntaxManager.settingName(documentName:"",content:)`, applies `setSyntax`, then `flushDraftNow()`.
+- **Naming**: all three archive-write paths (`autosaveDraftIfNeeded`, `flushDraftNow`, silent-close) name untitled scratch via `Document.draftTitle(for:)` → `DraftNaming.slug(fromContent:)`; saved files keep their display name. Change one, change all three.
+- **Run**: the play button (`DocumentWindowController.smartRun` → `prepareAndAct`) runs an untitled scratch's archived draft via `Document.draftRunURL()` and passes the detected `syntaxName` to `SmartRunner.resolveAction` so a `<slug>.draft` still routes to the right interpreter.
