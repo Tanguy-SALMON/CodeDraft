@@ -15,6 +15,7 @@
     --amber:   #ffb15c;   /* warm dawn */
     --accent:  var(--violet);
     --accent-soft: #7c5cc4;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", Menlo, monospace;
 
     /* light · warm "dawn" palette */
     --bg:        #f7f3ec;
@@ -406,6 +407,40 @@
     @keyframes faqIn { from { opacity: 0; transform: translateY(-7px); } to { opacity: 1; transform: none; } }
   }
 
+  /* ---------- monospace typography tests ---------- */
+  .type-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(266px, 1fr)); gap: 18px; }
+  .type-card {
+    padding: 24px; border-radius: 20px; background: var(--glass); border: 1px solid var(--hair);
+    backdrop-filter: blur(14px) saturate(150%); box-shadow: var(--shadow-sm);
+    display: flex; flex-direction: column; gap: 15px;
+  }
+  .type-card .cap { font-size: 12px; color: var(--ink-faint); margin-top: auto; }
+
+  .m-kicker { font-family: var(--mono); font-size: 12px; letter-spacing: .02em; color: var(--accent-soft); }
+
+  .term { font-family: var(--mono); font-size: 13.5px; line-height: 1.7; color: var(--ink);
+    background: rgba(8,5,14,.05); border: 1px solid var(--hair); border-radius: 12px; padding: 14px 16px; }
+  html.dark .term { background: rgba(0,0,0,.28); }
+  .term .prompt { color: var(--sage); } .term .cmd { color: var(--accent); font-weight: 600; } .term .arg { color: var(--ink-dim); }
+  .term .cursor { display: inline-block; width: 8px; height: 15px; background: var(--magenta); margin-left: 3px; vertical-align: -2px; }
+  @media (prefers-reduced-motion: no-preference) { .term .cursor { animation: blink 1.1s steps(1) infinite; } @keyframes blink { 50% { opacity: 0; } } }
+
+  .spec { font-family: var(--mono); font-size: 13px; display: flex; flex-direction: column; gap: 9px; }
+  .spec > div { display: flex; justify-content: space-between; gap: 14px; border-bottom: 1px dashed var(--hair); padding-bottom: 8px; }
+  .spec .k { color: var(--ink-faint); } .spec .v { color: var(--ink); }
+
+  .kc-row { display: flex; align-items: center; gap: 9px; }
+  .kc { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--ink); background: var(--chip);
+    border: 1px solid var(--hair); border-bottom-width: 2px; border-radius: 8px; padding: 6px 11px; }
+  .kc-label { font-size: 13px; color: var(--ink-dim); }
+  .pathchip { font-family: var(--mono); font-size: 12.5px; color: var(--accent-soft); background: var(--chip);
+    border: 1px solid var(--hair); border-radius: 10px; padding: 9px 12px; align-self: flex-start; }
+
+  .m-head { font-family: var(--mono); font-size: clamp(22px, 3vw, 27px); font-weight: 600; letter-spacing: -0.02em;
+    background: linear-gradient(120deg, var(--violet), var(--magenta), var(--amber));
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .m-head .blk { color: var(--ink-faint); -webkit-text-fill-color: var(--ink-faint); }
+
   /* ---------- entrance ---------- */
   @media (prefers-reduced-motion: no-preference) {
     .reveal { opacity: 0; transform: translateY(18px); animation: rise .8s cubic-bezier(.2,.7,.2,1) forwards; }
@@ -576,6 +611,41 @@
         <p>The Claude Code CLI, embedded in the inspector — chat, run, and edit without leaving the editor.</p>
       </div>
     </article>
+
+    <!-- monospace typography tests -->
+    <div class="lab-sub"><h3>Type · monospace tests</h3></div>
+    <p class="lab-note">Mono shines as an <em>accent</em> — prompts, keycaps, specs, micro-labels — while body text stays in SF&nbsp;Pro. A few directions:</p>
+    <div class="type-grid">
+
+      <div class="type-card">
+        <span class="m-kicker">// quick start</span>
+        <div class="term"><span class="prompt">$</span> <span class="cmd">codedraft</span> <span class="arg">~/notes/idea.md</span><span class="cursor"></span></div>
+        <div class="cap">Mono micro-label + terminal prompt (blinking cursor)</div>
+      </div>
+
+      <div class="type-card">
+        <div class="spec">
+          <div><span class="k">license</span><span class="v">Apache-2.0</span></div>
+          <div><span class="k">platform</span><span class="v">macOS 26+</span></div>
+          <div><span class="k">engine</span><span class="v">AppKit · SwiftUI</span></div>
+          <div><span class="k">code</span><span class="v">~64,395 LOC</span></div>
+        </div>
+        <div class="cap">Mono “spec sheet” — aligned key → value</div>
+      </div>
+
+      <div class="type-card">
+        <div class="kc-row"><span class="kc">⌘</span><span class="kc">K</span><span class="kc-label">Draft Search</span></div>
+        <div class="kc-row"><span class="kc">⌘</span><span class="kc">⇧</span><span class="kc">B</span><span class="kc-label">Favorites</span></div>
+        <code class="pathchip">~/.local/CodeDraft</code>
+        <div class="cap">Mono keycaps + path chip</div>
+      </div>
+
+      <div class="type-card">
+        <div class="m-head">write<span class="blk">.</span> search<span class="blk">.</span> run<span class="blk">.</span></div>
+        <div class="cap">Headline set in mono (compare with the SF Pro hero)</div>
+      </div>
+
+    </div>
   </section>
 
   <!-- ---------- features ---------- -->
