@@ -72,13 +72,10 @@ import Foundation
 
     // MARK: Constants
 
-    /// File extension for newly written drafts (plain UTF-8 text under a friendlier name).
-    /// `fileprivate` so the search index actor below can reuse it for legacy migration.
+    /// Fallback extension for a draft whose language is unknown (plain UTF-8 text). A draft whose
+    /// language was detected carries its real extension instead (`.py`, `.sh`, …); see PRP 29.
+    /// `fileprivate` so the search index actor below can reuse it for legacy `.txt` migration.
     fileprivate nonisolated static let fileExtension = "draft"
-
-    /// Extensions recognized when listing/searching — includes the legacy `.txt` so older
-    /// drafts remain visible after the switch to `.draft`.
-    fileprivate nonisolated static let recognizedExtensions: Set<String> = ["draft", "txt"]
 
 
     // MARK: Singleton
@@ -158,8 +155,9 @@ import Foundation
     /// drafts archive (used to special-case the "already open in another window" alert).
     nonisolated func isDraftURL(_ url: URL) -> Bool {
 
-        Self.recognizedExtensions.contains(url.pathExtension)
-            && url.standardizedFileURL.deletingLastPathComponent() == self.archiveDirectory.standardizedFileURL
+        // Directory-based: any file living directly in the archive is a draft, whatever its
+        // extension — drafts now carry their language's extension (`.py`, `.sh`, …), not only `.draft`.
+        url.standardizedFileURL.deletingLastPathComponent() == self.archiveDirectory.standardizedFileURL
     }
 
 
@@ -201,7 +199,7 @@ import Foundation
     ///
     /// - Returns: The archive file URL that was written, or `nil` on failure. Best-effort I/O.
     @discardableResult
-    func updateDraft(at existingURL: URL?, content: String, title: String) async -> URL? {
+    func updateDraft(at existingURL: URL?, content: String, title: String, fileExtension: String = DraftManager.fileExtension) async -> URL? {
 
         let directory = self.archiveDirectory
         let destination: URL
@@ -209,7 +207,7 @@ import Foundation
             destination = existingURL
         } else {
             let timestamp = self.dateFormatter.string(from: Date())
-            let filename = "\(timestamp)_\(Self.sanitizedTitle(title)).\(Self.fileExtension)"
+            let filename = "\(timestamp)_\(Self.sanitizedTitle(title)).\(Self.sanitizedExtension(fileExtension))"
             destination = directory.appending(component: filename, directoryHint: .notDirectory)
         }
 
@@ -227,14 +225,14 @@ import Foundation
     ///
     /// Writes on the calling thread and returns the file URL written, or `nil` on failure.
     @discardableResult
-    func updateDraftSynchronously(at existingURL: URL?, content: String, title: String) -> URL? {
+    func updateDraftSynchronously(at existingURL: URL?, content: String, title: String, fileExtension: String = DraftManager.fileExtension) -> URL? {
 
         let destination: URL
         if let existingURL {
             destination = existingURL
         } else {
             let timestamp = self.dateFormatter.string(from: Date())
-            let filename = "\(timestamp)_\(Self.sanitizedTitle(title)).\(Self.fileExtension)"
+            let filename = "\(timestamp)_\(Self.sanitizedTitle(title)).\(Self.sanitizedExtension(fileExtension))"
             destination = self.archiveDirectory.appending(component: filename, directoryHint: .notDirectory)
         }
 
@@ -256,20 +254,19 @@ import Foundation
     func removeDuplicates() async -> Int {
 
         let directory = self.archiveDirectory
-        let recognized = Self.recognizedExtensions
 
         return await Task.detached(priority: .utility) { () -> Int in
             let fileManager = FileManager.default
             guard let urls = try? fileManager.contentsOfDirectory(
                 at: directory,
-                includingPropertiesForKeys: [.contentModificationDateKey],
+                includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
                 options: .skipsHiddenFiles
             ) else { return 0 }
 
             struct Entry { let url: URL; let mtime: Date; let content: String }
 
             let entries: [Entry] = urls
-                .filter { recognized.contains($0.pathExtension) }
+                .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
                 .map { url in
                     let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
                     let content = ((try? String(contentsOf: url, encoding: .utf8)) ?? "")
@@ -360,6 +357,15 @@ import Foundation
             .lowercased()
 
         return result.isEmpty ? "untitled" : result
+    }
+
+
+    /// Normalizes a file extension for a draft filename: lowercased, alphanumerics only, sane
+    /// length. Falls back to the uniform `.draft` extension when nothing usable remains (PRP 29).
+    private static func sanitizedExtension(_ ext: String) -> String {
+
+        let cleaned = ext.lowercased().filter { $0.isLetter || $0.isNumber }
+        return (cleaned.isEmpty || cleaned.count > 12) ? Self.fileExtension : cleaned
     }
 }
 
@@ -674,7 +680,7 @@ private actor DraftSearchIndex {
 
         guard let contents = try? FileManager.default.contentsOfDirectory(
             at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey],
+            includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
             options: .skipsHiddenFiles
         ) else {
             self.entries.removeAll()
@@ -685,9 +691,13 @@ private actor DraftSearchIndex {
         var refreshed: [URL: Entry] = [:]
         drafts.reserveCapacity(contents.count)
 
-        for fileURL in contents where DraftManager.recognizedExtensions.contains(fileURL.pathExtension) {
-            // Migrate legacy `.txt` drafts to `.draft` in place so the whole store is one
-            // uniform, plain-text extension — greppable with `--include='*.draft'`.
+        for fileURL in contents {
+            // Index every regular file in the archive, whatever its extension — drafts now carry
+            // their language's extension. Skip stray subdirectories (`.skipsHiddenFiles` already
+            // excludes the `.index` sidecar).
+            guard (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+
+            // Migrate legacy `.txt` drafts to `.draft` in place (plain text, unknown language).
             var url = fileURL
             if url.pathExtension == "txt" {
                 let renamed = url.deletingPathExtension().appendingPathExtension(DraftManager.fileExtension)

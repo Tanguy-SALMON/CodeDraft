@@ -349,8 +349,9 @@ private let largeDocumentThreshold = 4_000_000
         guard hash != self.lastDraftSavedHash else { return }
 
         let title = self.draftTitle(for: content)
+        let fileExtension = self.draftFileExtension
         Task {
-            if let url = await DraftManager.shared.updateDraft(at: self.draftArchiveURL, content: content, title: title) {
+            if let url = await DraftManager.shared.updateDraft(at: self.draftArchiveURL, content: content, title: title, fileExtension: fileExtension) {
                 self.draftArchiveURL = url
                 // Mark as saved only once the write lands and the archive URL is bound, so a
                 // concurrent `flushDraftNow()` / `draftRunURL()` can't no-op on an unbound URL.
@@ -377,7 +378,8 @@ private let largeDocumentThreshold = 4_000_000
         guard hash != self.lastDraftSavedHash else { return }
 
         let title = self.draftTitle(for: content)
-        if let url = DraftManager.shared.updateDraftSynchronously(at: self.draftArchiveURL, content: content, title: title) {
+        let fileExtension = self.draftFileExtension
+        if let url = DraftManager.shared.updateDraftSynchronously(at: self.draftArchiveURL, content: content, title: title, fileExtension: fileExtension) {
             self.draftArchiveURL = url
             self.lastDraftSavedHash = hash
         }
@@ -393,6 +395,21 @@ private let largeDocumentThreshold = 4_000_000
 
         guard self.fileURL == nil else { return self.displayName ?? "untitled" }
         return DraftNaming.slug(fromContent: content)
+    }
+
+
+    /// The extension to use when minting a *new* draft archive file: the primary extension of the
+    /// document's detected/active language (PRP 29) — e.g. `py`, `sh`, `js` — so the archived file
+    /// reflects its language. Falls back to `draft` when the language is unknown. (A draft session
+    /// that already has a bound archive URL keeps it; the extension is fixed at first write.)
+    private var draftFileExtension: String {
+
+        guard self.syntaxName != SyntaxName.none,
+              let ext = (try? SyntaxManager.shared.setting(name: self.syntaxName))?.fileMap.extensions?.first,
+              !ext.isEmpty
+        else { return "draft" }
+
+        return ext.lowercased()
     }
 
 
@@ -861,6 +878,7 @@ private let largeDocumentThreshold = 4_000_000
         if self.isDocumentEdited {
             let content = self.textStorage.string
             let title = self.draftTitle(for: content)
+            let fileExtension = self.draftFileExtension
 
             // Only drafts are archived — a real on-disk file is already saved (autosaves in place)
             // and must not be copied into the drafts store. Reopened drafts reuse their own file.
@@ -875,7 +893,7 @@ private let largeDocumentThreshold = 4_000_000
                 // Reuse this session's file (set by the minute-by-minute autosave or the reopen
                 // binding) so closing never duplicates the entry.
                 if shouldArchive {
-                    await DraftManager.shared.updateDraft(at: archiveURL, content: content, title: title)
+                    await DraftManager.shared.updateDraft(at: archiveURL, content: content, title: title, fileExtension: fileExtension)
                 }
 
                 // Tell NSDocument to proceed with closing — no modal shown.
