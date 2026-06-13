@@ -91,9 +91,10 @@ Each planned or in-progress feature has a PRP (Product Requirements Proposal) in
 | 25 | Find Results List — surface the Find All matches (line no. + context) as a clickable, navigable drawer under the find bar | Planned |
 | 26 | Draft Smart Search — ensemble ranking (exact + prefix + stem + typo + trigram, fuzzy ≈ glyph), model-free, on-device | Done |
 | 27 | Draft Semantic Memory & Auto-Tags — on-device embeddings (lexical-gated) as a 4th search signal + auto #tags (builds on 26) | Done |
-| 28 | Agentic Editor — visible Claude tool activity + single-undo in-buffer edits + change markers (gutter bars **and** inline line highlight + left border, click-to-revert, "Show Original" peek) | Done |
+| 28 | Agentic Editor — visible Claude tool activity + single-undo in-buffer edits + change markers (gutter bars **and** inline line highlight + left border, click-to-revert, "Show Original" peek). **AI-only by default** (edit provenance via TextKit temp attributes; opt-in `highlightsManualEdits` also marks your own edits) | Done |
 | 23a | Runner enhancements — seed starter runners on first launch + a terminal-choice setting (Terminal / iTerm / Ghostty / automatic) | Done |
 | 29 | Paste-to-Draft — paste a snippet → auto-detect language + auto-name from content (Unix slug) + save to draft archive + runner-ready | Done |
+| 30 | Chat Input Ergonomics — keyboard-first chat box (`ChatInputTextView`, NSTextView-backed): Enter=send / ⇧⏎=newline, ⌘↩ send, ↑↓ prompt history, Esc/Stop cancel, per-tab draft+history+waiting, auto-grow, a11y | Done (#8 drop-to-@context deferred) |
 
 ---
 

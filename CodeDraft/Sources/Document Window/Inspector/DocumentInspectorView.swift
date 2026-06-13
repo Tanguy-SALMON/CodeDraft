@@ -75,6 +75,12 @@ private struct ChatSession: Identifiable {
     /// at the end of each turn. `nil` until the first turn completes. (`= nil` keeps it out of
     /// the synthesized memberwise init, so existing `ChatSession(index:messages:)` calls compile.)
     var usage: ClaudeUsage? = nil
+    /// The unsent draft, kept per-tab so switching chats never loses a half-written message.
+    var draft: String = ""
+    /// Previously-sent prompts, newest last — drives ↑/↓ shell-style history recall in the input.
+    var history: [String] = []
+    /// Whether this tab has a turn in flight (per-session so tabs stream independently).
+    var isWaiting: Bool = false
     let service = ClaudeService()
 }
 
@@ -88,8 +94,10 @@ struct DocumentInspectorView: View, HostedPaneView {
 
     @State private var sessions: [ChatSession]
     @State private var selectedID: UUID
-    @State private var draft: String = ""
-    @State private var isWaiting = false
+    /// The in-flight turn task per session, kept so Stop / Esc can cancel it.
+    @State private var turnTasks: [UUID: Task<Void, Never>] = [:]
+    /// Sessions whose turn the user explicitly stopped, so the terminal "exited" error is suppressed.
+    @State private var cancelledSessions: Set<UUID> = []
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -107,6 +115,19 @@ struct DocumentInspectorView: View, HostedPaneView {
     private var currentSession: ChatSession {
 
         self.sessions.first(where: { $0.id == self.selectedID }) ?? self.sessions[0]
+    }
+
+
+    /// A write-through binding to the selected session's draft, so each tab edits its own message.
+    private var currentDraftBinding: Binding<String> {
+
+        Binding(
+            get: { self.currentSession.draft },
+            set: { newValue in
+                guard let index = self.sessions.firstIndex(where: { $0.id == self.selectedID }) else { return }
+                self.sessions[index].draft = newValue
+            }
+        )
     }
 
 
@@ -134,7 +155,7 @@ struct DocumentInspectorView: View, HostedPaneView {
                                 MessageRow(
                                     message: message,
                                     isLast: isLast,
-                                    isWaiting: self.isWaiting && isLast && message.role == .assistant
+                                    isWaiting: self.currentSession.isWaiting && isLast && message.role == .assistant
                                 )
                                 .transition(.asymmetric(
                                     // under Reduce Motion new rows cross-fade in place instead of drifting up
@@ -160,7 +181,17 @@ struct DocumentInspectorView: View, HostedPaneView {
 
             Divider()
 
-            InputArea(draft: self.$draft, onSend: self.send, isWaiting: self.isWaiting, usage: self.currentSession.usage)
+            InputArea(
+                draft: self.currentDraftBinding,
+                history: self.currentSession.history,
+                onSend: self.send,
+                onStop: { self.stop(sessionID: self.selectedID) },
+                isWaiting: self.currentSession.isWaiting,
+                usage: self.currentSession.usage
+            )
+            // per-session identity so the input's local state (history cursor, draft height, expand,
+            // focus) resets cleanly on every tab switch instead of bleeding between chats
+            .id(self.selectedID)
         }
         .themeBackground()
         .themeAccentTint()
@@ -170,15 +201,19 @@ struct DocumentInspectorView: View, HostedPaneView {
     @MainActor
     private func send() {
 
-        let text = self.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !self.isWaiting else { return }
-
         guard let sessionIndex = self.sessions.firstIndex(where: { $0.id == self.selectedID }) else { return }
+        let text = self.sessions[sessionIndex].draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !self.sessions[sessionIndex].isWaiting else { return }
+
         let sessionID = self.sessions[sessionIndex].id
         let service = self.sessions[sessionIndex].service
 
-        self.draft = ""
-        self.isWaiting = true
+        self.sessions[sessionIndex].draft = ""
+        self.sessions[sessionIndex].isWaiting = true
+        // record the prompt for ↑/↓ history recall (drop consecutive duplicates)
+        if self.sessions[sessionIndex].history.last != text {
+            self.sessions[sessionIndex].history.append(text)
+        }
 
         self.sessions[sessionIndex].messages.append(
             ChatMessage(role: .user, text: text)
@@ -196,17 +231,15 @@ struct DocumentInspectorView: View, HostedPaneView {
         // snapshot the buffer before the turn; Claude's on-disk edits reconcile against it
         let preTurn = document?.textStorage.string
 
-        Task { @MainActor in
+        let task = Task { @MainActor in
+            defer { self.turnTasks[sessionID] = nil }
             // Flush unsaved editor changes so Claude edits the latest on-disk content.
             if let document, fileURL != nil, document.isDocumentEdited {
                 await Self.flush(document)
             }
 
-            // Baseline the gutter change markers at the pre-turn content, so once Claude's edits are
-            // reconciled into the buffer exactly its changed lines light up green/blue/red.
-            if let preTurn {
-                (document?.textView as? EditorTextView)?.changeTracker.setBaseline(preTurn)
-            }
+            // The change markers are baked from `preTurn` after the turn reconciles (see `reconcile`),
+            // so only Claude's lines light up — the live baseline stays at the last save.
 
             let context = Self.makeContext(document: document, fileURL: fileURL)
 
@@ -251,7 +284,8 @@ struct DocumentInspectorView: View, HostedPaneView {
                         self.sessions[sIdx].usage = merged
 
                     case .done:
-                        self.isWaiting = false
+                        self.sessions[sIdx].isWaiting = false
+                        self.cancelledSessions.remove(sessionID)
                         // drop empty placeholder bubbles (e.g. when Claude led with a tool)
                         self.sessions[sIdx].messages.removeAll { $0.role == .assistant && $0.text.isEmpty }
                         // reconcile Claude's on-disk edits into the buffer as one undoable step
@@ -260,6 +294,13 @@ struct DocumentInspectorView: View, HostedPaneView {
                         }
 
                     case .failed(let errorMsg):
+                        self.sessions[sIdx].isWaiting = false
+                        // a user-initiated Stop kills the subprocess, which surfaces as a non-zero exit
+                        // "error" — swallow it and tidy the empty placeholder instead of showing a scary row
+                        if self.cancelledSessions.remove(sessionID) != nil {
+                            self.sessions[sIdx].messages.removeAll { $0.role == .assistant && $0.text.isEmpty }
+                            break
+                        }
                         if let id = currentAssistantID,
                            let mIdx = self.sessions[sIdx].messages.firstIndex(where: { $0.id == id }),
                            self.sessions[sIdx].messages[mIdx].text.isEmpty
@@ -268,10 +309,27 @@ struct DocumentInspectorView: View, HostedPaneView {
                         } else {
                             self.sessions[sIdx].messages.append(ChatMessage(role: .error, text: errorMsg))
                         }
-                        self.isWaiting = false
                 }
             }
         }
+        self.turnTasks[sessionID] = task
+    }
+
+
+    /// Stops the in-flight turn for a session: kills the CLI subprocess and tears down the turn task.
+    /// The terminal exit surfaces as a `.failed` event, which `send` swallows for cancelled sessions.
+    @MainActor
+    private func stop(sessionID: UUID) {
+
+        guard let index = self.sessions.firstIndex(where: { $0.id == sessionID }), self.sessions[index].isWaiting
+        else { return }
+
+        self.cancelledSessions.insert(sessionID)
+        let service = self.sessions[index].service
+        Task { await service.cancel() }
+        self.turnTasks[sessionID]?.cancel()
+        self.turnTasks[sessionID] = nil
+        self.sessions[index].isWaiting = false
     }
 
 
@@ -803,13 +861,20 @@ private struct PressScaleButtonStyle: ButtonStyle {
 private struct InputArea: View {
 
     @Binding var draft: String
+    var history: [String] = []
     let onSend: () -> Void
+    var onStop: () -> Void = {}
     var isWaiting: Bool = false
     var usage: ClaudeUsage? = nil
 
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
     @State private var isExpanded = false
     @State private var isExpandHovered = false
+    /// Where ↑/↓ history recall currently sits (`nil` = editing the live draft, not in history).
+    @State private var historyCursor: Int? = nil
+    /// The live draft stashed when history recall begins, restored on ↓ past the newest entry.
+    @State private var stashedDraft: String = ""
+    @State private var inputHeight: CGFloat = 0
     @AppStorage(.theme) private var themeName: String
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -831,23 +896,97 @@ private struct InputArea: View {
         return luminance > 0.6 ? Color.black.opacity(0.85) : Color.white
     }
 
+    /// The active theme's editor text color, so the input matches the editor (not the system label).
+    private var textNSColor: NSColor {
+        ((try? ThemeManager.shared.setting(name: self.themeName)) ?? Theme()).text.color
+    }
+
+    private var minInputHeight: CGFloat { self.isExpanded ? 200 : 22 }
+    private var maxInputHeight: CGFloat { self.isExpanded ? 420 : 132 }
+
+    /// Whether to show the keyboard hint — only until the user has sent their first message.
+    private var showsHint: Bool { self.history.isEmpty && !self.isWaiting }
+
+
+    // MARK: History recall (↑ / ↓)
+
+    /// ↑ at the first line: recall the previous prompt. Returns whether it was consumed.
+    private func recallPreviousHistory() -> Bool {
+
+        guard !self.history.isEmpty else { return false }
+
+        if self.historyCursor == nil {
+            self.stashedDraft = self.draft           // remember the live draft to restore later
+            self.historyCursor = self.history.count - 1
+        } else {
+            self.historyCursor = max(0, (self.historyCursor ?? 0) - 1)
+        }
+        if let cursor = self.historyCursor {
+            self.draft = self.history[cursor]
+        }
+        return true
+    }
+
+
+    /// ↓ at the last line: walk back down the history, restoring the live draft past the newest entry.
+    private func recallNextHistory() -> Bool {
+
+        guard let cursor = self.historyCursor else { return false }
+
+        if cursor < self.history.count - 1 {
+            self.historyCursor = cursor + 1
+            self.draft = self.history[cursor + 1]
+        } else {
+            self.historyCursor = nil
+            self.draft = self.stashedDraft           // back to what was being typed
+        }
+        return true
+    }
+
+
+    /// Esc: stop a streaming turn, else clear a non-empty draft, else let it pass (resign focus).
+    private func handleEscape() -> Bool {
+
+        if self.isWaiting {
+            self.onStop()
+            return true
+        }
+        if !self.draft.isEmpty {
+            self.draft = ""
+            self.historyCursor = nil
+            return true
+        }
+        return false
+    }
+
 
     var body: some View {
 
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 6) {
-                TextField(
-                    "Message Claude Agent — @ to include context, / for commands",
+                // NSTextView-backed input: Enter sends, ⇧/⌥+Enter inserts a newline (caret on the new
+                // line), ⌘↩ sends, ↑/↓ recall prompt history at the first/last line, Esc stops/clears.
+                ChatInputTextView(
                     text: self.$draft,
-                    axis: .vertical
+                    height: self.$inputHeight,
+                    isFocused: self.$isFocused,
+                    placeholder: "Message Claude Agent — @ to include context, / for commands",
+                    font: .monospacedSystemFont(ofSize: 11, weight: .regular),
+                    textColor: self.textNSColor,
+                    minHeight: self.minInputHeight,
+                    maxHeight: self.maxInputHeight,
+                    onSubmit: { if self.canSend { self.onSend() } },
+                    onArrowUpAtTop: self.recallPreviousHistory,
+                    onArrowDownAtBottom: self.recallNextHistory,
+                    onEscape: self.handleEscape
                 )
-                .font(.system(size: 11, design: .monospaced))
-                .textFieldStyle(.plain)
-                .lineLimit(self.isExpanded ? 6...40 : 1...8)
-                .frame(minHeight: self.isExpanded ? 200 : nil, alignment: .top)
-                .focused(self.$isFocused)
-                .onSubmit {
-                    self.onSend()
+                .frame(height: max(self.inputHeight, self.minInputHeight))
+                .animation(self.reduceMotion ? nil : .easeOut(duration: 0.12), value: self.inputHeight)
+                .onChange(of: self.draft) { _, newValue in
+                    // leaving a recalled entry by editing it drops out of history-navigation mode
+                    if let cursor = self.historyCursor, cursor >= self.history.count || newValue != self.history[cursor] {
+                        self.historyCursor = nil
+                    }
                 }
 
                 Button {
@@ -869,6 +1008,7 @@ private struct InputArea: View {
                 .buttonStyle(.plain)
                 .onHover { self.isExpandHovered = $0 }
                 .help(self.isExpanded ? "Collapse input" : "Expand input")
+                .accessibilityLabel(self.isExpanded ? "Collapse input" : "Expand input")
             }
             .padding(.horizontal, 10)
             .padding(.top, 8)
@@ -896,17 +1036,28 @@ private struct InputArea: View {
                 Button {} label: { Image(systemName: "scope") }
                     .help("Add context (@)")
 
+                // a quiet keyboard hint, retired once the user has sent their first message
+                if self.showsHint {
+                    Text("⏎ send · ⇧⏎ newline")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
+
                 Spacer()
 
                 Text("Sonnet")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
 
-                Button(action: self.onSend) {
+                Button(action: self.isWaiting ? self.onStop : self.onSend) {
                     ZStack {
                         if self.isWaiting {
-                            ProgressView()
-                                .controlSize(.mini)
+                            // a Stop control while streaming — square glyph reads as "halt", matches Messages/Slack
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(self.onAccent)
                                 .transition(.opacity.animation(.easeInOut(duration: 0.15)))
                         } else {
                             Image(systemName: "arrow.up")
@@ -918,13 +1069,15 @@ private struct InputArea: View {
                     .frame(width: 20, height: 20)
                     .background(
                         Circle()
-                            .fill(self.canSend ? AnyShapeStyle(self.accent) : AnyShapeStyle(Color.primary.opacity(0.08)))
+                            .fill((self.canSend || self.isWaiting) ? AnyShapeStyle(self.accent) : AnyShapeStyle(Color.primary.opacity(0.08)))
                             .animation(.easeInOut(duration: 0.15), value: self.canSend)
                     )
                 }
                 .buttonStyle(PressScaleButtonStyle())
-                .disabled(!self.canSend)
-                .animation(.easeInOut(duration: 0.15), value: self.isWaiting)
+                .disabled(!self.canSend && !self.isWaiting)
+                .help(self.isWaiting ? "Stop" : "Send")
+                .accessibilityLabel(self.isWaiting ? "Stop generating" : "Send message")
+                .animation(self.reduceMotion ? nil : .easeInOut(duration: 0.15), value: self.isWaiting)
             }
             .buttonStyle(.plain)
             .imageScale(.small)
@@ -932,6 +1085,7 @@ private struct InputArea: View {
             .padding(.horizontal, 10)
             .padding(.top, 6)  // let the field border breathe above the toolbar row
             .padding(.bottom, self.showsStatusLine ? 2 : 8)
+            .animation(self.reduceMotion ? nil : .easeInOut(duration: 0.2), value: self.showsHint)
 
             // A glanceable, best-effort readout of context-window fill + session cost, sitting
             // quietly beneath the input. Hidden until there's something to show.
