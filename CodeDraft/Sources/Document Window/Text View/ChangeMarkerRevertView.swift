@@ -35,10 +35,14 @@ struct ChangeMarkerRevertView: View {
     let kind: Kind
     /// For `.modified`, the saved line; for `.deleted`, the removed text; `nil` for `.added`.
     let oldText: String?
+    /// The theme's marker color for this kind — the popover echoes the gutter bar the user clicked.
+    let markerColor: Color
     let accentColor: Color
     let onRevert: () -> Void
 
     @State private var appeared = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 
     private var title: String {
@@ -61,22 +65,12 @@ struct ChangeMarkerRevertView: View {
     }
 
 
-    private var tint: Color {
-
-        switch self.kind {
-            case .added: Color(.sRGB, red: 0.32, green: 0.77, blue: 0.46, opacity: 1)
-            case .modified: Color(.sRGB, red: 0.30, green: 0.62, blue: 0.94, opacity: 1)
-            case .deleted: Color(.sRGB, red: 0.91, green: 0.35, blue: 0.35, opacity: 1)
-        }
-    }
-
-
     var body: some View {
 
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: self.symbolName)
-                    .foregroundStyle(self.tint)
+                    .foregroundStyle(self.markerColor)
                     .imageScale(.medium)
                 Text(self.title)
                     .font(.system(size: 12, weight: .semibold))
@@ -92,10 +86,19 @@ struct ChangeMarkerRevertView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 116)
-                .padding(7)
-                .background(
+                .padding(.vertical, 7)
+                .padding(.leading, 9)
+                .padding(.trailing, 7)
+                .background(Color.primary.opacity(0.05))
+                // a marker-colored rule on the leading edge, echoing the in-editor change band
+                .overlay(alignment: .leading) {
+                    self.markerColor.opacity(0.7)
+                        .frame(width: 2)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .overlay(
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(Color.primary.opacity(0.05))
+                        .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
                 )
             } else if self.kind == .added {
                 Text("Reverting removes this line.")
@@ -104,7 +107,9 @@ struct ChangeMarkerRevertView: View {
             }
 
             Button(action: {
-                withAnimation(.easeOut(duration: 0.12)) { self.appeared = false }
+                if !self.reduceMotion {
+                    withAnimation(.easeOut(duration: 0.12)) { self.appeared = false }
+                }
                 self.onRevert()
             }) {
                 HStack(spacing: 5) {
@@ -123,7 +128,7 @@ struct ChangeMarkerRevertView: View {
         .opacity(self.appeared ? 1 : 0)
         .scaleEffect(self.appeared ? 1 : 0.97, anchor: .leading)
         .onAppear {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+            withAnimation(self.reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.82)) {
                 self.appeared = true
             }
         }

@@ -1021,8 +1021,11 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
         let isRTL = self.baseWritingDirection == .rightToLeft
         let borderX = isRTL ? width - borderWidth : 0
 
-        let addedFill = theme.insertion.color.withAlphaComponent(0.18)
-        let modifiedFill = theme.modification.color.withAlphaComponent(0.18)
+        // quiet on a dark theme; stronger when the user asks for more contrast (cf. page guide)
+        let isHighContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        let fillAlpha = isHighContrast ? 0.28 : 0.15
+        let addedFill = theme.insertion.color.withAlphaComponent(fillAlpha)
+        let modifiedFill = theme.modification.color.withAlphaComponent(fillAlpha)
         let addedBorder = theme.insertion.color
         let modifiedBorder = theme.modification.color
 
@@ -1030,7 +1033,8 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
 
         // Enumerate the visible line fragments exactly like the gutter (`LineNumberView`), so the
         // highlighted lines and their coordinates always agree with the gutter bars. `lineRect` is in
-        // this (flipped) view's own space — no conversion needed.
+        // this (flipped) view's own space — no conversion needed. Fragment rects are kept exact
+        // (not rounded): adjacent changed lines share edges, so rounding would open hairline seams.
         self.enumerateLineFragments(in: range, options: []) { lineRect, lineNumber, _ in
             guard let change = result.lineKinds[lineNumber] else { return }
 
@@ -1099,13 +1103,13 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
 
         let textInset = self.textContainerOrigin.x + (self.textContainer?.lineFragmentPadding ?? 0)
         let width = self.bounds.width
+        let borderWidth: CGFloat = 3
+        let borderX = (self.baseWritingDirection == .rightToLeft) ? width - borderWidth : 0  // mirror like the band border
         let oldColor = theme.deletion.color
         let attributes: [NSAttributedString.Key: Any] = [
             .font: self.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize),
             .foregroundColor: oldColor,
         ]
-
-        NSGraphicsContext.saveGraphicsState()
 
         self.enumerateLineFragments(in: range, options: []) { lineRect, lineNumber, _ in
             guard
@@ -1116,20 +1120,25 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
             let bandRect = NSRect(x: 0, y: lineRect.minY, width: width, height: lineRect.height)
             guard bandRect.intersects(dirtyRect) else { return }
 
+            // clip per band so the peeked text can never bleed into neighboring lines
+            // (e.g. wrapped originals, or a line-height multiple shorter than the font)
+            NSGraphicsContext.saveGraphicsState()
+            bandRect.clip()
+
             // cover the current glyphs, keep a faint "changed" tint, mark with the opposite-color border
             theme.background.color.setFill()
             bandRect.fill()
             oldColor.withAlphaComponent(0.09).setFill()
             bandRect.fill()
             oldColor.withAlphaComponent(0.9).setFill()
-            NSRect(x: 0, y: bandRect.minY, width: 3, height: bandRect.height).fill()
+            NSRect(x: borderX, y: bandRect.minY, width: borderWidth, height: bandRect.height).fill()
 
             // draw the saved line text in place of the current one
             NSAttributedString(string: oldText, attributes: attributes)
                 .draw(at: NSPoint(x: textInset, y: bandRect.minY))
-        }
 
-        NSGraphicsContext.restoreGraphicsState()
+            NSGraphicsContext.restoreGraphicsState()
+        }
     }
 
 

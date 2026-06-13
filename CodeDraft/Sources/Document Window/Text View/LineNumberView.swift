@@ -333,8 +333,11 @@ final class LineNumberView: NSView {
 
             guard let change = result.lineKinds[lineNumber] else { return }
 
+            // round both edges independently so the bars of consecutive changed lines tile
+            // seam-free (rounding y + height separately can open 1-px gaps between them)
+            let y = rect.minY.rounded()
             (change.kind == .added ? addedColor : modifiedColor).setFill()
-            NSRect(x: barX, y: rect.minY.rounded(), width: barWidth, height: rect.height.rounded()).fill()
+            NSRect(x: barX, y: y, width: barWidth, height: rect.maxY.rounded() - y).fill()
         }
 
         // a deletion past the final line → a wedge at the bottom edge of the last line
@@ -349,6 +352,7 @@ final class LineNumberView: NSView {
 
         color.setFill()
 
+        let y = y.rounded()  // center the tip on the pixel grid so both slopes anti-alias evenly
         let halfHeight: CGFloat = 4
         let depth = Self.changeMarkerBarWidth + 3
         let path = NSBezierPath()
@@ -692,9 +696,17 @@ extension LineNumberView {
                 oldText = removed
         }
 
+        // the popover echoes the clicked marker in the theme's own change colors
+        let markerColor: NSColor = switch kind {
+            case .added: theme.insertion.color
+            case .modified: theme.modification.color
+            case .deleted: theme.deletion.color
+        }
+
         let rootView = ChangeMarkerRevertView(
             kind: kind,
             oldText: oldText,
+            markerColor: Color(nsColor: markerColor),
             accentColor: Color(nsColor: theme.effectiveAccentColor)
         ) { [weak self, weak textView] in
             guard let self, let textView else { return }
@@ -707,11 +719,17 @@ extension LineNumberView {
 
         let popover = NSPopover()
         popover.behavior = .transient
+        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.contentViewController = controller
         self.revertPopover = popover
 
-        let anchor = NSRect(x: localPoint.x - 1, y: localPoint.y - 1, width: 2, height: 2)
-        popover.show(relativeTo: anchor, of: self, preferredEdge: (self.layoutDirection == .rightToLeft) ? .minX : .maxX)
+        // anchor on the marker strip itself (not the raw click point), so the arrow
+        // always points at the bar no matter where in the hit strip the click fell
+        let isRTL = self.layoutDirection == .rightToLeft
+        let anchor = NSRect(x: isRTL ? 0 : self.bounds.width - Self.changeMarkerHitWidth,
+                            y: localPoint.y - 1,
+                            width: Self.changeMarkerHitWidth, height: 2)
+        popover.show(relativeTo: anchor, of: self, preferredEdge: isRTL ? .minX : .maxX)
     }
 
 

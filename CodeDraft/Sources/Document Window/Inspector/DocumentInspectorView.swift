@@ -87,6 +87,8 @@ struct DocumentInspectorView: View, HostedPaneView {
     @State private var draft: String = ""
     @State private var isWaiting = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
 
     init(document: DataDocument? = nil, isPresented: Bool = false) {
 
@@ -131,7 +133,8 @@ struct DocumentInspectorView: View, HostedPaneView {
                                     isWaiting: self.isWaiting && isLast && message.role == .assistant
                                 )
                                 .transition(.asymmetric(
-                                    insertion: .opacity.combined(with: .offset(y: 6)),
+                                    // under Reduce Motion new rows cross-fade in place instead of drifting up
+                                    insertion: self.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)),
                                     removal: .opacity
                                 ))
                             }
@@ -358,12 +361,15 @@ private struct EmptyStateView: View {
 
     @State private var appeared = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
 
     var body: some View {
 
         VStack(spacing: 10) {
             Image(systemName: "bubble.left.and.bubble.right")
                 .font(.system(size: 28, weight: .light))
+                .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.tertiary)
             Text("Ask Claude")
                 .font(.system(size: 13, weight: .medium))
@@ -376,8 +382,9 @@ private struct EmptyStateView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.vertical, 48)
         .opacity(self.appeared ? 1 : 0)
+        .offset(y: (self.appeared || self.reduceMotion) ? 0 : 4)  // settle gently into place
         .onAppear {
-            withAnimation(.easeOut(duration: 0.25).delay(0.05)) {
+            withAnimation(self.reduceMotion ? nil : .easeOut(duration: 0.25).delay(0.05)) {
                 self.appeared = true
             }
         }
@@ -447,7 +454,7 @@ private struct AddTabButton: View {
                 .animation(.easeOut(duration: 0.12), value: self.isPressed)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.tertiary)
+        .foregroundStyle(self.isHovered ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))  // wake up under the pointer
         .help("New Chat Session")
         .onHover { self.isHovered = $0 }
         .simultaneousGesture(
@@ -468,6 +475,7 @@ private struct SessionTab: View {
     let onClose: () -> Void
 
     @State private var isHovered = false
+    @State private var isPressed = false
 
 
     var body: some View {
@@ -480,16 +488,10 @@ private struct SessionTab: View {
                 .animation(.easeInOut(duration: 0.15), value: self.isSelected)
 
             if self.canClose && (self.isSelected || self.isHovered) {
-                Button(action: self.onClose) {
-                    Image(systemName: "xmark")
-                        .imageScale(.small)
-                        .frame(width: 12, height: 12)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.tertiary)
-                .transition(.opacity.animation(.easeInOut(duration: 0.15)))
+                TabCloseButton(action: self.onClose)
+                    .transition(.opacity.animation(.easeInOut(duration: 0.15)))
             } else if self.canClose {
-                Color.clear.frame(width: 12, height: 12)
+                Color.clear.frame(width: 14, height: 14)  // hold the slot — no layout jump on reveal
             }
         }
         .padding(.horizontal, 10)
@@ -510,7 +512,43 @@ private struct SessionTab: View {
                 .animation(.easeInOut(duration: 0.15), value: self.isSelected)
         )
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .scaleEffect(self.isPressed ? 0.97 : 1)  // direct-manipulation press feedback
+        .animation(.easeOut(duration: 0.12), value: self.isPressed)
         .onTapGesture(perform: self.onSelect)
+        .onHover { self.isHovered = $0 }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in self.isPressed = true }
+                .onEnded { _ in self.isPressed = false }
+        )
+    }
+}
+
+
+/// The little ⨯ in a session tab, with its own hover halo.
+private struct TabCloseButton: View {
+
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+
+    var body: some View {
+
+        Button(action: self.action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 7.5, weight: .semibold))
+                .foregroundStyle(self.isHovered ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                .frame(width: 14, height: 14)
+                .background(
+                    Circle()
+                        .fill(Color.primary.opacity(self.isHovered ? 0.12 : 0))
+                        .animation(.easeInOut(duration: 0.12), value: self.isHovered)
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Close Chat Session")
         .onHover { self.isHovered = $0 }
     }
 }
@@ -523,6 +561,8 @@ private struct ThinkingIndicator: View {
     @State private var phase: Int = 0
     private let timer = Timer.publish(every: 0.35, on: .main, in: .common).autoconnect()
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
 
     var body: some View {
 
@@ -531,11 +571,13 @@ private struct ThinkingIndicator: View {
                 Circle()
                     .fill(Color.secondary)
                     .frame(width: 5, height: 5)
-                    .opacity(self.phase == i ? 0.8 : 0.25)
+                    .opacity(self.reduceMotion ? 0.45 : (self.phase == i ? 0.85 : 0.25))
+                    .scaleEffect((self.reduceMotion || self.phase != i) ? 1 : 1.15)  // a whisper of lift on the active dot
                     .animation(.easeInOut(duration: 0.3), value: self.phase)
             }
         }
         .onReceive(self.timer) { _ in
+            guard !self.reduceMotion else { return }  // steady dots when motion is reduced
             self.phase = (self.phase + 1) % 3
         }
     }
@@ -549,7 +591,6 @@ private struct MessageRow: View {
     var isWaiting: Bool = false
 
     @State private var isHovered = false
-    @State private var actionOpacity: Double = 0
 
 
     var body: some View {
@@ -614,18 +655,10 @@ private struct MessageRow: View {
                         .foregroundStyle(.tertiary)
                         .padding(.horizontal, 10)
                         .padding(.bottom, 6)
-                        .opacity(self.actionOpacity)
-                        .transition(.opacity.animation(.easeInOut(duration: 0.15)))
-                        .onAppear {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                self.actionOpacity = 1
-                            }
-                        }
-                        .onDisappear {
-                            self.actionOpacity = 0
-                        }
+                        .transition(.opacity)
                     }
                 }
+                .animation(.easeInOut(duration: 0.15), value: self.isHovered)  // drives the action-bar fade
                 .onHover { self.isHovered = $0 }
 
             case .tool:
@@ -656,6 +689,8 @@ private struct ToolActivityRow: View {
 
     @State private var appeared = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     /// The tool is still in flight until its result (or an error) arrives.
     private var isRunning: Bool { self.message.toolResult == nil && !self.message.isToolError }
 
@@ -679,6 +714,24 @@ private struct ToolActivityRow: View {
     private var tint: Color { self.message.isToolError ? Color.red.opacity(0.85) : .secondary }
 
 
+    /// The tool summary with its trailing diff counts (`+N −M`) tinted, so an edit's impact
+    /// reads at a glance — the lone presentation flourish on these otherwise quiet rows.
+    private var styledSummary: Text? {
+
+        guard var summary = self.message.toolSummary else { return nil }
+
+        var counts: [Text] = []
+        while let range = summary.range(of: #"\s[+−]\d+$"#, options: .regularExpression) {
+            let token = summary[range].trimmingCharacters(in: .whitespaces)
+            let color: Color = token.hasPrefix("+") ? .green : .red
+            counts.insert(Text(" " + token).foregroundStyle(color.opacity(0.85)), at: 0)
+            summary.removeSubrange(range)
+        }
+
+        return counts.reduce(Text(summary)) { $0 + $1 }
+    }
+
+
     var body: some View {
 
         HStack(spacing: 6) {
@@ -686,22 +739,25 @@ private struct ToolActivityRow: View {
                 .imageScale(.small)
                 .foregroundStyle(self.tint)
                 .frame(width: 15)
-                .symbolEffect(.pulse, options: .repeating, isActive: self.isRunning)
+                .symbolEffect(.pulse, options: .repeating, isActive: self.isRunning && !self.reduceMotion)
 
             if let name = self.message.toolName {
                 Text(name)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(self.tint)
             }
-            if let summary = self.message.toolSummary {
-                Text(summary)
+            if let summary = self.styledSummary {
+                summary
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             if let result = self.message.toolResult, !result.isEmpty {
-                Text("· \(result)")
+                Text("·")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.quaternary)
+                Text(result)
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
@@ -712,9 +768,11 @@ private struct ToolActivityRow: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 3)
         .opacity(self.appeared ? 1 : 0)
-        .offset(y: self.appeared ? 0 : 4)
-        .onAppear { withAnimation(.easeOut(duration: 0.18)) { self.appeared = true } }
-        .animation(.easeInOut(duration: 0.2), value: self.message.toolResult)
+        .offset(y: (self.appeared || self.reduceMotion) ? 0 : 4)
+        .onAppear {
+            withAnimation(self.reduceMotion ? nil : .easeOut(duration: 0.18)) { self.appeared = true }
+        }
+        .animation(.easeInOut(duration: 0.2), value: self.message.toolResult)  // run → done cross-fade
     }
 }
 
@@ -739,7 +797,10 @@ private struct InputArea: View {
 
     @FocusState private var isFocused: Bool
     @State private var isExpanded = false
+    @State private var isExpandHovered = false
     @AppStorage(.theme) private var themeName: String
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isEmpty: Bool { self.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var canSend: Bool { !self.isEmpty && !self.isWaiting }
@@ -778,26 +839,38 @@ private struct InputArea: View {
                 }
 
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) { self.isExpanded.toggle() }
+                    withAnimation(self.reduceMotion ? nil : .easeInOut(duration: 0.18)) { self.isExpanded.toggle() }
                 } label: {
                     Image(systemName: self.isExpanded
                           ? "arrow.down.right.and.arrow.up.left"
                           : "arrow.up.left.and.arrow.down.right")
                         .imageScale(.small)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(self.isExpandHovered ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                         .frame(width: 18, height: 18)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(Color.primary.opacity(self.isExpandHovered ? 0.06 : 0))
+                                .animation(.easeInOut(duration: 0.12), value: self.isExpandHovered)
+                        )
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .onHover { self.isExpandHovered = $0 }
                 .help(self.isExpanded ? "Collapse input" : "Expand input")
             }
             .padding(.horizontal, 10)
             .padding(.top, 8)
             .padding(.bottom, 6)
             .background(
+                // a faint resting field so the input reads as a control even before focus
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.primary.opacity(self.isFocused ? 0.04 : 0.025))
+                    .animation(.easeInOut(duration: 0.15), value: self.isFocused)
+            )
+            .overlay(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(
-                        self.accent.opacity(self.isFocused ? 0.55 : 0),
+                        self.isFocused ? self.accent.opacity(0.55) : Color.primary.opacity(0.08),
                         lineWidth: 1
                     )
                     .animation(.easeInOut(duration: 0.15), value: self.isFocused)
@@ -845,6 +918,7 @@ private struct InputArea: View {
             .imageScale(.small)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 10)
+            .padding(.top, 6)  // let the field border breathe above the toolbar row
             .padding(.bottom, 8)
         }
     }
