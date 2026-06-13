@@ -83,6 +83,33 @@ enum ScriptCatalog {
     }
 
 
+    /// Syntax display name (as used by SyntaxManager, e.g. "Python", "Shell Script")
+    /// → run command template using `$FILE`. Lets a detected-but-extension-less draft run.
+    static let commandsBySyntaxName: [String: String] = [
+        "Python": "python3 $FILE",
+        "Shell Script": "bash $FILE",
+        "JavaScript": "node $FILE",
+        "TypeScript": "npx -y tsx $FILE",
+        "Ruby": "ruby $FILE",
+        "Perl": "perl $FILE",
+        "PHP": "php $FILE",
+        "Lua": "lua $FILE",
+        "Swift": "swift $FILE",
+        "R": "Rscript $FILE",
+        "Go": "go run $FILE",
+    ]
+
+
+    /// The run command for a detected syntax name, or `nil` if that language isn't runnable.
+    ///
+    /// - Parameter name: The syntax display name (e.g. `"Python"`), as reported by `SyntaxManager`.
+    static func command(forSyntaxName name: String?) -> String? {
+
+        guard let name else { return nil }
+        return self.commandsBySyntaxName[name]
+    }
+
+
     /// Whether the given first line is a shebang (`#!…`).
     ///
     /// Leading whitespace is tolerated; an empty or non-`#!` line returns `false`.
@@ -104,21 +131,29 @@ enum SmartRunner {
     /// Decision order:
     /// 1. A `#!` shebang → run the file directly (`chmod +x` then execute).
     /// 2. A known script extension → run with its mapped interpreter.
-    /// 3. Otherwise open in the system-default app — unless that app is CodeDraft
+    /// 3. A detected syntax name (e.g. for an extension-less `.draft`) → run with its mapped interpreter.
+    /// 4. Otherwise open in the system-default app — unless that app is CodeDraft
     ///    itself, in which case reveal in Finder (so the action is never a silent no-op).
     ///
     /// - Parameters:
     ///   - url: The resolved file URL on disk (already saved).
     ///   - firstLine: The file's first line, for shebang sniffing (may be `nil`).
     ///   - defaultAppIsSelf: `true` when LaunchServices' default app for this file is CodeDraft.
+    ///   - syntaxName: The syntax display name detected by `SyntaxManager` (may be `nil`).
+    ///     Used as a fallback when the file extension is not a known script type.
     /// - Returns: The single action to perform.
-    static func resolveAction(url: URL, firstLine: String?, defaultAppIsSelf: Bool) -> FileAction {
+    static func resolveAction(url: URL, firstLine: String?, defaultAppIsSelf: Bool, syntaxName: String? = nil) -> FileAction {
 
         if ScriptCatalog.hasShebang(firstLine) {
             return .run(command: "chmod +x $FILE && $FILE")
         }
 
         if let command = ScriptCatalog.command(forExtension: url.pathExtension) {
+            return .run(command: command)
+        }
+
+        // Detected-language fallback: a draft/extension-less file whose syntax we recognise.
+        if let command = ScriptCatalog.command(forSyntaxName: syntaxName) {
             return .run(command: command)
         }
 
