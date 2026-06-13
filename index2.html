@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CodeDraft — a fast, private, AI-native plain-text editor for macOS</title>
 <meta name="description" content="CodeDraft is an open-source, fully native macOS plain-text editor: ⌘K draft search, on-device semantic memory, paste-to-draft, an agentic Claude editor, and a one-button runner.">
+<link rel="icon" type="image/png" href="app-icon.png">
+<link rel="apple-touch-icon" href="app-icon.png">
 <script>(function(){try{if(localStorage.getItem('cd-theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();</script>
 <style>
   :root {
@@ -116,6 +118,14 @@
     box-shadow: 0 5px 18px rgba(139,70,255,0.34); transition: transform .2s, box-shadow .25s;
   }
   .btn-pill:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(139,70,255,0.46); }
+
+  /* ---------- app icon ---------- */
+  .brand-icon { width: 28px; height: 28px; display: block; filter: drop-shadow(0 2px 7px rgba(139,70,255,.3)); }
+  .hero-icon { width: 104px; height: 104px; display: block; margin: 0 auto 24px; filter: drop-shadow(0 20px 38px rgba(139,70,255,.34)); }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-icon { animation: floaty 6s ease-in-out infinite; }
+    @keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+  }
 
   /* ---------- hero ---------- */
   header.hero { text-align: center; padding: 84px 0 26px; }
@@ -533,7 +543,7 @@
 
 <nav>
   <div class="bar">
-    <a class="brand" href="#top"><span class="pill">DRAFT</span><span class="name">CodeDraft</span></a>
+    <a class="brand" href="#top"><img class="brand-icon" src="app-icon.png" alt="" width="28" height="28"><span class="name">CodeDraft</span></a>
     <span class="spacer"></span>
     <a class="link" href="#lab">Lab</a>
     <a class="link" href="#faq">FAQ</a>
@@ -548,6 +558,7 @@
 <div class="wrap" id="top">
 
   <header class="hero">
+    <img class="hero-icon" src="app-icon.png" alt="CodeDraft app icon" width="104" height="104">
     <span class="eyebrow"><span class="dot"></span> Native macOS · Pure Swift · Open source</span>
     <h1>Write, search, and run<br><span class="grad">every draft you keep.</span></h1>
     <p class="lede">A plain-text editor that turns scratch text into a living, searchable archive — with on-device semantic memory, an agentic Claude editor, and a one-button runner.</p>
@@ -852,7 +863,7 @@
   </section>
 
   <footer>
-    <a class="brand" href="#top"><span class="pill">DRAFT</span><span class="name">CodeDraft</span></a>
+    <a class="brand" href="#top"><img class="brand-icon" src="app-icon.png" alt="" width="28" height="28"><span class="name">CodeDraft</span></a>
     <span class="spacer"></span>
     <p>A personal fork of <a class="ilink" href="https://coteditor.com">CotEditor</a> · Apache-2.0 · macOS 26+</p>
     <a href="https://github.com/coteditor/CotEditor">GitHub ↗</a>
