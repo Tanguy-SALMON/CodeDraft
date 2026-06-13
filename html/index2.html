@@ -26,12 +26,6 @@
     /* playful rainbow stops — used only by the animated icon lab (vivid but soft) */
     --rb: #ff5e7e, #ff9d3e, #ffd23e, #4ade80, #38bdf8, #8b8bff, #c97bf4, #ff5e7e;
     --rb-conic: conic-gradient(from 0deg, var(--rb));
-    --rb-lin: linear-gradient(45deg, #ff5e7e, #ff9d3e, #ffd23e, #4ade80, #38bdf8, #c97bf4, #ff5e7e);
-
-    /* neumorphism surface — soft tactile shadows (light theme) */
-    --neu-bg: #e7e8f0;
-    --neu-d:  #c4cad9;
-    --neu-l:  #ffffff;
 
     /* light · warm "dawn" palette */
     --bg:        #f7f3ec;
@@ -69,10 +63,6 @@
     --b3: color-mix(in srgb, var(--grad-top) 36%, transparent);
     --b4: color-mix(in srgb, var(--grad-bottom) 32%, transparent);
     --blob-op: 0.5;
-    /* neumorphism surface — dark theme */
-    --neu-bg: #23232e;
-    --neu-d:  #14141c;
-    --neu-l:  #32323f;
   }
 
   * { box-sizing: border-box; }
@@ -609,262 +599,82 @@
   @keyframes spinCCW { to { transform: rotate(-360deg); } }
   .aicon .ring { position: absolute; inset: 0; border-radius: 22px; z-index: 1; will-change: transform; }
 
-  /* ====================================================================
-     NEUMORPHIC takes — soft tactile surface, the mark rests in a pressed
-     well, the rainbow is the accent. (replaces the flat rainbow tiles)
-     ==================================================================== */
-  .neu-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 30px 22px;
-    max-width: 760px; margin: 0 auto; padding: 40px 30px; border-radius: 30px; background: var(--neu-bg);
-    box-shadow: 10px 10px 26px var(--neu-d), -10px -10px 26px var(--neu-l); }
-  .neu-item { display: flex; flex-direction: column; align-items: center; gap: 15px; }
-  .neu-item .cap { font-family: var(--mono); font-size: 11px; letter-spacing: .2px;
-    color: color-mix(in srgb, var(--neu-d) 78%, #6b7280); }
-  .neu { position: relative; width: 90px; height: 90px; border-radius: 24px; background: var(--neu-bg);
-    box-shadow: 8px 8px 18px var(--neu-d), -8px -8px 18px var(--neu-l);
-    display: flex; align-items: center; justify-content: center; isolation: isolate;
-    transition: transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s ease; }
-  .neu .well { position: absolute; inset: 11px; border-radius: 16px; z-index: 3; background: var(--neu-bg);
-    box-shadow: inset 4px 4px 9px var(--neu-d), inset -4px -4px 9px var(--neu-l);
-    display: flex; align-items: center; justify-content: center; }
-  .neu .well svg { width: 42px; height: 42px; display: block; }
-  /* the rainbow accent layer sits in the bezel gap; the well masks it to a ring */
-  .neu .rb { position: absolute; inset: 5px; border-radius: 20px; z-index: 1; will-change: transform; }
-  .neu-item:hover .neu { transform: translateY(-4px); box-shadow: 11px 11px 24px var(--neu-d), -11px -11px 24px var(--neu-l); }
+  /* take 1 — Halo: one rainbow conic ring sweeps; soft glow breathes */
+  .ai-halo .ring { background: var(--rb-conic); animation: spinCW 5.5s linear infinite; }
+  .ai-halo::after { content: ""; position: absolute; inset: -6px; border-radius: 26px; z-index: 0;
+    background: var(--rb-conic); filter: blur(14px); opacity: .35; animation: spinCW 5.5s linear infinite, haloPulse 3.4s ease-in-out infinite; }
+  @keyframes haloPulse { 0%,100% { opacity: .25; } 50% { opacity: .5; } }
+  .ai-halo:hover .ring, .ai-halo:hover::after { animation-duration: 2.4s, 2.4s; }
 
-  /* N1 — Halo: a rainbow conic ring sweeps in the soft bezel */
-  .neu-halo .rb { background: var(--rb-conic); animation: spinCW 5.5s linear infinite; }
-  .neu-halo:hover .rb { animation-duration: 2.4s; }
+  /* take 2 — Twin: two rainbow rings counter-rotate */
+  .ai-twin .r1 { background: var(--rb-conic); animation: spinCW 6s linear infinite; }
+  .ai-twin .r2 { inset: 11px; border-radius: 14px; background: var(--rb-conic); animation: spinCCW 4.2s linear infinite; z-index: 2; }
+  .ai-twin .core { inset: 19px; border-radius: 10px; }
+  .ai-twin .core svg { width: 40px; height: 40px; }
+  .ai-twin:hover .r1 { animation-duration: 2.6s; } .ai-twin:hover .r2 { animation-duration: 1.8s; }
 
-  /* N2 — Border: an animated rainbow gradient outline (masked) pans round */
-  .neu-border .rb { inset: 0; border-radius: 24px; padding: 3px; background: var(--rb-lin); background-size: 300% 300%;
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
-    animation: gradPan 3.4s ease infinite; }
-  @keyframes gradPan { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
-  .neu-border:hover .rb { animation-duration: 1.6s; }
+  /* take 3 — Dots: eight rainbow dots orbit + twinkle in sequence */
+  .ai-dots .core { background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); }
+  .ai-dots .orbit { position: absolute; inset: 0; z-index: 2; animation: spinCW 9s linear infinite; }
+  .ai-dots .od { position: absolute; top: 50%; left: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%;
+    animation: dotTwinkle 1.6s ease-in-out infinite; }
+  .ai-dots .od:nth-child(1){ transform: rotate(0deg)   translateX(52px); background:#ff5e7e; animation-delay:0s; }
+  .ai-dots .od:nth-child(2){ transform: rotate(45deg)  translateX(52px); background:#ff9d3e; animation-delay:.2s; }
+  .ai-dots .od:nth-child(3){ transform: rotate(90deg)  translateX(52px); background:#ffd23e; animation-delay:.4s; }
+  .ai-dots .od:nth-child(4){ transform: rotate(135deg) translateX(52px); background:#4ade80; animation-delay:.6s; }
+  .ai-dots .od:nth-child(5){ transform: rotate(180deg) translateX(52px); background:#38bdf8; animation-delay:.8s; }
+  .ai-dots .od:nth-child(6){ transform: rotate(225deg) translateX(52px); background:#8b8bff; animation-delay:1s; }
+  .ai-dots .od:nth-child(7){ transform: rotate(270deg) translateX(52px); background:#c97bf4; animation-delay:1.2s; }
+  .ai-dots .od:nth-child(8){ transform: rotate(315deg) translateX(52px); background:#ff7eb6; animation-delay:1.4s; }
+  @keyframes dotTwinkle { 0%,100% { opacity: .35; box-shadow: none; } 50% { opacity: 1; box-shadow: 0 0 7px currentColor; } }
+  .ai-dots:hover .orbit { animation-duration: 4s; }
 
-  /* N3 — Glow: a blurred rainbow aura breathes + spins behind the surface */
-  .neu-glow .rb { inset: -5px; border-radius: 28px; background: var(--rb-conic); filter: blur(11px); opacity: 0; z-index: 0;
-    animation: spinCW 6s linear infinite, glowBreath 3.4s ease-in-out infinite; }
-  @keyframes glowBreath { 0%,100% { opacity: .12; } 50% { opacity: .55; } }
-  .neu-glow:hover .rb { animation-duration: 3s, 1.7s; }
+  /* take 4 — Pulse: a steady rainbow aura with sonar rings blooming outward */
+  .ai-pulse .core { background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); }
+  .ai-pulse::after { content: ""; position: absolute; inset: -3px; border-radius: 24px; z-index: 0;
+    background: var(--rb-conic); filter: blur(8px); opacity: .4; animation: haloPulse 2.6s ease-in-out infinite; }
+  .ai-pulse .wave { position: absolute; inset: 0; border-radius: 22px; z-index: 0;
+    background: var(--rb-conic); animation: sonar 2.6s ease-out infinite; }
+  .ai-pulse .wave:nth-of-type(2) { animation-delay: 1.3s; }
+  @keyframes sonar { 0% { transform: scale(.86); opacity: .75; } 100% { transform: scale(1.42); opacity: 0; } }
+  .ai-pulse:hover .wave, .ai-pulse:hover::after { animation-duration: 1.5s; }
 
-  /* N4 — Float: the whole tile gently bobs while a ring sweeps */
-  .neu-float { animation: floaty 3.2s ease-in-out infinite; }
-  .neu-float .rb { background: var(--rb-conic); animation: spinCW 5s linear infinite; }
-  @keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
-  .neu-float:hover { animation-duration: 1.8s; }
+  /* take 5 — Segments: four colour arcs chase around a rounded square */
+  .ai-seg .s { position: absolute; inset: 0; border-radius: 22px; border: 4px solid transparent; z-index: 1;
+    animation: spinCW 2.4s cubic-bezier(.6,.1,.4,.9) infinite; }
+  .ai-seg .s:nth-child(1){ border-top-color:#ff5e7e;    animation-delay:0s; }
+  .ai-seg .s:nth-child(2){ border-right-color:#ffd23e;  animation-delay:.2s; }
+  .ai-seg .s:nth-child(3){ border-bottom-color:#38bdf8; animation-delay:.4s; }
+  .ai-seg .s:nth-child(4){ border-left-color:#c97bf4;   animation-delay:.6s; }
+  .ai-seg:hover .s { animation-duration: 1.2s; }
 
-  /* N5 — Morph: the squircle slowly re-shapes (well + ring follow) */
-  .neu-morph, .neu-morph .well, .neu-morph .rb { animation: neuMorph 8s ease-in-out infinite; }
-  .neu-morph .rb { background: var(--rb-conic); animation: neuMorph 8s ease-in-out infinite, spinCW 6s linear infinite; }
-  @keyframes neuMorph {
-    0%,100% { border-radius: 24px; } 33% { border-radius: 46% 54% 52% 48% / 50% 46% 54% 50%; }
-    66% { border-radius: 54% 46% 48% 52% / 48% 54% 46% 52%; } }
-  .neu-morph:hover, .neu-morph:hover .well, .neu-morph:hover .rb { animation-duration: 3.6s; }
+  /* take 6 — Swirl: a rainbow conic swirls *inside*, glyph knocked out on top */
+  .ai-swirl { overflow: hidden; }
+  .ai-swirl .ring { inset: -20%; background: var(--rb-conic); filter: saturate(125%) brightness(.92);
+    animation: spinCW 7s linear infinite; }
+  .ai-swirl .core { background: rgba(16,12,23,.42); backdrop-filter: blur(3px); }
+  .ai-swirl .core svg { filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  .ai-swirl:hover .ring { animation-duration: 3s; }
 
-  /* N6 — Press: the inner well deepens + eases out, like a slow breath */
-  .neu-press .well { animation: pressPulse 2.8s ease-in-out infinite; }
-  @keyframes pressPulse {
-    0%,100% { box-shadow: inset 3px 3px 7px var(--neu-d), inset -3px -3px 7px var(--neu-l); }
-    50%     { box-shadow: inset 7px 7px 13px var(--neu-d), inset -7px -7px 13px var(--neu-l); } }
-  .neu-press .rb { background: var(--rb-conic); opacity: .9; animation: spinCW 7s linear infinite; }
-  .neu-press:hover .well { animation-duration: 1.4s; }
+  /* take 7 — Sheen: brand-gradient glyph, a rainbow sheen sweeps across the tile */
+  .ai-sheen .core { background: radial-gradient(120% 120% at 30% 22%, #221a2e, #120d1a 70%); overflow: hidden; }
+  .ai-sheen .core::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.0) 42%,
+      #ff9d3e55 48%, #38bdf855 52%, #c97bf455 56%, transparent 64%);
+    transform: translateX(-120%); animation: sheen 3.6s ease-in-out infinite; }
+  @keyframes sheen { 0%,12% { transform: translateX(-120%); } 55%,100% { transform: translateX(120%); } }
+  .ai-sheen:hover .core::after { animation-duration: 1.8s; }
 
-  /* N7 — Holo: a diagonal shimmer glides across the pressed well */
-  .neu-holo .well { overflow: hidden; }
-  .neu-holo .well::after { content: ""; position: absolute; inset: 0; z-index: 5;
-    background: linear-gradient(115deg, transparent 38%, color-mix(in srgb, var(--neu-l) 90%, transparent) 50%, transparent 62%);
-    transform: translateX(-130%); animation: holoSweep 3.4s ease-in-out infinite; }
-  @keyframes holoSweep { 0%,18% { transform: translateX(-130%); } 60%,100% { transform: translateX(130%); } }
-  .neu-holo .rb { background: var(--rb-conic); opacity: .8; animation: spinCW 6s linear infinite; }
-  .neu-holo:hover .well::after { animation-duration: 1.7s; }
-
-  /* N8 — Swirl: a soft rainbow glows through a frosted well */
-  .neu-swirl .rb { inset: 6px; border-radius: 18px; background: var(--rb-conic); filter: saturate(120%); animation: spinCW 7s linear infinite; }
-  .neu-swirl .well { background: color-mix(in srgb, var(--neu-bg) 60%, transparent); backdrop-filter: blur(5px); }
-  .neu-swirl:hover .rb { animation-duration: 3s; }
-
-  @media (prefers-reduced-motion: reduce) {
-    .neu .rb, .neu-float, .neu-morph, .neu-morph .well, .neu-press .well, .neu-holo .well::after { animation: none !important; }
-  }
-
-  /* ====================================================================
-     app icon · GRADIENT takes — built on the one brand gradient, but
-     creative with shape + motion. (mark stays legible; only form moves)
-     ==================================================================== */
-  /* glyph sits straight on the gradient fill (white, soft shadow) */
-  .ai-onfill .core { background: none; box-shadow: none; color: #fff; }
-  .ai-onfill .core svg { filter: drop-shadow(0 2px 4px rgba(0,0,0,.30)); }
-
-  /* G1 — Liquid: the gradient tile slowly morphs its silhouette */
-  .ai-blob { background: var(--brand-grad); box-shadow: 0 14px 36px rgba(0,0,0,.18);
-    animation: blobMorph 8s ease-in-out infinite; }
-  .ai-blob .core { border-radius: inherit; }
-  @keyframes blobMorph {
-    0%,100% { border-radius: 44% 56% 56% 44% / 50% 44% 56% 50%; }
-    33%     { border-radius: 62% 38% 42% 58% / 56% 62% 38% 44%; }
-    66%     { border-radius: 38% 62% 58% 42% / 44% 40% 60% 56%; } }
-  .ai-blob:hover { animation-duration: 3.6s; }
-
-  /* G2 — Aurora: the gradient drifts by panning a larger gradient */
-  .ai-flow { background: linear-gradient(120deg, var(--grad-top), var(--grad-bottom), var(--grad-top));
-    background-size: 220% 220%; box-shadow: 0 14px 30px rgba(0,0,0,.16); animation: gradFlow 6s ease infinite; }
-  @keyframes gradFlow { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
-  .ai-flow:hover { animation-duration: 3s; }
-
-  /* G3 — Coin flip: the gradient tile rotates in 3D, glyph riding along */
-  .ai-flip { perspective: 620px; background: none; }
-  .ai-flip .face { position: absolute; inset: 0; border-radius: 22px; background: var(--brand-grad);
-    display: flex; align-items: center; justify-content: center; color: #fff; box-shadow: 0 14px 34px rgba(0,0,0,.2);
-    animation: coinFlip 4.6s cubic-bezier(.55,.1,.25,1) infinite; }
-  .ai-flip .face svg { width: 56px; height: 56px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.3)); }
-  @keyframes coinFlip { 0%,36% { transform: rotateY(0deg); } 64%,100% { transform: rotateY(360deg); } }
-  .ai-flip:hover .face { animation-duration: 2.6s; }
-
-  /* G4 — Draw-in: the C draws + erases itself (gradient stroke); dots stay */
-  .ai-draw .core { background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); }
-  .ai-draw .dc { stroke-dasharray: 100; stroke-dashoffset: 100; animation: drawC 3.8s ease-in-out infinite; }
-  @keyframes drawC { 0% { stroke-dashoffset: 100; } 34% { stroke-dashoffset: 0; } 80% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -100; } }
-  .ai-draw:hover .dc { animation-duration: 2.2s; }
-
-  /* G5 — Squash & stretch: a springy gradient bounce (animation principles) */
-  .ai-squash { background: var(--brand-grad); transform-origin: center bottom; box-shadow: 0 14px 30px rgba(0,0,0,.18);
-    animation: squash 2.8s cubic-bezier(.5,.05,.5,.95) infinite; }
-  @keyframes squash {
-    0%,100% { transform: translateY(0) scale(1,1); }
-    12%     { transform: translateY(0) scale(1.09,.9); }
-    40%     { transform: translateY(-11px) scale(.95,1.07); }
-    62%     { transform: translateY(0) scale(1.07,.93); }
-    80%     { transform: translateY(0) scale(.98,1.02); } }
-  .ai-squash:hover { animation-duration: 1.6s; }
-
-  /* G6 — Shine: a glossy light streak sweeps across the gradient (over the glyph) */
-  .ai-shine { background: var(--brand-grad); overflow: hidden; box-shadow: 0 14px 30px rgba(0,0,0,.18); }
-  .ai-shine::after { content: ""; position: absolute; inset: 0; z-index: 6;
-    background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.6) 50%, transparent 62%);
-    transform: translateX(-130%); animation: shineSweep 3.6s ease-in-out infinite; }
-  @keyframes shineSweep { 0%,16% { transform: translateX(-130%); } 60%,100% { transform: translateX(130%); } }
-  .ai-shine:hover::after { animation-duration: 1.8s; }
-
-  /* G7 — Mesh: two brand-colour blobs drift inside a dark tile (living gradient) */
-  .ai-mesh { background: #100c17; overflow: hidden; }
-  .ai-mesh .b { position: absolute; width: 78%; height: 78%; border-radius: 50%; filter: blur(7px); z-index: 0; will-change: transform; }
-  .ai-mesh .b1 { background: radial-gradient(circle, var(--grad-top), transparent 68%); top: -14%; left: -14%; animation: meshA 6.5s ease-in-out infinite; }
-  .ai-mesh .b2 { background: radial-gradient(circle, var(--grad-bottom), transparent 68%); bottom: -14%; right: -14%; animation: meshB 6.5s ease-in-out infinite; }
-  @keyframes meshA { 0%,100% { transform: translate(0,0); } 50% { transform: translate(46%,42%); } }
-  @keyframes meshB { 0%,100% { transform: translate(0,0); } 50% { transform: translate(-46%,-42%); } }
-  .ai-mesh .core { background: rgba(16,12,23,.30); backdrop-filter: blur(2px); }
-  .ai-mesh:hover .b { animation-duration: 3.5s; }
-
-  /* G8 — Conic halo (brand): a two-tone conic ring sweeps round a dark core */
-  .ai-cohalo .ring { background: conic-gradient(from 0deg, var(--grad-top), var(--grad-bottom), var(--grad-top)); animation: spinCW 5s linear infinite; }
-  .ai-cohalo:hover .ring { animation-duration: 2.4s; }
-
-  /* ====================================================================
-     app icon · rainbow FX — reference style: a small mark badge in the
-     middle, rainbow elements animating *around* it (vortex, constellation,
-     prism, particles, plasma, starburst). Recreated from the reference set.
-     ==================================================================== */
-  .rfx { position: relative; width: 96px; height: 96px; display: flex; align-items: center; justify-content: center; isolation: isolate; }
-  .rfx .markbadge { position: relative; z-index: 50; width: 46px; height: 46px; border-radius: 13px;
-    background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); color: #fff;
-    display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 5px 16px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.08); }
-  .rfx .markbadge svg { width: 30px; height: 30px; display: block; }
-
-  /* FX1 — Vortex: concentric rainbow rings breathe + spin around the mark */
-  .rfx-vortex .vr { position: absolute; top: 50%; left: 50%; border-radius: 50%; border: 2px solid;
-    transform: translate(-50%,-50%); animation: vortexSpin 2.2s ease-in-out infinite; }
-  .rfx-vortex .vr:nth-child(1){ width: 96px; height: 96px; border-color: #ff5e7e; animation-delay: 0s; }
-  .rfx-vortex .vr:nth-child(2){ width: 82px; height: 82px; border-color: #ff9d3e; animation-delay: .15s; }
-  .rfx-vortex .vr:nth-child(3){ width: 68px; height: 68px; border-color: #4ade80; animation-delay: .3s; }
-  .rfx-vortex .vr:nth-child(4){ width: 56px; height: 56px; border-color: #38bdf8; animation-delay: .45s; }
-  @keyframes vortexSpin { 0%,100% { transform: translate(-50%,-50%) rotate(0) scale(1); opacity: 1; }
-                          50% { transform: translate(-50%,-50%) rotate(180deg) scale(.86); opacity: .45; } }
-  .rfx-vortex:hover .vr { animation-duration: 1.2s; }
-
-  /* FX2 — Constellation: rainbow stars twinkle, faint lines connect them */
-  .rfx-star { position: absolute; width: 5px; height: 5px; border-radius: 50%; animation: starTwinkle 2s ease-in-out infinite; }
-  .rfx-star:nth-child(1){ top: 7px;  left: 14px; color: #ff5e7e; background: currentColor; animation-delay: 0s; }
-  .rfx-star:nth-child(2){ top: 15px; left: 78px; color: #ff9d3e; background: currentColor; animation-delay: .25s; }
-  .rfx-star:nth-child(3){ top: 46px; left: 5px;  color: #ffd23e; background: currentColor; animation-delay: .5s; }
-  .rfx-star:nth-child(4){ top: 82px; left: 28px; color: #4ade80; background: currentColor; animation-delay: .75s; }
-  .rfx-star:nth-child(5){ top: 76px; left: 82px; color: #38bdf8; background: currentColor; animation-delay: 1s; }
-  .rfx-star:nth-child(6){ top: 32px; left: 88px; color: #c97bf4; background: currentColor; animation-delay: 1.25s; }
-  .rfx-line { position: absolute; height: 1px; transform-origin: left center;
-    background: linear-gradient(to right, transparent, rgba(120,120,160,.5), transparent); animation: lineConnect 3s ease-in-out infinite; }
-  .rfx-line:nth-child(7){ top: 10px; left: 18px; width: 62px; transform: rotate(8deg);  animation-delay: 0s; }
-  .rfx-line:nth-child(8){ top: 50px; left: 10px; width: 30px; transform: rotate(58deg); animation-delay: .6s; }
-  @keyframes starTwinkle { 0%,100% { transform: scale(1); opacity: .95; box-shadow: 0 0 5px currentColor; }
-                           50% { transform: scale(1.7); opacity: .5; box-shadow: 0 0 13px currentColor; } }
-  @keyframes lineConnect { 0%,100% { opacity: 0; transform: scaleX(0) rotate(var(--r,0)); } 50% { opacity: 1; } }
-  .rfx-constellation:hover .rfx-star { animation-duration: 1s; }
-
-  /* FX3 — Prism: rainbow light rays fan out from behind the mark, refracting */
-  .rfx-ray { position: absolute; top: 50%; left: 50%; width: 3px; height: 50px; border-radius: 2px; transform-origin: 50% 0%;
-    animation: prismRefract 2.6s ease-in-out infinite; }
-  .rfx-ray:nth-child(1){ transform: translate(-50%,0) rotate(-40deg); background: linear-gradient(#ff5e7e, transparent); animation-delay: 0s; }
-  .rfx-ray:nth-child(2){ transform: translate(-50%,0) rotate(-24deg); background: linear-gradient(#ff9d3e, transparent); animation-delay: .1s; }
-  .rfx-ray:nth-child(3){ transform: translate(-50%,0) rotate(-8deg);  background: linear-gradient(#ffd23e, transparent); animation-delay: .2s; }
-  .rfx-ray:nth-child(4){ transform: translate(-50%,0) rotate(8deg);   background: linear-gradient(#4ade80, transparent); animation-delay: .3s; }
-  .rfx-ray:nth-child(5){ transform: translate(-50%,0) rotate(24deg);  background: linear-gradient(#38bdf8, transparent); animation-delay: .4s; }
-  .rfx-ray:nth-child(6){ transform: translate(-50%,0) rotate(40deg);  background: linear-gradient(#c97bf4, transparent); animation-delay: .5s; }
-  @keyframes prismRefract { 0%,100% { opacity: .2; } 50% { opacity: 1; } }
-  .rfx-prism .markbadge { animation: badgeWobble 2.6s ease-in-out infinite; }
-  @keyframes badgeWobble { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-  .rfx-prism:hover .rfx-ray { animation-duration: 1.3s; }
-
-  /* FX4 — Particle burst: rainbow particles explode outward, on a loop */
-  .rfx-burst .pt { position: absolute; top: 50%; left: 50%; width: 7px; height: 7px; border-radius: 50%;
-    animation: burst 2.4s ease-out infinite; }
-  .rfx-burst .pt:nth-child(1){ background: #ff5e7e; --tx:  34px; --ty: -30px; animation-delay: 0s; }
-  .rfx-burst .pt:nth-child(2){ background: #ff9d3e; --tx:  42px; --ty:  18px; animation-delay: .12s; }
-  .rfx-burst .pt:nth-child(3){ background: #ffd23e; --tx:   6px; --ty:  42px; animation-delay: .24s; }
-  .rfx-burst .pt:nth-child(4){ background: #4ade80; --tx: -34px; --ty:  28px; animation-delay: .36s; }
-  .rfx-burst .pt:nth-child(5){ background: #38bdf8; --tx: -40px; --ty: -20px; animation-delay: .48s; }
-  .rfx-burst .pt:nth-child(6){ background: #c97bf4; --tx:  -4px; --ty: -44px; animation-delay: .6s; }
-  @keyframes burst {
-    0%   { transform: translate(-50%,-50%) scale(.2); opacity: 0; }
-    25%  { transform: translate(-50%,-50%) scale(1); opacity: 1; }
-    100% { transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(.2); opacity: 0; } }
-  .rfx-burst:hover .pt { animation-duration: 1.3s; }
-
-  /* FX5 — Plasma: a radial rainbow with a rotating sheen swirls behind the mark */
-  .rfx-plasma { border-radius: 22px; overflow: hidden; }
-  .rfx-plasma .pl { position: absolute; inset: 0; z-index: 0;
-    background: radial-gradient(circle at 50% 50%, #ff5e7e, #ff9d3e, #ffd23e, #4ade80, #38bdf8, #c97bf4);
-    animation: plasmaShift 4s ease-in-out infinite; }
-  .rfx-plasma .pl::before { content: ""; position: absolute; inset: -50%;
-    background: conic-gradient(from 0deg, transparent, rgba(255,255,255,.35), transparent, rgba(255,255,255,.5), transparent);
-    animation: spinCW 3s linear infinite; }
-  @keyframes plasmaShift { 0%,100% { filter: hue-rotate(0deg); } 50% { filter: hue-rotate(40deg); } }
-  .rfx-plasma .markbadge { background: rgba(16,12,23,.55); backdrop-filter: blur(3px); }
-  .rfx-plasma:hover .pl::before { animation-duration: 1.5s; }
-
-  /* FX6 — Starburst: rainbow branches grow + retract radially (fractal) */
-  .rfx-burststar .br { position: absolute; top: 50%; left: 50%; width: 3px; height: 34px; border-radius: 2px; transform-origin: 50% 100%;
-    background: linear-gradient(to top, transparent, currentColor); animation: branchGrow 2.8s ease-in-out infinite; }
-  .rfx-burststar .br:nth-child(1){ color: #ff5e7e; transform: translate(-50%,-100%) rotate(0deg);   animation-delay: 0s; }
-  .rfx-burststar .br:nth-child(2){ color: #ff9d3e; transform: translate(-50%,-100%) rotate(45deg);  animation-delay: .12s; }
-  .rfx-burststar .br:nth-child(3){ color: #ffd23e; transform: translate(-50%,-100%) rotate(90deg);  animation-delay: .24s; }
-  .rfx-burststar .br:nth-child(4){ color: #4ade80; transform: translate(-50%,-100%) rotate(135deg); animation-delay: .36s; }
-  .rfx-burststar .br:nth-child(5){ color: #38bdf8; transform: translate(-50%,-100%) rotate(180deg); animation-delay: .48s; }
-  .rfx-burststar .br:nth-child(6){ color: #6ea8ff; transform: translate(-50%,-100%) rotate(225deg); animation-delay: .6s; }
-  .rfx-burststar .br:nth-child(7){ color: #8b8bff; transform: translate(-50%,-100%) rotate(270deg); animation-delay: .72s; }
-  .rfx-burststar .br:nth-child(8){ color: #c97bf4; transform: translate(-50%,-100%) rotate(315deg); animation-delay: .84s; }
-  @keyframes branchGrow { 0%,100% { opacity: 0; } 15% { opacity: 1; } 50% { opacity: .85; } }
-  .rfx-burststar .br { animation-name: branchGrow, branchScale; animation-duration: 2.8s; animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
-  @keyframes branchScale { 0%,100% { height: 8px; } 50% { height: 38px; } }
-  .rfx-burststar:hover .br { animation-duration: 1.4s; }
+  /* take 8 — Breathe: gradient glyph hue-cycles + gently scales */
+  .ai-breathe .core { background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); }
+  .ai-breathe .gwrap { transform-origin: center; animation: hueCycle 7s linear infinite, breathe 3.2s ease-in-out infinite; }
+  @keyframes hueCycle { to { filter: hue-rotate(360deg); } }
+  @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+  .ai-breathe:hover .gwrap { animation-duration: 3.5s, 1.6s; }
 
   @media (prefers-reduced-motion: reduce) {
     .aicon .ring, .aicon .orbit, .aicon .wave, .aicon .s,
-    .ai-halo::after, .ai-pulse::after, .ai-sheen .core::after, .ai-breathe .gwrap, .ai-dots .od,
-    .ai-blob, .ai-flow, .ai-flip .face, .ai-draw .dc, .ai-squash, .ai-shine::after, .ai-mesh .b,
-    .rfx-vortex .vr, .rfx-star, .rfx-line, .rfx-ray, .rfx-prism .markbadge, .rfx-burst .pt,
-    .rfx-plasma .pl, .rfx-plasma .pl::before, .rfx-burststar .br { animation: none !important; }
-    .ai-draw .dc { stroke-dashoffset: 0; }
+    .ai-halo::after, .ai-pulse::after, .ai-sheen .core::after, .ai-breathe .gwrap, .ai-dots .od { animation: none !important; }
   }
 
   /* ---------- entrance ---------- */
@@ -1002,189 +812,66 @@
       </div>
     </div>
 
-    <!-- app icon · neumorphic (mark in a soft pressed well, rainbow accent) -->
-    <div class="lab-sub"><h3>App icon · neumorphic</h3></div>
-    <p class="lab-note">A softer, tactile take: the mark rests in a pressed neumorphic well and the rainbow is the accent — a sweeping ring, an animated gradient border, a breathing glow, a gentle float, a squircle morph, a pressed breath, a holographic glide, and a frosted swirl. Hover to speed up; reduced-motion safe.</p>
-    <div class="neu-panel">
-
-      <div class="neu-item">
-        <div class="neu neu-halo"><span class="rb"></span>
-          <div class="well"><svg viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
-        </div>
-        <span class="cap">halo</span>
-      </div>
-
-      <div class="neu-item">
-        <div class="neu neu-border"><span class="rb"></span>
-          <div class="well"><svg viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
-        </div>
-        <span class="cap">gradient border</span>
-      </div>
-
-      <div class="neu-item">
-        <div class="neu neu-glow"><span class="rb"></span>
-          <div class="well"><svg viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
-        </div>
-        <span class="cap">glow breathe</span>
-      </div>
-
-      <div class="neu-item">
-        <div class="neu neu-float"><span class="rb"></span>
-          <div class="well"><svg viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
-        </div>
-        <span class="cap">float</span>
-      </div>
-
-      <div class="neu-item">
-        <div class="neu neu-morph"><span class="rb"></span>
-          <div class="well"><svg viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
-        </div>
-        <span class="cap">morph</span>
-      </div>
-
-      <div class="neu-item">
-        <div class="neu neu-press"><span class="rb"></span>
-          <div class="well"><svg viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
-        </div>
-        <span class="cap">press</span>
-      </div>
-
-      <div class="neu-item">
-        <div class="neu neu-holo"><span class="rb"></span>
-          <div class="well"><svg viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
-        </div>
-        <span class="cap">holographic</span>
-      </div>
-
-      <div class="neu-item">
-        <div class="neu neu-swirl"><span class="rb"></span>
-          <div class="well"><svg viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
-        </div>
-        <span class="cap">frosted swirl</span>
-      </div>
-
-    </div>
-
-    <!-- app icon · rainbow FX (mark badge in the middle, rainbow motion around it) -->
-    <div class="lab-sub"><h3>App icon · rainbow FX</h3></div>
-    <p class="lab-note">A different take on the reference set: the mark sits in a little badge and the rainbow plays <em>around</em> it — a breathing vortex, a twinkling constellation, refracting prism rays, an exploding particle burst, swirling plasma, and a growing starburst. Hover to speed up; reduced-motion safe.</p>
+    <!-- app icon · animated (rainbow takes) -->
+    <div class="lab-sub"><h3>App icon · animated (rainbow takes)</h3></div>
+    <p class="lab-note">The CodeDraft mark recreated in pure CSS + SVG so it can move — eight small, cute idle animations in the reference rainbow style. Hover any tile to speed it up. All reduced-motion safe.</p>
     <div class="aicon-grid">
 
       <div class="aicon-card">
-        <div class="rfx rfx-vortex">
-          <span class="vr"></span><span class="vr"></span><span class="vr"></span><span class="vr"></span>
-          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">vortex</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="rfx rfx-constellation">
-          <span class="rfx-star"></span><span class="rfx-star"></span><span class="rfx-star"></span><span class="rfx-star"></span><span class="rfx-star"></span><span class="rfx-star"></span>
-          <span class="rfx-line"></span><span class="rfx-line"></span>
-          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">constellation</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="rfx rfx-prism">
-          <span class="rfx-ray"></span><span class="rfx-ray"></span><span class="rfx-ray"></span><span class="rfx-ray"></span><span class="rfx-ray"></span><span class="rfx-ray"></span>
-          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">prism rays</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="rfx rfx-burst">
-          <span class="pt"></span><span class="pt"></span><span class="pt"></span><span class="pt"></span><span class="pt"></span><span class="pt"></span>
-          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">particle burst</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="rfx rfx-plasma">
-          <span class="pl"></span>
-          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">plasma</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="rfx rfx-burststar">
-          <span class="br"></span><span class="br"></span><span class="br"></span><span class="br"></span><span class="br"></span><span class="br"></span><span class="br"></span><span class="br"></span>
-          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">starburst</div>
-      </div>
-
-    </div>
-
-    <!-- app icon · gradient takes (built on the one brand gradient) -->
-    <div class="lab-sub"><h3>App icon · gradient takes</h3></div>
-    <p class="lab-note">Same beautiful brand gradient — but the shape and motion do the work. Liquid morphs, an aurora drift, a 3D flip, a self-drawing mark, a springy bounce, a glass shine, drifting mesh blobs, and a brand conic halo. Hover to speed up; reduced-motion safe.</p>
-    <div class="aicon-grid">
-
-      <div class="aicon-card">
-        <div class="aicon ai-onfill ai-blob">
+        <div class="aicon ai-halo"><span class="ring"></span>
           <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
         </div>
-        <div class="cap">liquid morph</div>
+        <div class="cap">halo</div>
       </div>
 
       <div class="aicon-card">
-        <div class="aicon ai-onfill ai-flow">
+        <div class="aicon ai-twin"><span class="ring r1"></span><span class="ring r2"></span>
           <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
         </div>
-        <div class="cap">aurora drift</div>
+        <div class="cap">twin rings</div>
       </div>
 
       <div class="aicon-card">
-        <div class="aicon ai-flip">
-          <div class="face"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
+        <div class="aicon ai-dots">
+          <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
+          <div class="orbit"><span class="od"></span><span class="od"></span><span class="od"></span><span class="od"></span><span class="od"></span><span class="od"></span><span class="od"></span><span class="od"></span></div>
         </div>
-        <div class="cap">coin flip · 3D</div>
+        <div class="cap">orbit dots</div>
       </div>
 
       <div class="aicon-card">
-        <div class="aicon ai-draw">
-          <div class="core"><svg viewBox="0 0 100 100" fill="none">
-            <path class="dc" d="M44 33 A 19 19 0 1 0 44 67" stroke="url(#brandGrad)" stroke-width="9" stroke-linecap="round"/>
-            <rect class="dd" x="58" y="32" width="8" height="8" rx="2.4" fill="url(#brandGrad)"/><rect class="dd" x="74" y="32" width="8" height="8" rx="2.4" fill="url(#brandGrad)"/>
-            <rect class="dd" x="58" y="46" width="8" height="8" rx="2.4" fill="url(#brandGrad)"/><rect class="dd" x="74" y="46" width="8" height="8" rx="2.4" fill="url(#brandGrad)"/>
-            <rect class="dd" x="58" y="60" width="8" height="8" rx="2.4" fill="url(#brandGrad)"/><rect class="dd" x="74" y="60" width="8" height="8" rx="2.4" fill="url(#brandGrad)"/>
-          </svg></div>
-        </div>
-        <div class="cap">draw-in</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="aicon ai-onfill ai-squash">
+        <div class="aicon ai-pulse"><span class="wave"></span><span class="wave"></span>
           <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
         </div>
-        <div class="cap">squash &amp; stretch</div>
+        <div class="cap">sonar pulse</div>
       </div>
 
       <div class="aicon-card">
-        <div class="aicon ai-onfill ai-shine">
+        <div class="aicon ai-seg"><span class="s"></span><span class="s"></span><span class="s"></span><span class="s"></span>
           <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
         </div>
-        <div class="cap">glass shine</div>
+        <div class="cap">segments</div>
       </div>
 
       <div class="aicon-card">
-        <div class="aicon ai-mesh"><span class="b b1"></span><span class="b b2"></span>
+        <div class="aicon ai-swirl"><span class="ring"></span>
           <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
         </div>
-        <div class="cap">mesh drift</div>
+        <div class="cap">swirl fill</div>
       </div>
 
       <div class="aicon-card">
-        <div class="aicon ai-cohalo"><span class="ring"></span>
-          <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
+        <div class="aicon ai-sheen">
+          <div class="core"><svg class="ai-grad" viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
         </div>
-        <div class="cap">brand halo</div>
+        <div class="cap">brand sheen</div>
+      </div>
+
+      <div class="aicon-card">
+        <div class="aicon ai-breathe">
+          <div class="core"><svg class="gwrap ai-grad" viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
+        </div>
+        <div class="cap">hue · breathe</div>
       </div>
 
     </div>
