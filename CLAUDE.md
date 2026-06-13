@@ -93,6 +93,7 @@ Each planned or in-progress feature has a PRP (Product Requirements Proposal) in
 | 27 | Draft Semantic Memory & Auto-Tags — on-device embeddings (lexical-gated) as a 4th search signal + auto #tags (builds on 26) | Done |
 | 28 | Agentic Editor — visible Claude tool activity + single-undo in-buffer edits + change markers (gutter bars **and** inline line highlight + left border, click-to-revert, "Show Original" peek) | Done |
 | 23a | Runner enhancements — seed starter runners on first launch + a terminal-choice setting (Terminal / iTerm / Ghostty / automatic) | Done |
+| 29 | Paste-to-Draft — paste a snippet → auto-detect language + auto-name from content (Unix slug) + save to draft archive + runner-ready | Done |
 
 ---
 

@@ -420,6 +420,20 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
 
         guard let textView = textView as? EditorTextView else { return true }
 
+        // Paste-to-Draft (PRP 29): a snippet-sized insertion into an empty untitled scratch
+        // becomes a named, syntax-highlighted, runnable draft. The change hasn't applied yet,
+        // so act on the next runloop hop once the text has settled. The size gate excludes
+        // ordinary typing (single keystrokes / a lone newline), so this stays effectively free.
+        if let replacementString,
+           self.document.fileURL == nil,
+           replacementString.count >= 40 || (replacementString.contains("\n") && replacementString.count > 2),
+           textView.string.isEmpty || textView.string.allSatisfy(\.isWhitespace) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let capture = self.document.captureSnippetIfNeeded() else { return }
+                self.confirmSnippetCapture(capture)
+            }
+        }
+
         if textView.isApprovedTextChange { return true }
 
         // standardize line endings to the document line ending
@@ -431,6 +445,29 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
         }
 
         return true
+    }
+
+
+    /// Confirms a Paste-to-Draft capture (PRP 29) with a brief, muted frosted toast — the only
+    /// visible trace of the otherwise-silent capture, so the user knows the snippet became a
+    /// named, runnable draft. Reuses the Runner's HUD for a consistent, theme-tinted micro-interaction.
+    private func confirmSnippetCapture(_ capture: Document.SnippetCapture) {
+
+        guard let host = self.view.window?.contentView else { return }
+
+        let message: String = if let language = capture.languageName {
+            String(localized: "Snippet.captured.language",
+                   defaultValue: "\(language) draft saved",
+                   table: "Document",
+                   comment: "frosted toast after a pasted snippet is auto-saved as a draft; %@ is the detected language")
+        } else {
+            String(localized: "Snippet.captured",
+                   defaultValue: "Draft saved",
+                   table: "Document",
+                   comment: "frosted toast after a pasted snippet is auto-saved as a draft")
+        }
+
+        RunnerHUD.show(in: host, symbol: "doc.text.badge.plus", message: message)
     }
 
 

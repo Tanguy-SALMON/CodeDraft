@@ -119,6 +119,14 @@ composer global require friendsofphp/php-cs-fixer   # PHP (or download php-cs-fi
 - **Open documents as text.** `.pdf`, `.docx`, `.xlsx`, `.pptx`, `.odt`, … are
   extracted *and* converted to readable text: Word → text, Excel → CSV per sheet,
   PowerPoint → slide text, PDF → page text.
+- **Paste-to-Draft.** Paste (or drop) a code snippet into a fresh, empty window and it
+  becomes a real draft with zero clicks: the language is **auto-detected** and the editor
+  **colors itself** (shebang/`<?xml`, then a conservative content heuristic for Python, JS/TS,
+  PHP, HTML, JSON, SQL, CSS, Go, Rust, C/C++, Java, Swift, YAML, shell); the draft is **named
+  from its content** — a Unix slug of the first line (`fetch-the-user-profile-from-the-api`)
+  instead of "untitled" — and saved straight to the archive; and the **play button runs it
+  immediately** from the archive (by shebang or detected language), no Save dialog first. A
+  brief frosted toast confirms "<Language> draft saved".
 - **Menu-bar launcher.** A status-bar icon opens a menu with **New Draft**, **Open…**,
   your **Favorites**, and a unified **Previous Files** history. Drop a file on the icon
   to open it; drop a folder to open it as a project. `⌘Q` hides the app and keeps the

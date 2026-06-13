@@ -79,26 +79,18 @@ enum DraftNaming {
     ///    that line is skipped as a shebang.
     /// 3. Returns the first subsequent non-empty line.
     private static func firstMeaningfulLine(in content: String) -> String? {
-        var shebanSkipped = false
-        var shebanConsidered = false   // true once we've seen the first non-blank line
+        var isFirstNonBlank = true
 
         for line in content.components(separatedBy: .newlines) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
 
-            // First non-blank line: check for shebang.
-            if !shebanConsidered {
-                shebanConsidered = true
-                if trimmed.hasPrefix("#!") {
-                    shebanSkipped = true
-                    continue   // skip the shebang line itself
-                }
+            // Skip a shebang only when it is the very first non-blank line.
+            if isFirstNonBlank {
+                isFirstNonBlank = false
+                if trimmed.hasPrefix("#!") { continue }
             }
 
-            // If we already skipped a shebang, this is the next non-blank line — use it.
-            // If there was no shebang, we already returned above (shebanConsidered == true
-            // but we didn't `continue`, so fall through to return).
-            _ = shebanSkipped   // suppresses "never read" warning
             return trimmed
         }
         return nil

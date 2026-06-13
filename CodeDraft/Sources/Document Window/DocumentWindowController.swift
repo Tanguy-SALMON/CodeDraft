@@ -1085,14 +1085,17 @@ extension DocumentWindowController: NSToolbarDelegate {
 
             // Office/extracted document → reopen the original archive in its native app.
             if let original = SmartRunner.originalURL(forExtractedURL: url) {
-                self.perform(action: .openExternally(original), name: original.lastPathComponent)
+                self.perform(action: .openExternally(original), url: original, name: original.lastPathComponent)
                 return
             }
 
             let firstLine = Self.firstLine(of: url)
             let isSelf = self.defaultAppIsSelf(for: url)
-            let action = SmartRunner.resolveAction(url: url, firstLine: firstLine, defaultAppIsSelf: isSelf)
-            self.perform(action: action, name: url.lastPathComponent)
+            // A pasted snippet archived as `<slug>.draft` has no runnable extension, so fall back
+            // to its detected syntax language (PRP 29) when resolving the action.
+            let syntaxName = (self.fileDocument as? Document)?.syntaxName
+            let action = SmartRunner.resolveAction(url: url, firstLine: firstLine, defaultAppIsSelf: isSelf, syntaxName: syntaxName)
+            self.perform(action: action, url: url, name: url.lastPathComponent)
         }
     }
 
@@ -1102,7 +1105,7 @@ extension DocumentWindowController: NSToolbarDelegate {
 
         guard let command = sender.representedObject as? String else { return }
         self.prepareAndAct { [weak self] url in
-            self?.perform(action: .run(command: command), name: url.lastPathComponent)
+            self?.perform(action: .run(command: command), url: url, name: url.lastPathComponent)
         }
     }
 
@@ -1113,7 +1116,7 @@ extension DocumentWindowController: NSToolbarDelegate {
         self.prepareAndAct { [weak self] url in
             guard let self else { return }
             let target = SmartRunner.originalURL(forExtractedURL: url) ?? url
-            self.perform(action: .openExternally(target), name: target.lastPathComponent)
+            self.perform(action: .openExternally(target), url: target, name: target.lastPathComponent)
         }
     }
 
@@ -1148,11 +1151,16 @@ extension DocumentWindowController: NSToolbarDelegate {
             return
         }
 
-        // Untitled → present Save; the user runs again once it exists on disk.
+        // Untitled → if it's a scratch draft with real content, run it straight from the draft
+        // archive (PRP 29: a pasted snippet is instantly runnable). Otherwise present Save.
         guard document.fileURL != nil else {
-            document.save(self)
-            self.showHUD(symbol: "square.and.arrow.down",
-                         message: String(localized: "Runner.hud.saveFirst", defaultValue: "Save the file, then run again", table: "Document"))
+            if let draftURL = document.draftRunURL() {
+                body(draftURL)
+            } else {
+                document.save(self)
+                self.showHUD(symbol: "square.and.arrow.down",
+                             message: String(localized: "Runner.hud.saveFirst", defaultValue: "Save the file, then run again", table: "Document"))
+            }
             return
         }
 
@@ -1175,14 +1183,18 @@ extension DocumentWindowController: NSToolbarDelegate {
     }
 
 
-    /// Performs a resolved `FileAction` and shows matching feedback.
-    private func perform(action: FileAction, name: String) {
+    /// Performs a resolved `FileAction` on `url` and shows matching feedback.
+    ///
+    /// `url` is the file the action resolved against — the document's own file, or, for an
+    /// untitled paste-to-draft (PRP 29), its archive file. Using it directly (rather than
+    /// re-reading `fileURL`, which is `nil` for untitled scratch) is what lets a pasted
+    /// snippet actually run.
+    private func perform(action: FileAction, url: URL, name: String) {
 
         switch action {
             case .run(let command):
                 self.showHUD(symbol: "play.fill",
                              message: String(localized: "Runner.hud.running", defaultValue: "Running \(name)", table: "Document"))
-                guard let url = (self.fileDocument as? Document)?.fileURL else { return }
                 let path = url.path(percentEncoded: false)
                 DispatchQueue.global(qos: .userInitiated).async {
                     RunnerLauncher.launch(command: command, filePath: path)

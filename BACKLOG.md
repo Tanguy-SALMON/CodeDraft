@@ -2,7 +2,8 @@
 
 > Done: PRP #6 (app icon), #7 (dark themes), #12 (Favorites), #13 (shortcuts),
 > #15 (office extraction), #16 (minimap), #19 (find & replace upgrade),
-> #20 (AI chat), #22 (grammar trim), #23 (Smart Open & Run) — see BACKLOG-DONE.md.
+> #20 (AI chat), #22 (grammar trim), #23 (Smart Open & Run), #29 (Paste-to-Draft)
+> — see BACKLOG-DONE.md.
 
 ## Draft Smart Search — live weight-tuning debug overlay (PRP #26 follow-up)
 PRP #26's ranking is a **weighted ensemble**: a handful of magic numbers decide how results are ordered — the signal weights (exact 1.0 / prefix 0.9 / stem 0.8 / trigram 0.7), the **trigram gate** (0.5 — below it a trigram hit doesn't count), the **score floor** (0.45 — below it a draft is dropped as "no match"), the **title boost** (×1.15) and the **exact-phrase bonus** (+0.2). Good defaults are shipped, but the *right* values only reveal themselves against a real archive, and re-building the app to try each number is far too slow a loop.
@@ -20,17 +21,6 @@ Goal: turn weight tuning from a rebuild-guess-rebuild chore into a 30-second liv
 1. **Off by default** — add a `UserDefaults` key (e.g. `enableLinkDetection`, default **false**) with a toggle in **General/Edit settings**. When off, never instantiate `URLDetector` (gate its creation at the call site in `EditorTextView`).
 2. **Truly async** — move the `NSDataDetector` scan off the main actor (detached/background), only hopping back to the main actor to apply link attributes; chunk very large documents and yield between chunks.
 3. **Optimize** — profile on multi-MB files; consider scanning only the visible range + edited ranges incrementally instead of the whole document.
-
-## Paste-to-draft — auto-detect language, save to a drafts folder, runner-ready
-When the user pastes a snippet of code into a new/empty document, automatically:
-1. **Detect the language** from the pasted content (shebang, syntax heuristics, or tree-sitter) and set the syntax + file extension accordingly (e.g. Python → `.py`, bash → `.sh`).
-2. **Save the draft to a dedicated drafts folder** on disk (e.g. `~/.local/share/codedraft/drafts/` or `~/Library/Application Support/CodeDraft/drafts/`) with a sensible auto-name, instead of leaving it untitled in memory.
-3. **Make it runner-ready** — since it's now a real file on disk with a known language, the toolbar Runner can run it immediately (pick the right runner by extension).
-
-Goal: paste code → it's instantly a named, saved, syntax-highlighted, runnable draft with zero clicks.
-
-if no title set, set as name the first 100 chrarect of the fiel, noeed to remove return likne, special character and so. Unix form, no space replace spnace with  - sign
-
 
 ## Repack button — recompress extracted documents
 After opening a PDF/Office file via decompression (PRP #11 Smart Binary Open, PRP #15 Office Extraction), the user edits the readable text. Add a **Repack** button/action that recompresses the edited content back into the original container format (docx/xlsx/pptx/pdf/zip) and saves it. Must preserve the original archive structure and only swap the edited parts.

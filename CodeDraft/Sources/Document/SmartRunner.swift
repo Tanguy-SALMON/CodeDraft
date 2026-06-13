@@ -90,7 +90,6 @@ enum ScriptCatalog {
         "Shell Script": "bash $FILE",
         "JavaScript": "node $FILE",
         "TypeScript": "npx -y tsx $FILE",
-        "Ruby": "ruby $FILE",
         "Perl": "perl $FILE",
         "PHP": "php $FILE",
         "Lua": "lua $FILE",

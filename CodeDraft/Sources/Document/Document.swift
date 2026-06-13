@@ -347,12 +347,14 @@ private let largeDocumentThreshold = 4_000_000
 
         let hash = content.hashValue
         guard hash != self.lastDraftSavedHash else { return }
-        self.lastDraftSavedHash = hash
 
-        let title = self.displayName ?? "untitled"
+        let title = self.draftTitle(for: content)
         Task {
             if let url = await DraftManager.shared.updateDraft(at: self.draftArchiveURL, content: content, title: title) {
                 self.draftArchiveURL = url
+                // Mark as saved only once the write lands and the archive URL is bound, so a
+                // concurrent `flushDraftNow()` / `draftRunURL()` can't no-op on an unbound URL.
+                self.lastDraftSavedHash = hash
             }
         }
     }
@@ -374,11 +376,102 @@ private let largeDocumentThreshold = 4_000_000
         let hash = content.hashValue
         guard hash != self.lastDraftSavedHash else { return }
 
-        let title = self.displayName ?? "untitled"
+        let title = self.draftTitle(for: content)
         if let url = DraftManager.shared.updateDraftSynchronously(at: self.draftArchiveURL, content: content, title: title) {
             self.draftArchiveURL = url
             self.lastDraftSavedHash = hash
         }
+    }
+
+
+    /// The title used to name the draft archive file.
+    ///
+    /// A saved document keeps its real display name; an **untitled scratch** is named from a
+    /// Unix slug derived from its content (PRP 29) so the archive reads `fetch-the-user-profile`
+    /// instead of an anonymous `untitled`. See ``DraftNaming/slug(fromContent:maxLength:)``.
+    private func draftTitle(for content: String) -> String {
+
+        guard self.fileURL == nil else { return self.displayName ?? "untitled" }
+        return DraftNaming.slug(fromContent: content)
+    }
+
+
+    /// The outcome of a successful Paste-to-Draft capture, used to confirm it to the user.
+    struct SnippetCapture {
+
+        /// The content-derived slug the draft was named with.
+        var slug: String
+
+        /// The auto-detected language's display name, or `nil` when none was recognized.
+        var languageName: String?
+    }
+
+
+    /// Paste-to-Draft (PRP 29): turns a freshly pasted/dropped snippet in an untitled scratch
+    /// into a real, named, syntax-highlighted draft on disk — with zero user action.
+    ///
+    /// Safe to call on every large insertion: it no-ops unless this is untitled scratch holding
+    /// real, snippet-sized content, so stray calls cost only a couple of cheap guards. The syntax
+    /// detection runs only while the language is still unset, and the flush reuses the per-session
+    /// archive file, so repeated calls never spawn duplicates.
+    ///
+    /// - Returns: A ``SnippetCapture`` describing what was captured (for user feedback), or `nil`
+    ///   when nothing qualified.
+    @discardableResult
+    func captureSnippetIfNeeded() -> SnippetCapture? {
+
+        guard self.fileURL == nil else { return nil }  // never touch a saved file the user opened
+
+        let content = self.textStorage.string
+        guard content.count >= 40 || content.contains("\n"),
+              !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+
+        // One-shot: if this exact content was already flushed, there's nothing new to capture or
+        // announce. This makes the capture idempotent against the line-ending-normalization
+        // re-entry of `shouldChangeText` (which would otherwise fire — and toast — twice).
+        guard content.hashValue != self.lastDraftSavedHash else { return nil }
+
+        // 1. Auto-detect the language from the content, but only while the syntax is still the
+        //    "auto" default (untouched new-document syntax, e.g. "Plain Text", or "None") — never
+        //    override a language the user picked by hand. First the built-in shebang/XML detector,
+        //    then a conservative content heuristic for plain (no-shebang) snippets.
+        var detectedLanguage: String?
+        let autoSyntaxNames: Set<String> = [SyntaxName.none, UserDefaults.standard[.syntax]]
+        if autoSyntaxNames.contains(self.syntaxName) {
+            if let detected = SyntaxManager.shared.settingName(documentName: "", content: content) {
+                detectedLanguage = detected
+            } else if let guessed = DraftLanguageGuesser.guess(content: content) {
+                detectedLanguage = guessed
+            }
+            if let detectedLanguage {
+                self.setSyntax(name: detectedLanguage)
+            }
+        }
+
+        // 2. Flush to the archive now (named via the content slug) so it's instantly recoverable
+        //    and the Runner can act on a real file without waiting for the 60-second autosave tick.
+        self.flushDraftNow()
+
+        // Report only a genuinely detected language — never the default syntax — so the
+        // confirmation toast reads "Python draft saved", not "Plain Text draft saved".
+        return SnippetCapture(slug: DraftNaming.slug(fromContent: content), languageName: detectedLanguage)
+    }
+
+
+    /// For an untitled scratch draft, flushes the current content to the archive and returns that
+    /// file URL so the Runner can run a real on-disk file (PRP 29).
+    ///
+    /// - Returns: The archive file URL, or `nil` when there is nothing runnable (empty content,
+    ///   or a normal saved document that already has its own `fileURL`).
+    func draftRunURL() -> URL? {
+
+        guard self.fileURL == nil else { return nil }
+        // Only run real, current content — never a stale archive file left behind after the
+        // buffer was cleared (`flushDraftNow` no-ops on empty content but leaves `draftArchiveURL` set).
+        guard !self.textStorage.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        self.flushDraftNow()
+        return self.draftArchiveURL
     }
 
 
