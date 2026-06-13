@@ -390,6 +390,9 @@
   .faq .ans { padding: 0 22px 20px; font-size: 14px; color: var(--ink-dim); line-height: 1.62; }
   .faq .ans a { color: var(--accent-soft); text-decoration: none; border-bottom: 1px solid rgba(139,70,255,.35); }
   .faq .ans strong { color: var(--ink); font-weight: 620; }
+  .faq .ans ul { margin: 12px 0 2px; padding-left: 18px; }
+  .faq .ans li { margin: 5px 0; }
+  .faq .ans li::marker { color: var(--accent-soft); }
   @media (prefers-reduced-motion: no-preference) {
     .faq[open] .ans { animation: faqIn .34s cubic-bezier(.2,.7,.2,1); }
     @keyframes faqIn { from { opacity: 0; transform: translateY(-7px); } to { opacity: 1; transform: none; } }
@@ -720,7 +723,22 @@
 
       <details class="faq">
         <summary><span class="q">How is it different from CotEditor?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
-        <div class="ans">Same ~64k-line native core, then <strong>~400 Swift files reworked</strong>: a draft archive with ⌘K smart search, semantic memory, paste-to-draft, an AI panel, a one-button runner, and a minimap — with stock themes, low-value menus, and unused grammars trimmed out.</div>
+        <div class="ans">Same ~64k-line native core, ~400 Swift files reworked — with <strong>twelve major features added on top</strong> (and stock themes, low-value menus, and unused grammars trimmed out):
+          <ul>
+            <li><strong>Draft archive</strong> — every scratch buffer continuously autosaves to a plain-text store; closing never nags you with a Save dialog.</li>
+            <li><strong>⌘K Draft Search</strong> — a Spotlight-style panel with a five-signal ensemble ranker and a fuzzy ≈ match.</li>
+            <li><strong>Semantic memory &amp; auto-tags</strong> — on-device embeddings find drafts by meaning, and content tags itself (#command, #url, #secret…).</li>
+            <li><strong>Paste-to-Draft</strong> — paste code and it's language-detected, named, saved, and runnable in zero clicks.</li>
+            <li><strong>Agentic editor</strong> — Claude edits your buffer live with change markers, click-to-revert, and a single undo.</li>
+            <li><strong>AI chat panel</strong> — the Claude Code CLI embedded right in the inspector.</li>
+            <li><strong>Smart Open &amp; Run</strong> — a one-button runner that routes by shebang/extension and always saves first.</li>
+            <li><strong>Minimap</strong> — a scaled overview of the document down the right edge.</li>
+            <li><strong>Office &amp; binary extraction</strong> — read .docx / .xlsx / .pptx / .pdf as clean text or CSV (even git loose objects).</li>
+            <li><strong>Find &amp; Replace, upgraded</strong> — ⌘D multi-cursor, a history dropdown, safe Replace-All, case-preserving.</li>
+            <li><strong>Favorite files</strong> — pin the files you live in to the status-bar menu, open in one click (⌘⇧B).</li>
+            <li><strong>Twelve immersive dark themes</strong> — with every UI accent following the active theme, not the system tint.</li>
+          </ul>
+        </div>
       </details>
 
       <details class="faq">
