@@ -523,6 +523,49 @@
   .cursor { display: inline-block; width: 8px; height: 15px; background: var(--magenta); margin-left: 3px; vertical-align: -2px; }
   @media (prefers-reduced-motion: no-preference) { .cursor { animation: blink 1.1s steps(1) infinite; } }
 
+  /* ---------- app icon · animated (rainbow take) ---------- */
+  @property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+  .aicon-row { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
+  .aicon-card { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 36px 30px; border-radius: 24px;
+    background: var(--glass); border: 1px solid var(--hair); backdrop-filter: blur(14px) saturate(150%); box-shadow: var(--shadow-sm); }
+  .aicon-card .cap { font-family: var(--mono); font-size: 12px; color: var(--ink-faint); }
+  .aicon { position: relative; width: 96px; height: 96px; border-radius: 24px; }
+  .aicon .core { position: absolute; inset: 5px; border-radius: 20px; background: #141018;
+    display: flex; align-items: center; justify-content: center; }
+  .aicon .core svg { width: 60px; height: 60px; }
+  .glyph-c { fill: none; stroke-width: 9; stroke-linecap: round; }
+
+  /* take 1 — rotating rainbow border (the colour sweeps; the glyph stays put) */
+  .ai-border { background: conic-gradient(from var(--spin),
+      #e53e3e, #dd6b20, #d69e2e, #38a169, #3182ce, #805ad5, #e53e3e);
+    animation: aspin 6s linear infinite, aglow 3.4s ease-in-out infinite; }
+  .ai-border .glyph-c { stroke: #fff; } .ai-border .glyph-d { fill: #fff; }
+  @keyframes aspin { to { --spin: 360deg; } }
+  @keyframes aglow { 0%,100% { filter: drop-shadow(0 4px 10px rgba(229,62,62,.25)); }
+                     50% { filter: drop-shadow(0 7px 20px rgba(128,90,213,.5)); } }
+
+  /* take 2 — gradient glyph that hue-cycles + gently breathes */
+  .ai-hue { background: #141018; border: 1px solid var(--hair); }
+  .ai-hue .core { inset: 1px; }
+  .ai-hue .gwrap { transform-origin: center; animation: ahue 7s linear infinite, abreathe 3.2s ease-in-out infinite; }
+  .ai-hue .glyph-c { stroke: url(#wgrad); } .ai-hue .glyph-d { fill: url(#wgrad); }
+  @keyframes ahue { to { filter: hue-rotate(360deg); } }
+  @keyframes abreathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+  /* take 3 — rainbow dots orbiting a still icon */
+  .ai-orbit { background: #141018; border: 1px solid var(--hair); }
+  .ai-orbit .core { inset: 1px; } .ai-orbit .glyph-c { stroke: #fff; } .ai-orbit .glyph-d { fill: #fff; }
+  .orbit { position: absolute; inset: -11px; animation: aspin2 9s linear infinite; }
+  .orbit .od { position: absolute; top: 50%; left: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; }
+  .orbit .od:nth-child(1) { transform: rotate(0deg)   translateX(57px); background: #e53e3e; }
+  .orbit .od:nth-child(2) { transform: rotate(60deg)  translateX(57px); background: #dd6b20; }
+  .orbit .od:nth-child(3) { transform: rotate(120deg) translateX(57px); background: #d69e2e; }
+  .orbit .od:nth-child(4) { transform: rotate(180deg) translateX(57px); background: #38a169; }
+  .orbit .od:nth-child(5) { transform: rotate(240deg) translateX(57px); background: #3182ce; }
+  .orbit .od:nth-child(6) { transform: rotate(300deg) translateX(57px); background: #805ad5; }
+  @keyframes aspin2 { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ai-border, .ai-hue .gwrap, .orbit { animation: none; } }
+
   /* ---------- entrance ---------- */
   @media (prefers-reduced-motion: no-preference) {
     .reveal { opacity: 0; transform: translateY(18px); animation: rise .8s cubic-bezier(.2,.7,.2,1) forwards; }
@@ -634,6 +677,56 @@
         </span>
         <div class="cap">at <b>28 px</b> · inline</div>
       </div>
+    </div>
+
+    <!-- app icon · animated (rainbow style) -->
+    <div class="lab-sub"><h3>App icon · animated (rainbow take)</h3></div>
+    <p class="lab-note">The CodeDraft mark recreated in CSS + SVG so it can move — three small, cute idle animations in the reference rainbow style. Reduced-motion safe.</p>
+    <div class="aicon-row">
+
+      <div class="aicon-card">
+        <div class="aicon ai-border">
+          <div class="core">
+            <svg viewBox="0 0 100 100" fill="none">
+              <path class="glyph-c" d="M44 33 A 19 19 0 1 0 44 67"/>
+              <rect class="glyph-d" x="58" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="32" width="8" height="8" rx="2.4"/>
+              <rect class="glyph-d" x="58" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="46" width="8" height="8" rx="2.4"/>
+              <rect class="glyph-d" x="58" y="60" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="60" width="8" height="8" rx="2.4"/>
+            </svg>
+          </div>
+        </div>
+        <div class="cap">rotating rainbow border</div>
+      </div>
+
+      <div class="aicon-card">
+        <div class="aicon ai-hue">
+          <div class="core">
+            <svg class="gwrap" viewBox="0 0 100 100" fill="none">
+              <path class="glyph-c" d="M44 33 A 19 19 0 1 0 44 67"/>
+              <rect class="glyph-d" x="58" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="32" width="8" height="8" rx="2.4"/>
+              <rect class="glyph-d" x="58" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="46" width="8" height="8" rx="2.4"/>
+              <rect class="glyph-d" x="58" y="60" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="60" width="8" height="8" rx="2.4"/>
+            </svg>
+          </div>
+        </div>
+        <div class="cap">gradient glyph · hue + breathe</div>
+      </div>
+
+      <div class="aicon-card">
+        <div class="aicon ai-orbit">
+          <div class="core">
+            <svg viewBox="0 0 100 100" fill="none">
+              <path class="glyph-c" d="M44 33 A 19 19 0 1 0 44 67"/>
+              <rect class="glyph-d" x="58" y="32" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="32" width="8" height="8" rx="2.4"/>
+              <rect class="glyph-d" x="58" y="46" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="46" width="8" height="8" rx="2.4"/>
+              <rect class="glyph-d" x="58" y="60" width="8" height="8" rx="2.4"/><rect class="glyph-d" x="74" y="60" width="8" height="8" rx="2.4"/>
+            </svg>
+          </div>
+          <div class="orbit"><span class="od"></span><span class="od"></span><span class="od"></span><span class="od"></span><span class="od"></span><span class="od"></span></div>
+        </div>
+        <div class="cap">orbiting rainbow dots</div>
+      </div>
+
     </div>
 
     <!-- more wireframe icons -->
