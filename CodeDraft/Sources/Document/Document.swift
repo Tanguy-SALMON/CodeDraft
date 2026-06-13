@@ -860,7 +860,7 @@ private let largeDocumentThreshold = 4_000_000
         // The content is captured synchronously here (main thread) before any async work begins.
         if self.isDocumentEdited {
             let content = self.textStorage.string
-            let title = self.displayName ?? "untitled"
+            let title = self.draftTitle(for: content)
 
             // Only drafts are archived — a real on-disk file is already saved (autosaves in place)
             // and must not be copied into the drafts store. Reopened drafts reuse their own file.
