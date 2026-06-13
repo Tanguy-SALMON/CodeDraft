@@ -106,6 +106,18 @@ echo "==> copying ${APP_BUNDLE} to project root"
 rm -rf "${APP_BUNDLE}"
 cp -R "${BUILT_APP}" "${APP_BUNDLE}"
 
+# ----- 2b. sync website hero icon (app-icon.png) from the freshly built icon --
+# Keeps the homepage's icon in step with the build's gradient (brand-gradient.css
+# is written by icon_random_gradient.py above; this exports the matching raster).
+BUILT_ICNS="${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+if [[ -f "${BUILT_ICNS}" ]]; then
+    TMP_ICONSET="$(mktemp -d)/icon.iconset"
+    if iconutil -c iconset "${BUILT_ICNS}" -o "${TMP_ICONSET}" 2>/dev/null; then
+        BIGGEST="$(ls -S "${TMP_ICONSET}"/*.png 2>/dev/null | head -1)"
+        [[ -n "${BIGGEST}" ]] && cp "${BIGGEST}" "app-icon.png" && echo "==> synced app-icon.png from built icon"
+    fi
+fi
+
 # ----- 3. ad-hoc sign with entitlements ---------------------------------------
 echo "==> ad-hoc codesign"
 if [[ -f "${ENTITLEMENTS}" ]]; then
