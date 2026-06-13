@@ -146,7 +146,7 @@ Examples:
 
 ### Paste-to-Draft data flow (PRP 29)
 
-- **Trigger**: `EditorTextView.readSelection(from:type:)` fires the `Delegate.editorTextViewDidInsertIntoEmptyDocument` hook only when the buffer was empty *before* a paste/drop → `EditorTextViewController` forwards to `Document.captureSnippetIfNeeded()`.
-- **Capture**: `captureSnippetIfNeeded()` (untitled scratch + multi-line/≥40-char gate) detects language via `DraftLanguageGuesser` / `SyntaxManager.settingName(documentName:"",content:)`, applies `setSyntax`, then `flushDraftNow()`.
-- **Naming**: all three archive-write paths (`autosaveDraftIfNeeded`, `flushDraftNow`, silent-close) name untitled scratch via `Document.draftTitle(for:)` → `DraftNaming.slug(fromContent:)`; saved files keep their display name. Change one, change all three.
+- **Trigger**: the `shouldChangeTextIn` delegate in `EditorTextViewController` detects a snippet-sized insert (≥40 chars, or multi-line) into an *empty/whitespace-only untitled scratch*, defers one runloop hop (the text hasn't applied yet), then calls `Document.captureSnippetIfNeeded()` and shows a brief frosted toast via `confirmSnippetCapture(_:)`. The size gate keeps ordinary typing free. (`EditorTextView.swift` is untouched.)
+- **Capture**: `captureSnippetIfNeeded() -> SnippetCapture?` detects language via `DraftLanguageGuesser`, applies `setSyntax`, `flushDraftNow()`, and returns the slug + language name for the toast.
+- **Naming**: all three archive-write paths (`autosaveDraftIfNeeded`, `flushDraftNow`, silent-close) name untitled scratch via `Document.draftTitle(for:)` → `DraftNaming.slug(fromContent:)`; saved files keep their display name. **Change one, change all three** (the silent-close site is easy to miss).
 - **Run**: the play button (`DocumentWindowController.smartRun` → `prepareAndAct`) runs an untitled scratch's archived draft via `Document.draftRunURL()` and passes the detected `syntaxName` to `SmartRunner.resolveAction` so a `<slug>.draft` still routes to the right interpreter.
