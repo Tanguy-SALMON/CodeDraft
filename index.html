@@ -1,545 +1,1565 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CodeDraft — a fast, private, AI-native plain-text editor for macOS</title>
-<meta name="description" content="CodeDraft is an open-source macOS plain-text editor: ⌘K draft search, on-device semantic memory, paste-to-draft, an agentic Claude editor, and a one-button runner. Fast, private, easy to build on.">
-<!-- set theme before paint to avoid a flash (light is the default) -->
-<script>(function(){try{if(localStorage.getItem('cd-theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();</script>
-<style>
-  :root {
-    --accent:      #8b46ff;
-    --accent-2:    #ff5fd0;
-    --accent-soft: #7c5cc4;
-    --glyph:       #4a4a52;
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CodeDraft — A dark macOS text editor</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
 
-    /* light palette (default) */
-    --page-bg:     #f4f3f8;
-    --card-bg:     #ffffff;
-    --card-bg-hi:  #ffffff;
-    --card-stroke: rgba(20,12,30,0.10);
-    --text:        #18171c;
-    --text-dim:    #56545f;
-    --text-faint:  #908d9b;
-    --nav-bg:      rgba(255,255,255,0.72);
-    --nav-stroke:  rgba(20,12,30,0.07);
-    --chip-bg:     rgba(20,12,30,0.05);
-    --chip-stroke: rgba(20,12,30,0.10);
-    --hero-glow-1: rgba(139,70,255,0.18);
-    --hero-glow-2: rgba(255,95,208,0.10);
-    --card-shadow:        0 1px 2px rgba(20,12,30,0.05);
-    --card-shadow-hover:  0 18px 44px rgba(139,70,255,0.16);
-    --radius: 16px;
-  }
+    :root {
+        /* Brand gradient — kept in sync with the app icon (brand-gradient.css) */
+        --grad-top: #1ae6a1;
+        --grad-bottom: #174ceb;
+        --brand-grad: linear-gradient(140deg, #1ae6a1, #174ceb);
+        --rainbow: linear-gradient(45deg, #e53e3e, #dd6b20, #d69e2e, #38a169, #3182ce, #805ad5);
+        --ink: #2d3748;
+        --ink-soft: #4a5568;
+    }
 
-  html.dark {
-    --accent:      #b46cff;
-    --accent-soft: #b49ae0;
-    --glyph:       #d0d0d2;
-    --page-bg:     #141416;
-    --card-bg:     #1c1c1f;
-    --card-bg-hi:  #212126;
-    --card-stroke: rgba(255,255,255,0.06);
-    --text:        #e6e6e9;
-    --text-dim:    #8a8a90;
-    --text-faint:  #5e5e64;
-    --nav-bg:      rgba(20,20,22,0.66);
-    --nav-stroke:  rgba(255,255,255,0.05);
-    --chip-bg:     rgba(255,255,255,0.06);
-    --chip-stroke: rgba(255,255,255,0.09);
-    --hero-glow-1: rgba(180,108,255,0.16);
-    --hero-glow-2: rgba(255,95,208,0.07);
-    --card-shadow:        none;
-    --card-shadow-hover:  0 14px 40px rgba(0,0,0,0.4);
-  }
+    html { scroll-behavior: smooth; }
 
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+        min-height: 100vh;
+        color: #000;
+        -webkit-font-smoothing: antialiased;
+    }
 
-  body {
-    margin: 0; padding: 0;
-    background:
-      radial-gradient(900px 520px at 50% -120px, var(--hero-glow-1), transparent 70%),
-      radial-gradient(700px 480px at 100% 10%, var(--hero-glow-2), transparent 65%),
-      var(--page-bg);
-    color: var(--text);
-    font-family: -apple-system, "SF Pro Display", system-ui, sans-serif;
-    -webkit-font-smoothing: antialiased;
-    line-height: 1.5;
-    transition: background-color .35s ease, color .35s ease;
-  }
+    .container {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 0 20px;
+    }
 
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 28px; }
+    /* ---------- NAVBAR ---------- */
+    .navbar {
+        position: sticky;
+        top: 0;
+        z-index: 1000;
+        background: rgba(251, 251, 253, 0.72);
+        backdrop-filter: saturate(180%) blur(22px);
+        -webkit-backdrop-filter: saturate(180%) blur(22px);
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    }
 
-  /* ---------- nav ---------- */
-  nav {
-    position: sticky; top: 0; z-index: 20;
-    backdrop-filter: saturate(140%) blur(14px);
-    -webkit-backdrop-filter: saturate(140%) blur(14px);
-    background: var(--nav-bg);
-    border-bottom: 1px solid var(--nav-stroke);
-  }
-  nav .wrap { display: flex; align-items: center; gap: 14px; height: 60px; }
-  nav .spacer { flex: 1; }
-  nav a.link { color: var(--text-dim); text-decoration: none; font-size: 13px; transition: color .25s ease; }
-  nav a.link:hover { color: var(--text); }
+    .nav-inner {
+        position: relative;
+        max-width: 1024px;
+        margin: 0 auto;
+        padding: 0 22px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
 
-  .brand { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; }
-  .brand .name { font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
-  .pill {
-    display: inline-flex; align-items: center; justify-content: center;
-    height: 24px; padding: 0 12px; border-radius: 12px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: #fff; font-weight: 800; font-size: 11px; letter-spacing: 0.14em;
-    box-shadow: 0 2px 14px rgba(139,70,255,0.34);
-  }
+    .nav-brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 500;
+        font-size: 0.92rem;
+        color: #1d1d1f;
+        text-decoration: none;
+        letter-spacing: -0.01em;
+    }
 
-  /* theme toggle */
-  .toggle {
-    width: 38px; height: 38px; border-radius: 10px;
-    border: 1px solid var(--chip-stroke); background: var(--chip-bg);
-    color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center;
-    cursor: pointer; transition: color .25s ease, background .25s ease, border-color .25s ease, transform .2s ease;
-  }
-  .toggle:hover { color: var(--text); transform: translateY(-1px); }
-  .toggle:active { transform: translateY(0); }
-  .toggle svg { width: 18px; height: 18px; }
-  .toggle .moon { display: none; }
-  html.dark .toggle .sun { display: none; }
-  html.dark .toggle .moon { display: inline; }
+    .nav-brand img {
+        width: 19px;
+        height: 19px;
+        border-radius: 5px;
+    }
 
-  .nav-dl {
-    display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px;
-    border-radius: 10px; font-size: 13px; font-weight: 600; text-decoration: none;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff;
-    box-shadow: 0 4px 16px rgba(139,70,255,0.3);
-    transition: transform .2s ease, box-shadow .25s ease;
-  }
-  .nav-dl:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(139,70,255,0.42); }
+    /* Centered link group, Apple-style */
+    .nav-links {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 30px;
+        list-style: none;
+    }
 
-  /* ---------- hero ---------- */
-  header.hero { text-align: center; padding: 88px 0 18px; }
-  .eyebrow {
-    display: inline-block; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
-    color: var(--accent-soft); border: 1px solid rgba(139,70,255,0.32);
-    border-radius: 999px; padding: 6px 14px; margin-bottom: 26px;
-  }
-  header.hero h1 {
-    font-size: clamp(34px, 6vw, 60px); font-weight: 680; letter-spacing: -0.025em;
-    margin: 0 0 18px; line-height: 1.04;
-  }
-  header.hero h1 .grad {
-    background: linear-gradient(120deg, var(--accent) 10%, var(--accent-2) 90%);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  header.hero p.lede {
-    font-size: clamp(15px, 2.2vw, 19px); color: var(--text-dim);
-    max-width: 660px; margin: 0 auto 32px;
-  }
-  .cta { display: inline-flex; gap: 12px; flex-wrap: wrap; justify-content: center; align-items: center; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 8px;
-    height: 48px; padding: 0 24px; border-radius: 12px;
-    font-size: 14.5px; font-weight: 600; text-decoration: none; cursor: pointer;
-    transition: transform .2s ease, box-shadow .25s ease, background .25s ease, border-color .25s ease;
-  }
-  .btn.primary {
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: #fff; box-shadow: 0 6px 24px rgba(139,70,255,0.32);
-  }
-  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 10px 34px rgba(139,70,255,0.46); }
-  .btn.ghost { background: var(--chip-bg); color: var(--text); border: 1px solid var(--chip-stroke); }
-  .btn.ghost:hover { transform: translateY(-2px); border-color: rgba(139,70,255,0.4); }
-  .dl-note { font-size: 12px; color: var(--text-faint); margin-top: 14px; }
+    .nav-links a {
+        color: rgba(29, 29, 31, 0.82);
+        text-decoration: none;
+        font-size: 0.8rem;
+        font-weight: 400;
+        letter-spacing: -0.01em;
+        transition: color 0.2s ease, opacity 0.2s ease;
+    }
 
-  .stats { display: flex; gap: 38px; justify-content: center; flex-wrap: wrap; margin: 48px auto 0; max-width: 760px; }
-  .stat .n {
-    font-size: 26px; font-weight: 700; letter-spacing: -0.01em;
-    background: linear-gradient(120deg, var(--accent), var(--accent-2));
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  .stat .l { font-size: 12px; color: var(--text-faint); letter-spacing: 0.04em; }
+    .nav-links a:hover { color: #1d1d1f; }
 
-  /* ---------- screenshot ---------- */
-  .shot { padding: 48px 0 8px; }
-  .shot-frame {
-    border-radius: 16px; overflow: hidden;
-    border: 1px solid var(--card-stroke); background: var(--card-bg);
-    box-shadow: 0 30px 80px rgba(139,70,255,0.18), 0 2px 8px rgba(20,12,30,0.08);
-  }
-  .shot-bar {
-    height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 16px;
-    background: linear-gradient(180deg, rgba(127,127,140,0.10), rgba(127,127,140,0.04));
-    border-bottom: 1px solid var(--card-stroke);
-  }
-  .shot-bar i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
-  .shot-bar i:nth-child(1) { background: #ff5f57; }
-  .shot-bar i:nth-child(2) { background: #febc2e; }
-  .shot-bar i:nth-child(3) { background: #28c840; }
-  .shot-bar .ttl { margin-left: 10px; font-size: 12px; color: var(--text-faint); }
-  .shot-body { position: relative; }
-  .shot-body img { display: none; width: 100%; height: auto; vertical-align: bottom; }
-  .shot-ph {
-    aspect-ratio: 16 / 9; display: flex; flex-direction: column; gap: 8px;
-    align-items: center; justify-content: center; text-align: center;
-    background:
-      linear-gradient(135deg, rgba(139,70,255,0.10), rgba(255,95,208,0.06)),
-      repeating-linear-gradient(45deg, transparent 0 22px, rgba(127,127,140,0.04) 22px 44px);
-    color: var(--text-faint); font-size: 13px;
-  }
-  .shot-ph strong { color: var(--accent-soft); font-weight: 600; }
-  .shot-ph code {
-    font-family: "SF Mono", ui-monospace, monospace; font-size: 12px;
-    color: var(--text-dim); background: var(--chip-bg); padding: 2px 7px; border-radius: 6px;
-  }
+    /* Compact, understated download pill */
+    .nav-cta {
+        color: #fff !important;
+        background: #174ceb;
+        padding: 4px 12px;
+        border-radius: 980px;
+        font-size: 0.78rem !important;
+        font-weight: 400 !important;
+        letter-spacing: -0.01em;
+        transition: background 0.2s ease;
+    }
 
-  /* ---------- section ---------- */
-  section.block { padding: 64px 0 6px; }
-  .sec-head { text-align: center; margin-bottom: 38px; }
-  .sec-head .kicker { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent-soft); }
-  .sec-head h2 { font-size: clamp(24px, 4vw, 34px); font-weight: 660; letter-spacing: -0.02em; margin: 10px 0 0; }
-  .sec-head p { font-size: 15px; color: var(--text-dim); max-width: 600px; margin: 12px auto 0; }
+    .nav-cta:hover { background: #1340c9; }
 
-  /* inline accent link (e.g. every CotEditor mention) */
-  a.ilink { color: var(--accent-soft); text-decoration: none; border-bottom: 1px solid rgba(139,70,255,0.35); transition: color .25s ease, border-color .25s ease; }
-  a.ilink:hover { color: var(--accent); border-color: var(--accent); }
+    /* ---------- HERO ---------- */
+    .hero {
+        text-align: center;
+        padding: 100px 20px 70px;
+        position: relative;
+        overflow: hidden;
+    }
 
-  /* ---------- feature grid ---------- */
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
-  .card {
-    position: relative; background: var(--card-bg);
-    border: 1px solid var(--card-stroke); border-radius: var(--radius);
-    padding: 26px 24px 24px; overflow: hidden; box-shadow: var(--card-shadow);
-    transition: transform .28s cubic-bezier(.2,.7,.2,1), border-color .28s ease, background .28s ease, box-shadow .28s ease;
-  }
-  .card::before {
-    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-    background: radial-gradient(220px 120px at 18% 0%, rgba(139,70,255,0.10), transparent 70%);
-    opacity: 0; transition: opacity .3s ease;
-  }
-  .card:hover {
-    transform: translateY(-4px); background: var(--card-bg-hi);
-    border-color: rgba(139,70,255,0.34); box-shadow: var(--card-shadow-hover);
-  }
-  .card:hover::before { opacity: 1; }
+    .hero-icon {
+        width: 110px;
+        height: 110px;
+        border-radius: 24px;
+        margin-bottom: 34px;
+        box-shadow: 0 18px 50px rgba(23, 76, 235, 0.28);
+        animation: floatIcon 6s ease-in-out infinite;
+    }
 
-  .ic {
-    width: 42px; height: 42px; border-radius: 11px;
-    display: inline-flex; align-items: center; justify-content: center;
-    background: rgba(139,70,255,0.1); color: var(--accent);
-    margin-bottom: 16px;
-    transition: transform .3s cubic-bezier(.2,.7,.2,1), color .3s ease, background .3s ease, box-shadow .3s ease;
-  }
-  .card:hover .ic {
-    transform: translateY(-1px) scale(1.06);
-    background: rgba(139,70,255,0.16);
-    box-shadow: 0 0 0 1px rgba(139,70,255,0.25), 0 6px 18px rgba(139,70,255,0.18);
-  }
-  .ic svg { width: 22px; height: 22px; }
-  .card h3 { font-size: 16px; font-weight: 620; letter-spacing: -0.005em; margin: 0 0 7px; }
-  .card p { font-size: 13.5px; color: var(--text-dim); margin: 0; line-height: 1.56; }
+    @keyframes floatIcon {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-12px); }
+    }
 
-  .kbd { display: inline-flex; align-items: center; gap: 2px; margin-top: 14px; font-size: 11px; color: var(--text-faint); }
-  .kbd b {
-    font-weight: 600; color: var(--glyph);
-    background: var(--chip-bg); border: 1px solid var(--chip-stroke);
-    border-radius: 5px; padding: 2px 6px; min-width: 18px; text-align: center;
-  }
+    .hero h1 {
+        font-size: 4.2rem;
+        font-weight: 600;
+        letter-spacing: -1.5px;
+        line-height: 1.04;
+        color: var(--ink);
+        margin-bottom: 22px;
+    }
 
-  /* ---------- open-source section ---------- */
-  .os-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
-  .os-card {
-    background: var(--card-bg); border: 1px solid var(--card-stroke); border-radius: var(--radius);
-    padding: 28px 26px; box-shadow: var(--card-shadow); transition: transform .28s cubic-bezier(.2,.7,.2,1), box-shadow .28s ease, border-color .28s ease;
-  }
-  .os-card:hover { transform: translateY(-3px); border-color: rgba(139,70,255,0.3); box-shadow: var(--card-shadow-hover); }
-  .os-step { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--accent); text-transform: uppercase; }
-  .os-card h3 { font-size: 17px; font-weight: 640; margin: 10px 0 8px; }
-  .os-card p { font-size: 13.5px; color: var(--text-dim); margin: 0 0 14px; line-height: 1.56; }
-  .code {
-    font-family: "SF Mono", ui-monospace, monospace; font-size: 12.5px; color: var(--text);
-    background: var(--chip-bg); border: 1px solid var(--chip-stroke);
-    border-radius: 8px; padding: 10px 12px; display: block; overflow-x: auto;
-  }
-  .code .c { color: var(--accent-soft); }
+    .hero h1 .grad-text {
+        background: var(--brand-grad);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
 
-  /* ---------- privacy strip ---------- */
-  .strip {
-    margin-top: 56px;
-    background: linear-gradient(135deg, rgba(139,70,255,0.10), rgba(255,95,208,0.06));
-    border: 1px solid rgba(139,70,255,0.24); border-radius: 18px;
-    padding: 34px 32px; display: flex; gap: 22px; align-items: center; flex-wrap: wrap;
-  }
-  .strip .ic { margin: 0; flex: 0 0 auto; width: 48px; height: 48px; }
-  .strip .ic svg { width: 26px; height: 26px; }
-  .strip h3 { margin: 0 0 6px; font-size: 18px; font-weight: 640; }
-  .strip p { margin: 0; font-size: 14px; color: var(--text-dim); max-width: 720px; }
-  .strip .txt { flex: 1; min-width: 240px; }
-  .strip code {
-    font-family: "SF Mono", ui-monospace, monospace; font-size: 12.5px;
-    color: var(--accent-soft); background: rgba(127,127,140,0.12); padding: 1px 6px; border-radius: 5px;
-  }
+    .hero p {
+        font-size: 1.4rem;
+        font-weight: 300;
+        color: var(--ink-soft);
+        max-width: 620px;
+        margin: 0 auto 18px;
+        line-height: 1.5;
+    }
 
-  /* ---------- footer ---------- */
-  footer {
-    margin-top: 76px; padding: 34px 0 60px; border-top: 1px solid var(--card-stroke);
-    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
-  }
-  footer .spacer { flex: 1; }
-  footer p { margin: 0; font-size: 12px; color: var(--text-faint); }
-  footer a { color: var(--text-dim); text-decoration: none; font-size: 12px; transition: color .25s ease; }
-  footer a:hover { color: var(--text); }
+    .hero .req {
+        font-size: 0.95rem;
+        color: #94a3b8;
+        margin-bottom: 38px;
+    }
 
-  /* ---------- entrance animation (muted; honors reduced-motion) ---------- */
-  @media (prefers-reduced-motion: no-preference) {
-    .reveal { opacity: 0; transform: translateY(14px); animation: rise .7s cubic-bezier(.2,.7,.2,1) forwards; }
-    .reveal:nth-child(2) { animation-delay: .04s; }
-    .reveal:nth-child(3) { animation-delay: .08s; }
-    .reveal:nth-child(4) { animation-delay: .12s; }
-    .reveal:nth-child(5) { animation-delay: .16s; }
-    .reveal:nth-child(6) { animation-delay: .20s; }
-    @keyframes rise { to { opacity: 1; transform: none; } }
-  }
-</style>
+    .hero-actions {
+        display: flex;
+        gap: 16px;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+
+    .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 14px 30px;
+        font-size: 1.02rem;
+        font-weight: 500;
+        border-radius: 980px;
+        cursor: pointer;
+        text-decoration: none;
+        border: none;
+        transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .btn-primary {
+        background: var(--brand-grad);
+        color: #fff;
+        box-shadow: 0 6px 20px rgba(23, 76, 235, 0.3);
+    }
+
+    .btn-primary:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 12px 28px rgba(23, 76, 235, 0.4);
+    }
+
+    .btn-ghost {
+        background: rgba(255, 255, 255, 0.9);
+        color: var(--ink);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+        border: 1px solid rgba(0, 0, 0, 0.06);
+    }
+
+    .btn-ghost:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+    }
+
+    /* ---------- SCREENSHOT ---------- */
+    .shot-wrap {
+        max-width: 1100px;
+        margin: 60px auto 0;
+        padding: 0 20px;
+    }
+
+    .shot {
+        width: 100%;
+        border-radius: 16px;
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.28);
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        display: block;
+    }
+
+    /* ---------- SECTION SHELL ---------- */
+    section { padding: 90px 0; }
+
+    .section-head {
+        text-align: center;
+        margin-bottom: 64px;
+    }
+
+    .section-head h2 {
+        font-size: 2.8rem;
+        font-weight: 300;
+        letter-spacing: -0.5px;
+        color: var(--ink);
+        margin-bottom: 14px;
+    }
+
+    .section-head p {
+        font-size: 1.15rem;
+        font-weight: 300;
+        color: var(--ink-soft);
+        max-width: 560px;
+        margin: 0 auto;
+    }
+
+    /* ---------- FEATURE CARDS (frosted block, same as source) ---------- */
+    .features-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+        gap: 32px;
+    }
+
+    .feature-card {
+        padding: 40px 34px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.95);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .feature-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+    }
+
+    .feature-icon {
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px;
+        color: #fff;
+        background: var(--brand-grad);
+        margin-bottom: 22px;
+        box-shadow: 0 6px 16px rgba(23, 76, 235, 0.25);
+    }
+
+    .feature-card h3 {
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: var(--ink);
+        margin-bottom: 10px;
+        letter-spacing: -0.2px;
+    }
+
+    .feature-card p {
+        font-size: 0.98rem;
+        font-weight: 300;
+        line-height: 1.6;
+        color: var(--ink-soft);
+    }
+
+    /* ---------- ANIMATED FEATURE ICONS ---------- */
+    :root {
+        --c1: #e53e3e; --c2: #dd6b20; --c3: #d69e2e;
+        --c4: #38a169; --c5: #3182ce; --c6: #805ad5;
+    }
+
+    .anim-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 32px;
+    }
+
+    .anim-card {
+        text-align: center;
+        padding: 36px 24px 30px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.95);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .anim-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+    }
+
+    .anim-stage {
+        height: 150px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 22px;
+        position: relative;
+        overflow: hidden;
+        border-radius: 12px;
+        background: linear-gradient(135deg, rgba(0,0,0,0.02), rgba(0,0,0,0.05));
+    }
+
+    .anim-title {
+        font-size: 1.15rem;
+        font-weight: 600;
+        color: var(--ink);
+        margin-bottom: 6px;
+        letter-spacing: -0.2px;
+    }
+
+    .anim-sub {
+        font-size: 0.92rem;
+        font-weight: 300;
+        color: var(--ink-soft);
+        line-height: 1.5;
+    }
+
+    @keyframes blink { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+
+    @keyframes corePulse {
+        0%, 100% { transform: scale(1); box-shadow: 0 0 26px rgba(23, 76, 235, 0.35); }
+        50% { transform: scale(1.12); box-shadow: 0 0 34px rgba(23, 76, 235, 0.6); }
+    }
+
+    /* ===== ANIMATED FEATURE ICONS ===== */
+
+    /* 1b — AI ORBIT */
+    .ai-orbit {
+        position: relative;
+        width: 120px;
+        height: 112px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .orbit-core {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: var(--brand-grad);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        z-index: 2;
+        box-shadow: 0 0 26px rgba(23, 76, 235, 0.5);
+        animation: corePulse 2.2s ease-in-out infinite;
+    }
+    .orbit-ring {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0;
+        height: 0;
+        animation: spin 4s linear infinite;
+    }
+    .orbit-ring::before {
+        content: '';
+        position: absolute;
+        width: 9px;
+        height: 9px;
+        margin: -4.5px;
+        border-radius: 50%;
+        background: currentColor;
+        box-shadow: 0 0 8px currentColor;
+    }
+    .orbit-ring.r1 { color: var(--c1); animation-duration: 3.2s; }
+    .orbit-ring.r1::before { transform: translateY(-34px); }
+    .orbit-ring.r2 { color: var(--c4); animation-duration: 4.4s; animation-direction: reverse; }
+    .orbit-ring.r2::before { transform: translateY(-48px); }
+    .orbit-ring.r3 { color: var(--c5); animation-duration: 3.2s; animation-delay: -1.6s; }
+    .orbit-ring.r3::before { transform: translateY(-34px); }
+    .orbit-ring.r4 { color: var(--c6); animation-duration: 4.4s; animation-delay: -2.2s; animation-direction: reverse; }
+    .orbit-ring.r4::before { transform: translateY(-48px); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* 2b — OCCURRENCE CASCADE */
+    .cascade { position: relative; width: 120px; height: 104px; }
+    .cas-row {
+        position: absolute;
+        left: 10px;
+        width: 104px;
+        height: 8px;
+        border-radius: 4px;
+        background: rgba(45, 55, 72, 0.10);
+    }
+    .cas-row:nth-child(1) { top: 8px; }
+    .cas-row:nth-child(2) { top: 28px; }
+    .cas-row:nth-child(3) { top: 48px; }
+    .cas-row:nth-child(4) { top: 68px; }
+    .cas-row:nth-child(5) { top: 88px; }
+
+    .cas-word {
+        position: absolute;
+        width: 24px;
+        height: 8px;
+        border-radius: 4px;
+        opacity: 0;
+        box-shadow: 0 0 8px currentColor;
+        animation: wordHit 3s ease-in-out infinite;
+    }
+    .cas-word:nth-child(6)  { top: 8px;  left: 32px; background: var(--c1); color: var(--c1); animation-delay: 0s; }
+    .cas-word:nth-child(7)  { top: 28px; left: 52px; background: var(--c2); color: var(--c2); animation-delay: 0.45s; }
+    .cas-word:nth-child(8)  { top: 48px; left: 24px; background: var(--c4); color: var(--c4); animation-delay: 0.9s; }
+    .cas-word:nth-child(9)  { top: 68px; left: 46px; background: var(--c5); color: var(--c5); animation-delay: 1.35s; }
+    .cas-word:nth-child(10) { top: 88px; left: 60px; background: var(--c6); color: var(--c6); animation-delay: 1.8s; }
+
+    @keyframes wordHit {
+        0% { opacity: 0; transform: scale(0.5); }
+        8% { opacity: 1; transform: scale(1.18); }
+        16%, 100% { opacity: 0.85; transform: scale(1); }
+    }
+
+    .cas-caret {
+        position: absolute;
+        width: 3px;
+        height: 14px;
+        border-radius: 2px;
+        background: var(--ink);
+        animation: caretDrop 3s steps(1, end) infinite, blink 0.9s infinite;
+    }
+    @keyframes caretDrop {
+        0%   { top: 5px;  left: 57px; }
+        20%  { top: 25px; left: 77px; }
+        40%  { top: 45px; left: 49px; }
+        60%  { top: 65px; left: 71px; }
+        80%, 100% { top: 85px; left: 85px; }
+    }
+
+    /* 3b — TERMINAL */
+    .term {
+        position: relative;
+        width: 146px;
+        height: 104px;
+        border-radius: 10px;
+        overflow: hidden;
+        background: #1b2130;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+    }
+    .term-bar {
+        height: 22px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding-left: 10px;
+        background: rgba(255, 255, 255, 0.05);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .term-bar span { width: 8px; height: 8px; border-radius: 50%; }
+    .term-bar span:nth-child(1) { background: #ff5f57; }
+    .term-bar span:nth-child(2) { background: #febc2e; }
+    .term-bar span:nth-child(3) { background: #28c840; }
+
+    .term-body { padding: 11px 12px; }
+    .term-line {
+        height: 5px;
+        border-radius: 3px;
+        margin-bottom: 7px;
+        transform-origin: left center;
+        animation: termLine 3.4s ease-in-out infinite;
+    }
+    .term-line:nth-child(1) { width: 70%; background: var(--c1); animation-delay: 0s; }
+    .term-line:nth-child(2) { width: 46%; background: var(--c4); animation-delay: 0.4s; }
+    .term-line:nth-child(3) { width: 84%; background: var(--c5); animation-delay: 0.8s; }
+    .term-line:nth-child(4) { width: 54%; background: var(--c6); animation-delay: 1.2s; }
+
+    @keyframes termLine {
+        0% { transform: scaleX(0); opacity: 0; }
+        10% { opacity: 1; }
+        50%, 100% { transform: scaleX(1); opacity: 0.92; }
+    }
+
+    .term-check {
+        position: absolute;
+        bottom: 9px;
+        right: 10px;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #28c840;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10px;
+        opacity: 0;
+        box-shadow: 0 0 12px rgba(40, 200, 64, 0.6);
+        animation: checkPop 3.4s ease-in-out infinite;
+    }
+    @keyframes checkPop {
+        0%, 52% { opacity: 0; transform: scale(0.3); }
+        62% { opacity: 1; transform: scale(1.25); }
+        72%, 100% { opacity: 1; transform: scale(1); }
+    }
+
+    /* 4 — FIND & REPLACE */
+    .find { position: relative; width: 124px; height: 104px; }
+    .find-row {
+        position: absolute;
+        left: 10px;
+        height: 7px;
+        border-radius: 4px;
+        background: rgba(45, 55, 72, 0.10);
+    }
+    .find-row:nth-child(1) { top: 14px; width: 104px; }
+    .find-row:nth-child(2) { top: 34px; width: 104px; }
+    .find-row:nth-child(3) { top: 54px; width: 104px; }
+    .find-row:nth-child(4) { top: 74px; width: 70px; }
+
+    .find-hit {
+        position: absolute;
+        height: 7px;
+        width: 24px;
+        border-radius: 4px;
+        background: var(--c3);
+        color: var(--c3);
+        opacity: 0.35;
+        animation: hitGlow 2.6s ease-in-out infinite;
+    }
+    .find-hit:nth-child(5) { top: 14px; left: 40px; animation-delay: 0.2s; }
+    .find-hit:nth-child(6) { top: 54px; left: 24px; animation-delay: 0.9s; }
+    .find-hit:nth-child(7) { top: 74px; left: 30px; animation-delay: 1.6s; }
+
+    @keyframes hitGlow {
+        0%, 100% { opacity: 0.3; box-shadow: none; }
+        50% { opacity: 1; box-shadow: 0 0 10px currentColor; }
+    }
+
+    .find-lens {
+        position: absolute;
+        font-size: 26px;
+        color: var(--c5);
+        filter: drop-shadow(0 1px 4px rgba(49, 130, 206, 0.5));
+        animation: lensMove 4.2s ease-in-out infinite;
+    }
+    @keyframes lensMove {
+        0%   { top: 0px;  left: 34px; }
+        33%  { top: 44px; left: 12px; }
+        66%  { top: 62px; left: 22px; }
+        100% { top: 0px;  left: 34px; }
+    }
+
+    /* 5 — THEMES */
+    .themes-anim {
+        position: relative;
+        width: 120px;
+        height: 108px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .theme-window {
+        width: 66px;
+        height: 66px;
+        border-radius: 14px;
+        padding: 13px 11px;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+        animation: themeMorph 7s ease-in-out infinite;
+    }
+    .tw-line {
+        height: 5px;
+        border-radius: 3px;
+        margin-bottom: 6px;
+        background: rgba(255, 255, 255, 0.75);
+    }
+    .tw-line:nth-child(1) { width: 80%; }
+    .tw-line:nth-child(2) { width: 55%; }
+    .tw-line:nth-child(3) { width: 68%; }
+
+    @keyframes themeMorph {
+        0%   { background: linear-gradient(135deg, #0b3d2e, #14b87a); }
+        20%  { background: linear-gradient(135deg, #1a0b3d, #e84cff); }
+        40%  { background: linear-gradient(135deg, #3d0b2e, #ff4c8b); }
+        60%  { background: linear-gradient(135deg, #3d2a0b, #e6a01a); }
+        80%  { background: linear-gradient(135deg, #0b2a3d, #1a9ee6); }
+        100% { background: linear-gradient(135deg, #0b3d2e, #14b87a); }
+    }
+
+    .theme-dot {
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        box-shadow: 0 0 6px currentColor;
+        animation: dotPulse 2.4s ease-in-out infinite;
+    }
+    .theme-dot:nth-child(2) { top: 12px; left: 14px;  background: var(--c1); color: var(--c1); animation-delay: 0s; }
+    .theme-dot:nth-child(3) { top: 12px; right: 14px; background: var(--c2); color: var(--c2); animation-delay: 0.3s; }
+    .theme-dot:nth-child(4) { top: 49px; left: 6px;   background: var(--c3); color: var(--c3); animation-delay: 0.6s; }
+    .theme-dot:nth-child(5) { top: 49px; right: 6px;  background: var(--c4); color: var(--c4); animation-delay: 0.9s; }
+    .theme-dot:nth-child(6) { bottom: 12px; left: 14px;  background: var(--c5); color: var(--c5); animation-delay: 1.2s; }
+    .theme-dot:nth-child(7) { bottom: 12px; right: 14px; background: var(--c6); color: var(--c6); animation-delay: 1.5s; }
+
+    @keyframes dotPulse {
+        0%, 100% { transform: scale(0.7); opacity: 0.4; }
+        50% { transform: scale(1.3); opacity: 1; }
+    }
+
+    /* 6 — OPEN ANYTHING */
+    .archive { position: relative; width: 120px; height: 108px; }
+    .arc-box {
+        position: absolute;
+        bottom: 8px;
+        left: 33px;
+        width: 54px;
+        height: 38px;
+        border-radius: 8px;
+        z-index: 3;
+        background: var(--brand-grad);
+        box-shadow: 0 8px 18px rgba(23, 76, 235, 0.3);
+    }
+    .arc-box::before {
+        content: '';
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 8px;
+        height: 14px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.65);
+    }
+
+    .arc-file {
+        position: absolute;
+        left: 47px;
+        bottom: 30px;
+        width: 26px;
+        height: 32px;
+        border-radius: 5px;
+        z-index: 1;
+        background: linear-gradient(135deg, #ffffff, #eef1f5);
+        border-top: 3px solid currentColor;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+        transform: translate(0, 18px) scale(0.5);
+        opacity: 0;
+        animation: filePop 3.6s ease-in-out infinite;
+    }
+    .arc-file:nth-child(2) { --fx: -36px; --fy: -44px; --fr: -18deg; color: var(--c1); animation-delay: 0s; }
+    .arc-file:nth-child(3) { --fx: 0px;   --fy: -58px; --fr: 0deg;   color: var(--c4); animation-delay: 0.5s; }
+    .arc-file:nth-child(4) { --fx: 36px;  --fy: -44px; --fr: 18deg;  color: var(--c6); animation-delay: 1s; }
+
+    @keyframes filePop {
+        0%   { transform: translate(0, 18px) scale(0.5) rotate(0deg); opacity: 0; }
+        25%  { opacity: 1; }
+        55%  { transform: translate(var(--fx), var(--fy)) scale(1) rotate(var(--fr)); opacity: 1; }
+        100% { transform: translate(var(--fx), var(--fy)) scale(1) rotate(var(--fr)); opacity: 0; }
+    }
+
+    /* 4b — FIND & REPLACE (find-all → replace-all) */
+    .find2 { position: relative; width: 124px; height: 104px; }
+    .f2-row {
+        position: absolute;
+        left: 10px;
+        height: 7px;
+        border-radius: 4px;
+        background: rgba(45, 55, 72, 0.10);
+    }
+    .f2-row:nth-child(1) { top: 14px; width: 104px; }
+    .f2-row:nth-child(2) { top: 44px; width: 104px; }
+    .f2-row:nth-child(3) { top: 74px; width: 80px; }
+
+    .f2-hit {
+        position: absolute;
+        height: 7px;
+        width: 24px;
+        border-radius: 4px;
+        transform-origin: left center;
+        animation: f2flip 3s ease-in-out infinite;
+    }
+    .f2-hit:nth-child(4) { top: 14px; left: 42px; animation-delay: 0s; }
+    .f2-hit:nth-child(5) { top: 44px; left: 22px; animation-delay: 0.5s; }
+    .f2-hit:nth-child(6) { top: 74px; left: 34px; animation-delay: 1s; }
+
+    @keyframes f2flip {
+        0%   { opacity: 0.35; transform: scaleX(0.5); background: var(--c3); color: var(--c3); box-shadow: none; }
+        18%  { opacity: 1; transform: scaleX(1); background: var(--c3); color: var(--c3); box-shadow: 0 0 9px var(--c3); }
+        42%  { background: var(--c3); color: var(--c3); box-shadow: 0 0 9px var(--c3); }
+        54%  { transform: scale(1.16); background: var(--c4); color: var(--c4); box-shadow: 0 0 12px var(--c4); }
+        66%, 100% { transform: scale(1); background: var(--c4); color: var(--c4); box-shadow: 0 0 9px var(--c4); }
+    }
+
+    .f2-badge {
+        position: absolute;
+        top: -4px;
+        right: -2px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 9px;
+        background: var(--brand-grad);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 3px 10px rgba(23, 76, 235, 0.4);
+    }
+
+    /* 5b — THEMES (palette grid) */
+    .palette {
+        position: relative;
+        width: 124px;
+        height: 92px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        grid-template-rows: repeat(2, 1fr);
+        gap: 10px;
+    }
+    .pal-tile {
+        border-radius: 10px;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+        animation: tileSel 4.8s ease-in-out infinite;
+    }
+    .pal-tile:nth-child(1) { background: linear-gradient(135deg, #0b3d2e, #14b87a); color: #14b87a; animation-delay: 0s; }
+    .pal-tile:nth-child(2) { background: linear-gradient(135deg, #1a0b3d, #e84cff); color: #e84cff; animation-delay: 0.8s; }
+    .pal-tile:nth-child(3) { background: linear-gradient(135deg, #3d0b2e, #ff4c8b); color: #ff4c8b; animation-delay: 1.6s; }
+    .pal-tile:nth-child(4) { background: linear-gradient(135deg, #3d2a0b, #e6a01a); color: #e6a01a; animation-delay: 2.4s; }
+    .pal-tile:nth-child(5) { background: linear-gradient(135deg, #0b2a3d, #1a9ee6); color: #1a9ee6; animation-delay: 3.2s; }
+    .pal-tile:nth-child(6) { background: var(--brand-grad); color: #1ae6a1; animation-delay: 4s; }
+
+    @keyframes tileSel {
+        0%, 100% { transform: scale(1); filter: brightness(0.78); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2); }
+        8% { transform: scale(1.14); filter: brightness(1.12); box-shadow: 0 6px 20px currentColor; }
+        17% { transform: scale(1); filter: brightness(0.78); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2); }
+    }
+
+    /* 6b — OPEN ANYTHING (extract to file types) */
+    .extract { position: relative; width: 134px; height: 104px; }
+    .ex-zip {
+        position: absolute;
+        left: 4px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 34px;
+        color: var(--c5);
+        filter: drop-shadow(0 4px 8px rgba(49, 130, 206, 0.4));
+        animation: zipPulse 2.4s ease-in-out infinite;
+    }
+    @keyframes zipPulse {
+        0%, 100% { transform: translateY(-50%) scale(1); }
+        50% { transform: translateY(-50%) scale(1.08); }
+    }
+
+    .ex-item {
+        position: absolute;
+        left: 56px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        animation: itemIn 3.4s ease-in-out infinite;
+    }
+    .ex-item:nth-child(2) { top: 16px; animation-delay: 0.2s; }
+    .ex-item:nth-child(3) { top: 45px; animation-delay: 0.7s; }
+    .ex-item:nth-child(4) { top: 74px; animation-delay: 1.2s; }
+
+    .ex-tag {
+        font-size: 8px;
+        font-weight: 700;
+        color: #fff;
+        padding: 3px 5px;
+        border-radius: 4px;
+        letter-spacing: 0.3px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+    .ex-item:nth-child(2) .ex-tag { background: var(--c1); }
+    .ex-item:nth-child(3) .ex-tag { background: var(--c4); }
+    .ex-item:nth-child(4) .ex-tag { background: var(--c6); }
+
+    .ex-line {
+        width: 36px;
+        height: 6px;
+        border-radius: 3px;
+        background: rgba(45, 55, 72, 0.16);
+    }
+
+    @keyframes itemIn {
+        0% { opacity: 0; transform: translateX(-28px); }
+        20%, 80% { opacity: 1; transform: translateX(0); }
+        100% { opacity: 0; transform: translateX(0); }
+    }
+
+    /* 7 — MINIMAP (scrolling document) */
+    .mini2 { position: relative; width: 130px; height: 104px; overflow: hidden; }
+    .m2-doc {
+        position: absolute;
+        left: 8px;
+        top: 0;
+        width: 78px;
+        animation: m2scroll 4.6s ease-in-out infinite;
+    }
+    .m2-line { height: 6px; border-radius: 3px; margin: 8px 0; }
+    .m2-line:nth-child(1) { width: 70%; background: var(--c1); }
+    .m2-line:nth-child(2) { width: 52%; background: var(--c2); }
+    .m2-line:nth-child(3) { width: 88%; background: var(--c4); }
+    .m2-line:nth-child(4) { width: 44%; background: var(--c5); }
+    .m2-line:nth-child(5) { width: 76%; background: var(--c6); }
+    .m2-line:nth-child(6) { width: 60%; background: var(--c1); }
+    .m2-line:nth-child(7) { width: 84%; background: var(--c4); }
+    .m2-line:nth-child(8) { width: 50%; background: var(--c3); }
+    .m2-line:nth-child(9) { width: 72%; background: var(--c5); }
+    @keyframes m2scroll {
+        0%, 100% { transform: translateY(2px); }
+        50% { transform: translateY(-48px); }
+    }
+
+    .m2-map {
+        position: absolute;
+        right: 8px;
+        top: 10px;
+        width: 30px;
+        height: 84px;
+        border-radius: 6px;
+        background: rgba(45, 55, 72, 0.06);
+        padding: 6px 5px;
+    }
+    .m2-tiny { height: 3px; border-radius: 2px; margin-bottom: 5px; background: rgba(45, 55, 72, 0.28); }
+    .m2-tiny:nth-child(odd) { width: 88%; }
+    .m2-tiny:nth-child(even) { width: 60%; }
+
+    .m2-view {
+        position: absolute;
+        right: 8px;
+        width: 30px;
+        height: 30px;
+        border-radius: 5px;
+        border: 2px solid var(--c4);
+        background: rgba(56, 161, 105, 0.12);
+        box-shadow: 0 0 10px rgba(56, 161, 105, 0.3);
+        animation: m2view 4.6s ease-in-out infinite;
+    }
+    @keyframes m2view {
+        0%, 100% { top: 10px; }
+        50% { top: 52px; }
+    }
+
+    /* 8b — REFORMAT (minified unfolds) */
+    .reformat2 { position: relative; width: 122px; height: 104px; }
+    .rf2-line {
+        position: absolute;
+        height: 7px;
+        border-radius: 4px;
+        transform-origin: left center;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+        animation: rf2unfold 3.8s ease-in-out infinite;
+    }
+    .rf2-line:nth-child(1) { top: 14px; left: 18px; width: 84px; background: var(--c1); --cy: 0px;   animation-delay: 0s; }
+    .rf2-line:nth-child(2) { top: 32px; left: 30px; width: 58px; background: var(--c2); --cy: -18px; animation-delay: 0.05s; }
+    .rf2-line:nth-child(3) { top: 50px; left: 30px; width: 70px; background: var(--c4); --cy: -36px; animation-delay: 0.1s; }
+    .rf2-line:nth-child(4) { top: 68px; left: 44px; width: 44px; background: var(--c5); --cy: -54px; animation-delay: 0.15s; }
+    .rf2-line:nth-child(5) { top: 86px; left: 18px; width: 50px; background: var(--c6); --cy: -72px; animation-delay: 0.2s; }
+
+    @keyframes rf2unfold {
+        0%   { transform: translateY(var(--cy)) scaleX(0.5); opacity: 0.5; }
+        14%  { transform: translateY(var(--cy)) scaleX(1); opacity: 1; }
+        30%  { transform: translateY(var(--cy)) scaleX(1); opacity: 1; }
+        58%, 84% { transform: translateY(0) scaleX(1); opacity: 1; }
+        100% { transform: translateY(var(--cy)) scaleX(0.5); opacity: 0.5; }
+    }
+
+    .rf2-wand {
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--brand-grad);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        box-shadow: 0 0 14px rgba(23, 76, 235, 0.4);
+        animation: corePulse 2.2s ease-in-out infinite;
+    }
+
+    /* 9b — FAVORITES POPOVER */
+    .fav { position: relative; width: 120px; height: 104px; }
+    .fav-icon {
+        position: absolute;
+        top: 4px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 22px;
+        height: 22px;
+        border-radius: 7px;
+        background: var(--brand-grad);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10px;
+        box-shadow: 0 3px 10px rgba(23, 76, 235, 0.4);
+        animation: corePulse 2.2s ease-in-out infinite;
+        z-index: 2;
+    }
+    .fav-pop {
+        position: absolute;
+        top: 34px;
+        left: 16px;
+        width: 88px;
+        padding: 9px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.95);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18);
+        border: 1px solid rgba(0, 0, 0, 0.05);
+    }
+    .fav-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin-bottom: 8px;
+        opacity: 0;
+        animation: favRow 3.4s ease-in-out infinite;
+    }
+    .fav-row:last-child { margin-bottom: 0; }
+    .fav-row:nth-child(1) { animation-delay: 0.2s; }
+    .fav-row:nth-child(2) { animation-delay: 0.6s; }
+    .fav-row:nth-child(3) { animation-delay: 1s; }
+    .fav-star { font-size: 9px; }
+    .fav-row:nth-child(1) .fav-star { color: var(--c1); }
+    .fav-row:nth-child(2) .fav-star { color: var(--c4); }
+    .fav-row:nth-child(3) .fav-star { color: var(--c6); }
+    .fav-line { flex: 1; height: 5px; border-radius: 3px; background: rgba(45, 55, 72, 0.18); }
+
+    @keyframes favRow {
+        0% { opacity: 0; transform: translateX(-10px); }
+        15% { opacity: 1; transform: translateX(0); }
+        85% { opacity: 1; transform: translateX(0); }
+        100% { opacity: 0; transform: translateX(0); }
+    }
+
+    /* ---------- THEMES STRIP ---------- */
+    .themes {
+        display: flex;
+        gap: 14px;
+        justify-content: center;
+        flex-wrap: wrap;
+        max-width: 980px;
+        margin: 0 auto;
+    }
+
+    .theme-chip {
+        padding: 12px 22px;
+        border-radius: 980px;
+        font-size: 0.95rem;
+        font-weight: 500;
+        color: #fff;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+        letter-spacing: 0.2px;
+    }
+
+    /* ---------- STATS (frosted block from source) ---------- */
+    .stats {
+        text-align: center;
+        padding: 60px 40px;
+        background: rgba(255, 255, 255, 0.6);
+        border-radius: 20px;
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.4);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+    }
+
+    .stats-row {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 40px;
+    }
+
+    .stat-number {
+        font-size: 3.4rem;
+        font-weight: 200;
+        background: var(--brand-grad);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        line-height: 1;
+    }
+
+    .stat-label {
+        font-size: 0.95rem;
+        font-weight: 400;
+        color: var(--ink-soft);
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        margin-top: 14px;
+    }
+
+    /* ---------- FOOTER ---------- */
+    footer {
+        margin-top: 40px;
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
+        background: rgba(255, 255, 255, 0.5);
+        backdrop-filter: blur(10px);
+        padding: 56px 20px 40px;
+    }
+
+    .footer-inner {
+        max-width: 1400px;
+        margin: 0 auto;
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 40px;
+    }
+
+    .footer-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-weight: 600;
+        font-size: 1.1rem;
+        color: var(--ink);
+    }
+
+    .footer-brand img {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+    }
+
+    .footer-tag {
+        font-size: 0.92rem;
+        font-weight: 300;
+        color: var(--ink-soft);
+        margin-top: 12px;
+        max-width: 280px;
+        line-height: 1.5;
+    }
+
+    .footer-cols {
+        display: flex;
+        gap: 64px;
+        flex-wrap: wrap;
+    }
+
+    .footer-col h4 {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: #94a3b8;
+        margin-bottom: 16px;
+        font-weight: 600;
+    }
+
+    .footer-col a {
+        display: block;
+        color: var(--ink-soft);
+        text-decoration: none;
+        font-size: 0.95rem;
+        margin-bottom: 11px;
+        transition: color 0.2s ease;
+    }
+
+    .footer-col a:hover { color: var(--ink); }
+
+    .footer-bottom {
+        max-width: 1400px;
+        margin: 44px auto 0;
+        padding-top: 24px;
+        border-top: 1px solid rgba(0, 0, 0, 0.06);
+        font-size: 0.85rem;
+        color: #94a3b8;
+        text-align: center;
+        line-height: 1.6;
+    }
+
+    /* ---------- RESPONSIVE ---------- */
+    @media (max-width: 768px) {
+        .nav-links { display: none; }
+        .hero h1 { font-size: 2.7rem; }
+        .hero p { font-size: 1.15rem; }
+        .section-head h2 { font-size: 2.1rem; }
+        .stats-row { grid-template-columns: 1fr; gap: 36px; }
+        .footer-inner { flex-direction: column; }
+    }
+    </style>
 </head>
 <body>
 
-<nav>
-  <div class="wrap">
-    <a class="brand" href="#top"><span class="pill">DRAFT</span><span class="name">CodeDraft</span></a>
-    <span class="spacer"></span>
-    <a class="link" href="#features">Features</a>
-    <a class="link" href="#native">Native</a>
-    <a class="link" href="#open">Open source</a>
-    <a class="link" href="#private">Private</a>
-    <button class="toggle" id="themeToggle" aria-label="Toggle light / dark theme" title="Toggle theme">
-      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
-      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>
-    </button>
-    <a class="nav-dl" href="#download">Download</a>
-  </div>
-</nav>
-
-<div class="wrap" id="top">
-
-  <header class="hero">
-    <span class="eyebrow">Open-source plain-text editor · macOS</span>
-    <h1>Write, search, and run<br><span class="grad">every draft you keep.</span></h1>
-    <p class="lede">
-      CodeDraft turns scratch text into a living, searchable archive — with on-device
-      semantic memory, an agentic Claude editor, and a one-button runner. Fast, private,
-      and 100% open source.
-    </p>
-    <div class="cta">
-      <a class="btn primary" id="download" href="https://github.com/coteditor/CotEditor/releases/latest">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg>
-        Download for macOS
-      </a>
-      <a class="btn ghost" href="#open">Build from source →</a>
-    </div>
-    <p class="dl-note">Free &amp; open source · requires macOS 26 or later · Apple Silicon</p>
-
-    <div class="stats">
-      <div class="stat"><div class="n">⌘K</div><div class="l">Spotlight for drafts</div></div>
-      <div class="stat"><div class="n">100%</div><div class="l">On-device search</div></div>
-      <div class="stat"><div class="n">0&nbsp;clicks</div><div class="l">Paste → runnable draft</div></div>
-      <div class="stat"><div class="n">MIT-ish</div><div class="l">Apache-2.0 licensed</div></div>
-    </div>
-  </header>
-
-  <!-- ---------- screenshot ---------- -->
-  <section class="shot">
-    <div class="shot-frame">
-      <div class="shot-bar"><i></i><i></i><i></i><span class="ttl">CodeDraft</span></div>
-      <div class="shot-body">
-        <!-- Drop a real screenshot at ./screenshot.png and it replaces the placeholder automatically -->
-        <img src="screenshot.png" alt="CodeDraft editor screenshot"
-             onload="this.style.display='block'; this.nextElementSibling.style.display='none';">
-        <div class="shot-ph">
-          <strong>Your screenshot here</strong>
-          <span>Save a capture of the editor as <code>screenshot.png</code> next to this page.</span>
+    <!-- NAVBAR -->
+    <nav class="navbar">
+        <div class="nav-inner">
+            <a class="nav-brand" href="#top">
+                <img src="app-icon.png" alt="CodeDraft icon">
+                CodeDraft
+            </a>
+            <ul class="nav-links">
+                <li><a href="#motion">In motion</a></li>
+                <li><a href="#features">Features</a></li>
+                <li><a href="#themes">Themes</a></li>
+                <li><a href="#stats">Why</a></li>
+            </ul>
+            <a class="nav-cta" href="#download">Download</a>
         </div>
-      </div>
-    </div>
-  </section>
+    </nav>
 
-  <!-- ---------- features ---------- -->
-  <section class="block" id="features">
-    <div class="sec-head">
-      <span class="kicker">What it does</span>
-      <h2>The editor, sharpened</h2>
-    </div>
+    <!-- HERO -->
+    <header class="hero" id="top">
+        <div class="container">
+            <img class="hero-icon" src="app-icon.png" alt="CodeDraft">
+            <h1>The dark editor<br>that <span class="grad-text">thinks like you draft.</span></h1>
+            <p>A fast, focused macOS text editor — forked from CotEditor, rebuilt around drafts, AI chat, and a calm dark workspace.</p>
+            <p class="req">Requires macOS 26 or later · Apple silicon</p>
+            <div class="hero-actions">
+                <a class="btn btn-primary" href="#download"><i class="fa-brands fa-apple"></i> Download for macOS</a>
+                <a class="btn btn-ghost" href="#features"><i class="fa-solid fa-bolt"></i> See what's inside</a>
+            </div>
+        </div>
+        <div class="shot-wrap">
+            <img class="shot" src="screenshot.png" alt="CodeDraft screenshot">
+        </div>
+    </header>
 
-    <div class="grid">
+    <!-- ANIMATED FEATURE ICONS -->
+    <section id="motion">
+        <div class="container">
+            <div class="section-head">
+                <h2>Features, in motion.</h2>
+                <p>A few of the things CodeDraft does for you every day — drawn, not stock.</p>
+            </div>
+            <div class="anim-grid">
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
-        <h3>Draft Smart Search</h3>
-        <p>A Spotlight-style panel over your whole draft archive. A five-signal ensemble — exact, prefix, stem, typo, and trigram — ranks results instantly, with a fuzzy <strong>≈</strong> match for the near-misses. Model-free.</p>
-        <span class="kbd"><b>⌘</b><b>K</b></span>
-      </article>
+                <!-- AI Code Generation — orbit -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="ai-orbit">
+                            <div class="orbit-ring r1"></div>
+                            <div class="orbit-ring r2"></div>
+                            <div class="orbit-ring r3"></div>
+                            <div class="orbit-ring r4"></div>
+                            <div class="orbit-core"><i class="fa-solid fa-brain"></i></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">AI Code Generation</div>
+                    <div class="anim-sub">Claude thinks, then writes straight into the buffer.</div>
+                </div>
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a4 4 0 0 0-4 4 4 4 0 0 0-1 7.5V17a3 3 0 0 0 6 0V7a4 4 0 0 0-1-4Z"/><path d="M12 3a4 4 0 0 1 4 4 4 4 0 0 1 1 7.5"/><path d="M9 21h6"/></svg></span>
-        <h3>Semantic Memory &amp; Auto-Tags</h3>
-        <p>Find drafts by meaning, not just words. On-device embeddings act as a lexical-gated recall signal, and content is auto-tagged — <strong>#command</strong>, <strong>#url</strong>, <strong>#sql</strong>, <strong>#secret</strong> — as you write.</p>
-      </article>
+                <!-- Multi-Cursor — occurrence cascade -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="cascade">
+                            <div class="cas-row"></div>
+                            <div class="cas-row"></div>
+                            <div class="cas-row"></div>
+                            <div class="cas-row"></div>
+                            <div class="cas-row"></div>
+                            <div class="cas-word"></div>
+                            <div class="cas-word"></div>
+                            <div class="cas-word"></div>
+                            <div class="cas-word"></div>
+                            <div class="cas-word"></div>
+                            <div class="cas-caret"></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Multi-Cursor</div>
+                    <div class="anim-sub">Cmd+D walks down each next match, edit them at once.</div>
+                </div>
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1Z"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="m9 14 2 2 4-4"/></svg></span>
-        <h3>Paste-to-Draft</h3>
-        <p>Paste a snippet and it detects the language, colors itself, auto-names from the first line as a Unix slug, and saves a runnable <strong>.py</strong> / <strong>.sh</strong> / <strong>.js</strong> draft — then the play button just runs it. Zero clicks.</p>
-      </article>
+                <!-- One-Button Run — terminal -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="term">
+                            <div class="term-bar"><span></span><span></span><span></span></div>
+                            <div class="term-body">
+                                <div class="term-line"></div>
+                                <div class="term-line"></div>
+                                <div class="term-line"></div>
+                                <div class="term-line"></div>
+                            </div>
+                            <div class="term-check"><i class="fa-solid fa-check"></i></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">One-Button Run</div>
+                    <div class="anim-sub">Saves first, detects the interpreter, shows the exit code.</div>
+                </div>
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.9 4.6L18.5 9l-3.4 3 1 5L12 14.8 7.9 17l1-5L5.5 9l4.6-1.4Z"/></svg></span>
-        <h3>Agentic Editor</h3>
-        <p>Watch Claude edit your buffer live: git-style change markers in the gutter and inline, a left border on touched lines, click any hunk to revert, peek the original — all collapsed into a single undo.</p>
-      </article>
+            </div>
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l.9-5.3A8 8 0 1 1 21 12Z"/><path d="M9 11h6M9 14h4"/></svg></span>
-        <h3>AI Chat Panel</h3>
-        <p>The Claude Code CLI, embedded in the inspector. Chat, run commands, and let it edit the open document — themed to match the app, without leaving the editor.</p>
-      </article>
+            <!-- Next three features -->
+            <div class="anim-grid" style="margin-top: 32px;">
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5-12-7.5Z"/></svg></span>
-        <h3>Smart Open &amp; Run</h3>
-        <p>One play button. It runs scripts by shebang or extension, or opens a file in its matching app — always saving first, always giving feedback. Seed your own runners and pick your terminal.</p>
-      </article>
+                <!-- Find & Replace -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="find">
+                            <div class="find-row"></div>
+                            <div class="find-row"></div>
+                            <div class="find-row"></div>
+                            <div class="find-row"></div>
+                            <div class="find-hit"></div>
+                            <div class="find-hit"></div>
+                            <div class="find-hit"></div>
+                            <i class="fa-solid fa-magnifying-glass find-lens"></i>
+                        </div>
+                    </div>
+                    <div class="anim-title">Find &amp; Replace</div>
+                    <div class="anim-sub">Live match count, regex, case-preserving replace.</div>
+                </div>
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M16 4v16"/><path d="M18.5 8h1M18.5 11h1M18.5 14h1"/></svg></span>
-        <h3>Minimap</h3>
-        <p>A scaled overview of the whole document down the right edge, with the viewport tracked to the rendered blocks. Glance, then jump anywhere.</p>
-      </article>
+                <!-- Themes -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="themes-anim">
+                            <div class="theme-window">
+                                <div class="tw-line"></div>
+                                <div class="tw-line"></div>
+                                <div class="tw-line"></div>
+                            </div>
+                            <div class="theme-dot"></div>
+                            <div class="theme-dot"></div>
+                            <div class="theme-dot"></div>
+                            <div class="theme-dot"></div>
+                            <div class="theme-dot"></div>
+                            <div class="theme-dot"></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Twelve Dark Themes</div>
+                    <div class="anim-sub">The whole UI tints to the active theme's accent.</div>
+                </div>
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 16h6"/></svg></span>
-        <h3>Office &amp; Binary Extraction</h3>
-        <p>Drop a <strong>.docx</strong>, <strong>.xlsx</strong>, <strong>.pptx</strong>, or <strong>.pdf</strong> and read it as clean text or CSV — even git loose objects decompress into readable content.</p>
-      </article>
+                <!-- Open Anything -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="archive">
+                            <div class="arc-box"></div>
+                            <div class="arc-file"></div>
+                            <div class="arc-file"></div>
+                            <div class="arc-file"></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Open Anything</div>
+                    <div class="anim-sub">Zips, debs, docx, PDFs — extracted and opened as a project.</div>
+                </div>
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 14.6 9l6 .5-4.5 4 1.4 5.9L12 16.5 6.5 19.4 7.9 13.5 3.4 9.5l6-.5L12 3.5Z"/></svg></span>
-        <h3>Favorite Files</h3>
-        <p>Pin the files you live in to the status-bar menu and open any of them in one click — no Finder detour.</p>
-        <span class="kbd"><b>⌘</b><b>⇧</b><b>B</b></span>
-      </article>
+            </div>
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6"/><path d="m20 20-4.3-4.3"/><path d="M7 10h6"/></svg></span>
-        <h3>Find &amp; Replace, upgraded</h3>
-        <p>⌘D multi-cursor select, a history dropdown, a safe Replace-All, and case-preserving replacement — the find bar grown up.</p>
-        <span class="kbd"><b>⌘</b><b>D</b></span>
-      </article>
+            <!-- Second take on the last three -->
+            <div class="anim-grid" style="margin-top: 32px;">
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18 3 3 0 0 0 0-6 1.5 1.5 0 0 1 0-3 3 3 0 0 0 0-6Z"/></svg></span>
-        <h3>Immersive Dark Themes</h3>
-        <p>Twelve hand-tuned dark themes ship in the box, and every UI accent — buttons, toggles, highlights — follows the active theme, not the system tint.</p>
-      </article>
+                <!-- Find & Replace — find/replace flip -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="find2">
+                            <div class="f2-row"></div>
+                            <div class="f2-row"></div>
+                            <div class="f2-row"></div>
+                            <div class="f2-hit"></div>
+                            <div class="f2-hit"></div>
+                            <div class="f2-hit"></div>
+                            <div class="f2-badge">3</div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Find &amp; Replace</div>
+                    <div class="anim-sub">Another take — replace all, with a live match count.</div>
+                </div>
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg></span>
-        <h3>Lean &amp; fast</h3>
-        <p>Vendored tree-sitter grammars trimmed of the dead weight, faster opens, and smoother typing — a slimmer editor that gets out of your way.</p>
-      </article>
+                <!-- Themes — palette grid -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="palette">
+                            <div class="pal-tile"></div>
+                            <div class="pal-tile"></div>
+                            <div class="pal-tile"></div>
+                            <div class="pal-tile"></div>
+                            <div class="pal-tile"></div>
+                            <div class="pal-tile"></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Twelve Dark Themes</div>
+                    <div class="anim-sub">Another take — a palette you sweep through.</div>
+                </div>
 
-    </div>
-  </section>
+                <!-- Open Anything — extraction -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="extract">
+                            <i class="fa-solid fa-file-zipper ex-zip"></i>
+                            <div class="ex-item"><b class="ex-tag">PDF</b><span class="ex-line"></span></div>
+                            <div class="ex-item"><b class="ex-tag">DOC</b><span class="ex-line"></span></div>
+                            <div class="ex-item"><b class="ex-tag">CSV</b><span class="ex-line"></span></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Open Anything</div>
+                    <div class="anim-sub">Another take — unpacked straight to readable text.</div>
+                </div>
 
-  <!-- ---------- native / pure swift ---------- -->
-  <section class="block" id="native">
-    <div class="sec-head">
-      <span class="kicker">Native &amp; Swift</span>
-      <h2>Pure Swift, fully native</h2>
-      <p>~400 Swift files reworked and a dozen new features added on top of <a class="ilink" href="https://coteditor.com">CotEditor</a>'s ~64k-line core — no Electron, no web view, just AppKit, SwiftUI, and Apple's own frameworks.</p>
-    </div>
+            </div>
 
-    <div class="grid">
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 8h18"/><path d="M8 21h8"/><path d="M12 18v3"/></svg></span>
-        <h3>100% native UI</h3>
-        <p>Every window, panel, and control is built in <strong>AppKit</strong> and <strong>SwiftUI</strong> — no Electron, no web view, no cross-platform shim. It feels like a Mac app because it is one, down to the toolbar and the menu bar.</p>
-      </article>
+            <!-- Three more features -->
+            <div class="anim-grid" style="margin-top: 32px;">
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9 1.5v3M15 1.5v3M9 19.5v3M15 19.5v3M1.5 9h3M1.5 15h3M19.5 9h3M19.5 15h3"/><path d="M10 10h4v4h-4z"/></svg></span>
-        <h3>On-device intelligence</h3>
-        <p>Draft search rides Apple's <strong>NaturalLanguage</strong> framework — tokenization, lemmatization, and <strong>NLContextualEmbedding</strong> for true semantic recall — plus a hand-tuned ensemble ranker. Advanced Swift, running entirely on your Mac.</p>
-      </article>
+                <!-- Minimap — scrolling document -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="mini2">
+                            <div class="m2-doc">
+                                <div class="m2-line"></div>
+                                <div class="m2-line"></div>
+                                <div class="m2-line"></div>
+                                <div class="m2-line"></div>
+                                <div class="m2-line"></div>
+                                <div class="m2-line"></div>
+                                <div class="m2-line"></div>
+                                <div class="m2-line"></div>
+                                <div class="m2-line"></div>
+                            </div>
+                            <div class="m2-map">
+                                <div class="m2-tiny"></div>
+                                <div class="m2-tiny"></div>
+                                <div class="m2-tiny"></div>
+                                <div class="m2-tiny"></div>
+                                <div class="m2-tiny"></div>
+                                <div class="m2-tiny"></div>
+                                <div class="m2-tiny"></div>
+                                <div class="m2-tiny"></div>
+                                <div class="m2-tiny"></div>
+                                <div class="m2-tiny"></div>
+                            </div>
+                            <div class="m2-view"></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Minimap</div>
+                    <div class="anim-sub">A scaled overview on the right edge that keeps pace as you scroll.</div>
+                </div>
 
-      <article class="card reveal">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7l7-4Z"/><path d="M9 12h6M12 9v6"/></svg></span>
-        <h3>Built for the platform</h3>
-        <p>Native <strong>TextKit</strong> rendering, <strong>tree-sitter</strong> highlighting, and <strong>Swift concurrency</strong> (actors) under the hood — fast, memory-safe, and at home on macOS&nbsp;26.</p>
-      </article>
-    </div>
-  </section>
+                <!-- Reformat — minified unfolds -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="reformat2">
+                            <div class="rf2-line"></div>
+                            <div class="rf2-line"></div>
+                            <div class="rf2-line"></div>
+                            <div class="rf2-line"></div>
+                            <div class="rf2-line"></div>
+                            <i class="fa-solid fa-align-left rf2-wand"></i>
+                        </div>
+                    </div>
+                    <div class="anim-title">Reformat Code</div>
+                    <div class="anim-sub">Ctrl+Opt+F unfolds a minified blob into clean lines. One undo.</div>
+                </div>
 
-  <!-- ---------- open source ---------- -->
-  <section class="block" id="open">
-    <div class="sec-head">
-      <span class="kicker">100% open source</span>
-      <h2>Yours to build on</h2>
-      <p>Built on <a class="ilink" href="https://coteditor.com">CotEditor</a>'s mature foundation, then re-focused: stock themes and low-value menus stripped out, six tree-sitter grammars dropped (−34&nbsp;MB), and a whole draft-centric workflow added on top. Apache-2.0 — clone it, compile it, ship your own features in an afternoon.</p>
-    </div>
+                <!-- Favorites popover -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="fav">
+                            <div class="fav-icon"><i class="fa-solid fa-star"></i></div>
+                            <div class="fav-pop">
+                                <div class="fav-row"><i class="fa-solid fa-star fav-star"></i><span class="fav-line"></span></div>
+                                <div class="fav-row"><i class="fa-solid fa-star fav-star"></i><span class="fav-line"></span></div>
+                                <div class="fav-row"><i class="fa-solid fa-star fav-star"></i><span class="fav-line"></span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Menu-Bar Favorites</div>
+                    <div class="anim-sub">Favorites and recents a click away; drop a file on the icon to open it.</div>
+                </div>
 
-    <div class="os-grid">
-      <div class="os-card">
-        <div class="os-step">01 · Compile</div>
-        <h3>One command to build</h3>
-        <p>No developer account, no Homebrew dependency, no ceremony. The script builds, ad-hoc signs, and launches.</p>
-        <code><span class="c">$</span> ./build_app.sh --debug</code>
-      </div>
+            </div>
+        </div>
+    </section>
 
-      <div class="os-card">
-        <div class="os-step">02 · Extend</div>
-        <h3>Easy to add a feature</h3>
-        <p>Every feature starts as a <strong>PRP</strong> — a short proposal that leads with the experience, then the steps. Drop a new Swift file under <code>Sources/</code> and Xcode auto-compiles it; no project edits.</p>
-        <code><span class="c">PRP/</span>29.PRP-Paste-To-Draft.md</code>
-      </div>
+    <!-- FEATURES -->
+    <section id="features">
+        <div class="container">
+            <div class="section-head">
+                <h2>Built for the way you actually write code.</h2>
+                <p>Every change from CotEditor earns its place — and nothing that doesn't fit gets to stay.</p>
+            </div>
+            <div class="features-grid">
 
-      <div class="os-card">
-        <div class="os-step">03 · Vibe-code</div>
-        <h3>Build features by chatting</h3>
-        <p>The built-in AI chat and agentic editor let you describe a change and watch Claude implement it inline — with change markers and a single undo. Plan, code, and review without leaving the app.</p>
-        <code><span class="c">⌘</span> open the AI panel → describe it → ship</code>
-      </div>
-    </div>
-  </section>
+                <div class="feature-card">
+                    <div class="feature-icon"><i class="fa-solid fa-robot"></i></div>
+                    <h3>AI chat, built in</h3>
+                    <p>A Claude chat panel lives in the inspector, backed by the local Claude Code CLI. Ask, refactor, and edit in-buffer with visible tool activity and one-step undo.</p>
+                </div>
 
-  <!-- ---------- privacy ---------- -->
-  <section class="block" id="private">
-    <div class="strip">
-      <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.5 3 8 7 9 4-1 7-4.5 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
-      <div class="txt">
-        <h3>Private by design</h3>
-        <p>Your drafts hold credentials, tokens, and internal URLs — so they never leave the machine. They live in <code>~/.local/CodeDraft</code> as plain, greppable text, and every search signal — ranking, typo-matching, and semantic embeddings — runs <strong>fully on-device</strong>. No network, no telemetry.</p>
-      </div>
-    </div>
-  </section>
+                <div class="feature-card">
+                    <div class="feature-icon"><i class="fa-solid fa-moon"></i></div>
+                    <h3>Twelve dark themes</h3>
+                    <p>Black Magic Forest, Future Neon, LSD Harmonic, Sand and Sun and more — all sharing one calm dark background. The stock themes are gone.</p>
+                </div>
 
-  <footer>
-    <a class="brand" href="#top"><span class="pill">DRAFT</span><span class="name">CodeDraft</span></a>
-    <span class="spacer"></span>
-    <p>A personal fork of <a class="ilink" href="https://coteditor.com">CotEditor</a> · Apache-2.0 · macOS 26+</p>
-    <a href="https://github.com/coteditor/CotEditor">GitHub ↗</a>
-  </footer>
+                <div class="feature-card">
+                    <div class="feature-icon"><i class="fa-solid fa-play"></i></div>
+                    <h3>One play button</h3>
+                    <p>Run scripts in a terminal with the interpreter auto-detected, reopen office docs in their native app, or open anything else in its default app — always saving first.</p>
+                </div>
 
-</div>
+                <div class="feature-card">
+                    <div class="feature-icon"><i class="fa-solid fa-magnifying-glass"></i></div>
+                    <h3>Inline find &amp; replace</h3>
+                    <p>A VS Code-style bar with match count, regex, whole-word, case-preserving replace, and search across every open document. Replace All undoes in one step.</p>
+                </div>
 
-<script>
-  (function () {
-    var btn = document.getElementById('themeToggle');
-    btn.addEventListener('click', function () {
-      var dark = document.documentElement.classList.toggle('dark');
-      try { localStorage.setItem('cd-theme', dark ? 'dark' : 'light'); } catch (e) {}
-    });
-  })();
-</script>
+                <div class="feature-card">
+                    <div class="feature-icon"><i class="fa-solid fa-i-cursor"></i></div>
+                    <h3>Multi-cursor</h3>
+                    <p>Cmd+D adds the next match as a new cursor, Cmd+Shift+L selects them all. Edit dozens of occurrences at once, just like the editors you already know.</p>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon"><i class="fa-solid fa-box-archive"></i></div>
+                    <h3>Open anything</h3>
+                    <p>Drop a zip, deb, jar, pdf, docx, xlsx or epub and it extracts and opens as a project. Office and PDF files convert straight to readable text and CSV.</p>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon"><i class="fa-solid fa-map"></i></div>
+                    <h3>Minimap &amp; grid</h3>
+                    <p>A scaled document overview rides the right edge, with an optional theme-colored graph-paper grid. Both there when you want them, gone when you don't.</p>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+                    <h3>Reformat in one step</h3>
+                    <p>Ctrl+Opt+F beautifies the current file, routed by language — native XML/JSON, prettier, php-cs-fixer, clang-format, gofmt, rustfmt, black. One undo.</p>
+                </div>
+
+                <div class="feature-card">
+                    <div class="feature-icon"><i class="fa-solid fa-feather"></i></div>
+                    <h3>Stays out of the way</h3>
+                    <p>Roughly 10,000 lines removed — scripts, print, the legacy find window, donation code. Above ~4 MB, highlighting steps aside so typing stays smooth.</p>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- THEMES -->
+    <section id="themes">
+        <div class="container">
+            <div class="section-head">
+                <h2>Twelve shades of dark.</h2>
+                <p>UI controls — buttons, toggles, sliders, focus rings — pick up the active theme's accent instead of the macOS default.</p>
+            </div>
+            <div class="themes">
+                <span class="theme-chip" style="background: linear-gradient(135deg,#0b3d2e,#14b87a)">Black Magic Forest</span>
+                <span class="theme-chip" style="background: linear-gradient(135deg,#1a0b3d,#e84cff)">Future Neon</span>
+                <span class="theme-chip" style="background: linear-gradient(135deg,#3d0b2e,#ff4c8b)">LSD Harmonic</span>
+                <span class="theme-chip" style="background: linear-gradient(135deg,#3d2a0b,#e6a01a)">Sand and Sun</span>
+                <span class="theme-chip" style="background: linear-gradient(135deg,#0b2a3d,#1a9ee6)">Deep Tide</span>
+                <span class="theme-chip" style="background: var(--brand-grad)">+ eight more</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- STATS -->
+    <section id="stats">
+        <div class="container">
+            <div class="stats">
+                <div class="stats-row">
+                    <div>
+                        <div class="stat-number">12</div>
+                        <div class="stat-label">Dark themes</div>
+                    </div>
+                    <div>
+                        <div class="stat-number">~10k</div>
+                        <div class="stat-label">Lines removed</div>
+                    </div>
+                    <div>
+                        <div class="stat-number">16</div>
+                        <div class="stat-label">Tree-sitter grammars</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- DOWNLOAD -->
+    <section id="download">
+        <div class="container">
+            <div class="section-head">
+                <h2>Build it in two commands.</h2>
+                <p>Clone the fork, run the script, and CodeDraft launches itself. No developer account needed — local builds are ad-hoc signed.</p>
+            </div>
+            <div class="hero-actions">
+                <a class="btn btn-primary" href="https://github.com/coteditor/CotEditor"><i class="fa-brands fa-github"></i> Get the source</a>
+                <a class="btn btn-ghost" href="#features"><i class="fa-solid fa-book"></i> Read the features</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- FOOTER -->
+    <footer>
+        <div class="footer-inner">
+            <div>
+                <div class="footer-brand">
+                    <img src="app-icon.png" alt="CodeDraft icon">
+                    CodeDraft
+                </div>
+                <p class="footer-tag">A dark macOS text editor, forked from CotEditor. Personal, focused, fast.</p>
+            </div>
+            <div class="footer-cols">
+                <div class="footer-col">
+                    <h4>Product</h4>
+                    <a href="#features">Features</a>
+                    <a href="#themes">Themes</a>
+                    <a href="#download">Download</a>
+                </div>
+                <div class="footer-col">
+                    <h4>Resources</h4>
+                    <a href="FEATURES.md">Feature reference</a>
+                    <a href="FONTS.md">Fonts</a>
+                    <a href="README.md">Read me</a>
+                </div>
+                <div class="footer-col">
+                    <h4>Origin</h4>
+                    <a href="https://github.com/coteditor/CotEditor">CotEditor</a>
+                    <a href="LICENSE">License (Apache 2.0)</a>
+                    <a href="NOTICE">Notice</a>
+                </div>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            CodeDraft is a personal fork of CotEditor, distributed under the Apache License 2.0.<br>
+            Not affiliated with or endorsed by the CotEditor project.
+        </div>
+    </footer>
+
 </body>
 </html>
