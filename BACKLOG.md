@@ -73,6 +73,13 @@ The inconsistent-line-ending alert now lets the user pick the target style per d
 - **Preferred (#2): project default** — store a preferred line ending per folder (e.g. on the `DirectoryDocument` / a `.codedraft` marker or xattr) that new and edited files in that project adopt automatically. Non-destructive; matches how a website builder targeting a Linux server wants LF everywhere, while a Mac-app project can keep its own default.
 - **Alternative (#1): one-time bulk convert** — a "Apply to all files in this folder" checkbox that walks the `DirectoryDocument` and converts every *text* file's endings (skip binaries + already-open docs, batched undo). Powerful but rewrites many files at once; offer as an explicit "Normalize all files in folder…" command rather than a default.
 
+## Change markers — inline peek of deleted lines (PRP #28 follow-up)
+Clicking a **deletion wedge** (red marker) already shows the removed text in the revert popover ("Removed lines" + code box + Revert). The popover is well-designed and stays. What's missing: actually **seeing the deleted line(s) in the code, in place**, the way modified lines support "Show Original" inline. Deleted lines aren't in the buffer, so revealing them inline means rendering **phantom lines** at the deletion point that push the following content down — which TextKit 1 can't do without mutating the text storage.
+- **Approach A — temporary buffer insert:** on peek, insert the removed text as a real (specially-attributed, non-undoable, ignored-by-the-tracker) edit; remove it on dismiss. Hacky; risks polluting undo / autosave / the diff baseline.
+- **Approach B — overlay strip:** draw the removed line(s) as a floating, theme-styled overlay anchored at the wedge boundary (no layout shift). Doesn't push content, but reads as a tooltip-in-the-margin rather than a true inline diff.
+- **Approach C — expand-in-place via a second layout manager / TextKit 2** — most correct, most work.
+Decide A vs B vs C, then wire the wedge click (and/or a hover) to toggle the peek, reusing `ChangeMarkerRevertView`'s visual language. Until then, the popover covers viewing + reverting deletions.
+
 ## General "make app premium" pass
 Global code quality and UX review. Remove rough edges, tighten interactions, polish animations and transitions.
 

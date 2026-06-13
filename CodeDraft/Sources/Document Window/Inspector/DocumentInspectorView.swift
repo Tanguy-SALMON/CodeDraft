@@ -71,6 +71,10 @@ private struct ChatSession: Identifiable {
     var index: Int
     var label: String { "Chat \(self.index)" }
     var messages: [ChatMessage]
+    /// Best-effort usage snapshot for this session (context fill + accumulated cost), updated
+    /// at the end of each turn. `nil` until the first turn completes. (`= nil` keeps it out of
+    /// the synthesized memberwise init, so existing `ChatSession(index:messages:)` calls compile.)
+    var usage: ClaudeUsage? = nil
     let service = ClaudeService()
 }
 
@@ -156,7 +160,7 @@ struct DocumentInspectorView: View, HostedPaneView {
 
             Divider()
 
-            InputArea(draft: self.$draft, onSend: self.send, isWaiting: self.isWaiting)
+            InputArea(draft: self.$draft, onSend: self.send, isWaiting: self.isWaiting, usage: self.currentSession.usage)
         }
         .themeBackground()
         .themeAccentTint()
@@ -238,6 +242,13 @@ struct DocumentInspectorView: View, HostedPaneView {
                             self.sessions[sIdx].messages[mIdx].toolResult = resultSummary
                             self.sessions[sIdx].messages[mIdx].isToolError = isError
                         }
+
+                    case .usage(let turnUsage):
+                        // Context fill is the latest snapshot; cost accumulates across the session's turns.
+                        var merged = turnUsage
+                        let priorCost = self.sessions[sIdx].usage?.costUSD ?? 0
+                        merged.costUSD = priorCost + (turnUsage.costUSD ?? 0)
+                        self.sessions[sIdx].usage = merged
 
                     case .done:
                         self.isWaiting = false
@@ -794,6 +805,7 @@ private struct InputArea: View {
     @Binding var draft: String
     let onSend: () -> Void
     var isWaiting: Bool = false
+    var usage: ClaudeUsage? = nil
 
     @FocusState private var isFocused: Bool
     @State private var isExpanded = false
@@ -919,8 +931,138 @@ private struct InputArea: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 10)
             .padding(.top, 6)  // let the field border breathe above the toolbar row
-            .padding(.bottom, 8)
+            .padding(.bottom, self.showsStatusLine ? 2 : 8)
+
+            // A glanceable, best-effort readout of context-window fill + session cost, sitting
+            // quietly beneath the input. Hidden until there's something to show.
+            if self.showsStatusLine {
+                ContextStatusLine(usage: self.usage, isWaiting: self.isWaiting)
+            }
         }
+    }
+
+
+    /// Show the status line once a turn is (or has been) underway — i.e. while waiting, or after
+    /// the first usage snapshot lands. Keeps the resting, never-used panel uncluttered.
+    private var showsStatusLine: Bool { self.isWaiting || self.usage != nil }
+}
+
+
+// MARK: - Context Status Line
+
+/// A compact, muted one-line readout under the chat input: a mini context-fill gauge, the
+/// `ctx 48k / 200k · 24%` figure, and the accumulated session cost. Best-effort and lazy — it
+/// refreshes at the end of each turn and shows a small spinner while a turn is in flight.
+private struct ContextStatusLine: View {
+
+    let usage: ClaudeUsage?
+    var isWaiting: Bool = false
+
+    @AppStorage(.theme) private var themeName: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var pulse = false
+
+    private var accent: Color {
+        Color(nsColor: ((try? ThemeManager.shared.setting(name: self.themeName)) ?? Theme()).effectiveAccentColor)
+    }
+
+
+    var body: some View {
+
+        HStack(spacing: 7) {
+            self.gauge
+
+            Text(self.label)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .contentTransition(.numericText())
+                .animation(.easeOut(duration: 0.25), value: self.usage?.contextTokens)
+
+            Spacer(minLength: 4)
+
+            if let cost = self.usage?.costUSD, cost > 0 {
+                Text(self.costLabel(cost))
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.25), value: cost)
+            }
+
+            if self.isWaiting {
+                ProgressView()
+                    .controlSize(.mini)
+                    .scaleEffect(0.66)
+                    .frame(width: 12, height: 12)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 7)
+        .opacity(self.isWaiting ? 0.6 : 1)
+        .animation(.easeInOut(duration: 0.2), value: self.isWaiting)
+        .help(self.tooltip)
+    }
+
+
+    /// A 34pt fill bar; while waiting it gently pulses to read as "updating".
+    private var gauge: some View {
+
+        let fraction = self.usage?.fraction ?? 0
+
+        return ZStack(alignment: .leading) {
+            Capsule()
+                .fill(Color.primary.opacity(0.1))
+                .frame(width: 34, height: 4)
+            Capsule()
+                .fill(self.accent.opacity(self.isWaiting ? (self.pulse ? 0.4 : 0.85) : 0.85))
+                .frame(width: max(2, 34 * fraction), height: 4)
+                .animation(.easeOut(duration: 0.4), value: fraction)
+        }
+        .onChange(of: self.isWaiting) { _, waiting in
+            guard !self.reduceMotion else { return }
+            if waiting {
+                withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { self.pulse = true }
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) { self.pulse = false }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+
+    private var label: String {
+
+        guard let usage = self.usage else { return "updating context…" }
+        let percent = Int((usage.fraction * 100).rounded())
+        return "ctx \(Self.tokens(usage.contextTokens)) / \(Self.tokens(usage.contextWindow)) · \(percent)%"
+    }
+
+
+    private var tooltip: String {
+
+        guard let usage = self.usage else { return "Measuring context usage…" }
+        var lines = [
+            "Context: \(usage.contextTokens.formatted()) / \(usage.contextWindow.formatted()) tokens (\(Int((usage.fraction * 100).rounded()))%)"
+        ]
+        if let model = usage.model { lines.append("Model: \(model)") }
+        if let cost = usage.costUSD, cost > 0 { lines.append("Session cost: \(self.costLabel(cost))") }
+        lines.append("Best-effort, updated after each turn.")
+        return lines.joined(separator: "\n")
+    }
+
+
+    private func costLabel(_ cost: Double) -> String {
+        cost >= 1 ? String(format: "$%.2f", cost) : String(format: "$%.3f", cost)
+    }
+
+
+    /// Compact token count: `512`, `48k`, `1.0M`.
+    private static func tokens(_ count: Int) -> String {
+        if count >= 1_000_000 { return String(format: "%.1fM", Double(count) / 1_000_000) }
+        if count >= 1_000 { return "\(Int((Double(count) / 1_000).rounded()))k" }
+        return "\(count)"
     }
 }
 

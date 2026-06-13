@@ -32,8 +32,38 @@ enum ClaudeEvent: Sendable {
     case delta(String)            // append this text fragment to the in-progress assistant message
     case toolStarted(id: String, name: String, summary: String, filePath: String?)  // Claude invoked a tool
     case toolFinished(id: String, resultSummary: String, isError: Bool)              // a tool returned
+    case usage(ClaudeUsage)       // best-effort token/cost snapshot, parsed from the result event
     case done(sessionID: String)  // turn finished successfully
     case failed(String)           // user-facing error string
+}
+
+
+// MARK: - ClaudeUsage
+
+/// A best-effort snapshot of session usage, parsed from the CLI's terminal `result` event.
+///
+/// `contextTokens` sums the turn's input, cache-read, cache-creation and output tokens — because
+/// the session is resumed each turn, that total tracks how full the context window currently is.
+/// `costUSD` is this turn's cost; the chat view accumulates it into a session total.
+struct ClaudeUsage: Sendable, Equatable {
+
+    /// Approximate tokens occupying the context window after this turn.
+    var contextTokens: Int
+
+    /// The model's context-window size (best-effort; 200k default, 1M when the id flags it).
+    var contextWindow: Int
+
+    /// Cost in USD reported for this turn, if any.
+    var costUSD: Double?
+
+    /// A short, human display name for the model used (e.g. "Sonnet"), if known.
+    var model: String?
+
+    /// Fraction of the context window in use, clamped to `0...1`.
+    var fraction: Double {
+        guard self.contextWindow > 0 else { return 0 }
+        return min(1, max(0, Double(self.contextTokens) / Double(self.contextWindow)))
+    }
 }
 
 // MARK: - ClaudeService
@@ -230,6 +260,11 @@ actor ClaudeService {
                     continuation.yield(.delta(text))
 
                 case "result":
+                    // Surface a best-effort usage snapshot before the terminal event so the
+                    // context status line can update at the end of the turn.
+                    if let usage = Self.parseUsage(obj) {
+                        continuation.yield(.usage(usage))
+                    }
                     let isError = obj["is_error"] as? Bool ?? false
                     if isError {
                         let message = obj["result"] as? String ?? "Claude returned an error"
@@ -314,6 +349,54 @@ actor ClaudeService {
 
         continuation.finish()
     }
+
+    // MARK: - Usage parsing
+
+    /// Extracts a best-effort `ClaudeUsage` from a `result` event, or `nil` when no token data is present.
+    private static func parseUsage(_ obj: [String: Any]) -> ClaudeUsage? {
+
+        guard let usage = obj["usage"] as? [String: Any] else { return nil }
+
+        let input = usage["input_tokens"] as? Int ?? 0
+        let cacheCreate = usage["cache_creation_input_tokens"] as? Int ?? 0
+        let cacheRead = usage["cache_read_input_tokens"] as? Int ?? 0
+        let output = usage["output_tokens"] as? Int ?? 0
+        let contextTokens = input + cacheCreate + cacheRead + output
+        guard contextTokens > 0 else { return nil }
+
+        let cost = obj["total_cost_usd"] as? Double
+        // `modelUsage` is keyed by the full model id; any one key identifies the model used.
+        let modelID = (obj["modelUsage"] as? [String: Any])?.keys.min()
+            ?? (obj["model"] as? String)
+
+        return ClaudeUsage(
+            contextTokens: contextTokens,
+            contextWindow: Self.contextWindow(forModel: modelID),
+            costUSD: cost,
+            model: Self.shortModelName(modelID)
+        )
+    }
+
+
+    /// The context-window size for a model id — 1M when the id flags the long-context variant,
+    /// otherwise the 200k standard. Best-effort; the status line is explicitly approximate.
+    private static func contextWindow(forModel model: String?) -> Int {
+
+        guard let model = model?.lowercased() else { return 200_000 }
+        return model.contains("[1m]") || model.contains("-1m") ? 1_000_000 : 200_000
+    }
+
+
+    /// A short, human-friendly model name ("Opus" / "Sonnet" / "Haiku"), or the raw id when unknown.
+    private static func shortModelName(_ model: String?) -> String? {
+
+        guard let model = model?.lowercased() else { return nil }
+        if model.contains("opus") { return "Opus" }
+        if model.contains("sonnet") { return "Sonnet" }
+        if model.contains("haiku") { return "Haiku" }
+        return model
+    }
+
 
     // MARK: - Tool formatting
 

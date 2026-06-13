@@ -1,5 +1,12 @@
 # Done
 
+## AI Chat — live context-window status line (PRP #20 follow-up)
+A small, muted status line under the chat input shows the live session state — **context-window fill** (`ctx 48k / 200k · 24%`) with a mini gauge, plus the **accumulated session cost** — refreshed at the end of each turn, with a spinner + dimmed gauge-pulse while a turn is in flight.
+- **Real data, not estimates** — `ClaudeService` parses the CLI's terminal `result` event: `usage` (input + cache-creation + cache-read + output tokens ≈ current context fill, since the session is resumed each turn), `total_cost_usd`, and the model id from `modelUsage`. Surfaced as a new `.usage(ClaudeUsage)` stream event.
+- **Best-effort + graceful** — context window is 200k by default (1M when the model id flags it); if the CLI omits `usage`, no event fires and the line simply stays hidden. Cost accumulates across the session's turns; context fill is the latest snapshot.
+- **Premium, unobtrusive** — `ContextStatusLine` (10 pt monospaced, tertiary): a 34 pt theme-accent fill bar, `numericText` content transitions on the figures, a tooltip with exact tokens/model/cost, and a `reduceMotion`-aware pulse. Hidden on a never-used panel; appears once a turn starts. Never shifts or steals focus from the input.
+- Files: `ClaudeService.swift` (+`ClaudeUsage`, usage parsing), `DocumentInspectorView.swift` (per-session `usage`, `ContextStatusLine`).
+
 ## PRP #29 — Paste-to-Draft
 Pasting (or dropping) a code snippet into an **empty untitled** document turns it into a real, named, syntax-highlighted, runnable draft with zero clicks. The capture is detected in `EditorTextViewController.textView(_:shouldChangeTextIn:replacementString:)` — a size gate (≥40 chars or a real multi-line insertion) excludes ordinary typing, and an empty/whitespace-only before-state restricts it to fresh captures — then handed to `Document.captureSnippetIfNeeded()` on the next runloop hop.
 - **Auto-name** — `DraftNaming.slug(fromContent:)` (new, pure/Foundation) derives a Unix slug from the first non-shebang, non-blank line: lowercase, `[a-z0-9]` kept, everything else collapsed to single `-`, trimmed, capped at 60 on a `-` boundary, `"untitled"` fallback. Replaces the hard-coded `"untitled"` in `Document.draftTitle(for:)`, so the archive reads `fetch-the-user-profile-from-the-api`. The slug is recomputed each autosave tick but **unused after the first write** (the per-session `draftArchiveURL` is reused), so no rename churn.
