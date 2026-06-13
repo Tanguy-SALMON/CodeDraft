@@ -135,6 +135,16 @@
   .bm-hero { width: 104px; height: 104px; display: block; margin: 0 auto 24px; filter: drop-shadow(0 20px 38px color-mix(in srgb, var(--grad-bottom) 40%, transparent)); }
   @media (prefers-reduced-motion: no-preference) { .bm-hero { animation: floaty 6s ease-in-out infinite; } }
 
+  /* build signature — every version ships a fresh random gradient */
+  .signature { display: inline-flex; align-items: center; gap: 9px; margin-top: 22px;
+    font-family: var(--mono); font-size: 12px; color: var(--ink-dim);
+    background: var(--glass); border: 1px solid var(--hair); border-radius: 999px; padding: 7px 14px;
+    backdrop-filter: blur(10px); box-shadow: var(--shadow-sm); }
+  .signature .sw { width: 13px; height: 13px; border-radius: 5px; border: 1px solid var(--hair); }
+  .signature .sw.a { background: var(--grad-top); } .signature .sw.b { background: var(--grad-bottom); }
+  .signature .sig-hex { color: var(--ink); }
+  .signature .sig-cap { color: var(--ink-faint); }
+
   .brand-icon { width: 28px; height: 28px; display: block; filter: drop-shadow(0 2px 7px rgba(139,70,255,.3)); }
   .hero-icon { width: 104px; height: 104px; display: block; margin: 0 auto 24px; filter: drop-shadow(0 20px 38px rgba(139,70,255,.34)); }
   @media (prefers-reduced-motion: no-preference) {
@@ -639,6 +649,12 @@
       <span class="chip-stat"><b>0 clicks</b> paste → runnable</span>
       <span class="chip-stat"><b>~64k</b> lines of Swift</span>
     </div>
+
+    <div class="signature" title="Every build ships a unique random gradient">
+      <span class="sw a"></span><span class="sw b"></span>
+      <span class="sig-hex" id="sigHex">#000 → #000</span>
+      <span class="sig-cap">· this build's signature</span>
+    </div>
   </header>
 
   <section class="shot">
@@ -917,6 +933,11 @@
     <div class="faq-list">
 
       <details class="faq">
+        <summary><span class="q">Why does the app icon change colour?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="ans">It's a little feature: <strong>every build gets its own random gradient</strong> — a vivid two-tone picked at compile time, so each version has a unique <em>signature</em> colour. The exact same gradient drives the icon <em>and</em> this whole page (buttons, headline, background), kept in one source of truth, so they always match. The current build's signature is shown under the hero.</div>
+      </details>
+
+      <details class="faq">
         <summary><span class="q">Is CodeDraft free and open source?</span><svg class="pm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
         <div class="ans">Yes — completely. CodeDraft is <strong>open source</strong> (Apache-2.0, a fork of <a class="ilink" href="https://coteditor.com">CotEditor</a>) and a <strong>fully native Mac app</strong> (AppKit + SwiftUI, no Electron). There are <strong>no paid features, no add-ons, no subscriptions, and no in-app purchases</strong> — every feature is in the build. Clone it, compile it with one command, and ship your own changes.</div>
       </details>
@@ -988,6 +1009,16 @@
     var dark = document.documentElement.classList.toggle('dark');
     try { localStorage.setItem('cd-theme', dark ? 'dark' : 'light'); } catch (e) {}
   });
+
+  // Print this build's signature gradient (read live from the CSS vars).
+  (function () {
+    var el = document.getElementById('sigHex');
+    if (!el) return;
+    var cs = getComputedStyle(document.documentElement);
+    var top = cs.getPropertyValue('--grad-top').trim();
+    var bot = cs.getPropertyValue('--grad-bottom').trim();
+    if (top && bot) el.textContent = top + ' → ' + bot;
+  })();
 </script>
 </body>
 </html>
