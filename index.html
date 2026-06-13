@@ -310,6 +310,7 @@
     <a class="brand" href="#top"><span class="pill">DRAFT</span><span class="name">CodeDraft</span></a>
     <span class="spacer"></span>
     <a class="link" href="#features">Features</a>
+    <a class="link" href="#native">Native</a>
     <a class="link" href="#open">Open source</a>
     <a class="link" href="#private">Private</a>
     <button class="toggle" id="themeToggle" aria-label="Toggle light / dark theme" title="Toggle theme">
@@ -447,6 +448,35 @@
         <p>Vendored tree-sitter grammars trimmed of the dead weight, faster opens, and smoother typing — a slimmer editor that gets out of your way.</p>
       </article>
 
+    </div>
+  </section>
+
+  <!-- ---------- native / pure swift ---------- -->
+  <section class="block" id="native">
+    <div class="sec-head">
+      <span class="kicker">Native &amp; Swift</span>
+      <h2>Pure Swift, fully native</h2>
+      <p>~400 Swift files reworked and a dozen new features added on top of <a class="ilink" href="https://coteditor.com">CotEditor</a>'s ~64k-line core — no Electron, no web view, just AppKit, SwiftUI, and Apple's own frameworks.</p>
+    </div>
+
+    <div class="grid">
+      <article class="card reveal">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 8h18"/><path d="M8 21h8"/><path d="M12 18v3"/></svg></span>
+        <h3>100% native UI</h3>
+        <p>Every window, panel, and control is built in <strong>AppKit</strong> and <strong>SwiftUI</strong> — no Electron, no web view, no cross-platform shim. It feels like a Mac app because it is one, down to the toolbar and the menu bar.</p>
+      </article>
+
+      <article class="card reveal">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9 1.5v3M15 1.5v3M9 19.5v3M15 19.5v3M1.5 9h3M1.5 15h3M19.5 9h3M19.5 15h3"/><path d="M10 10h4v4h-4z"/></svg></span>
+        <h3>On-device intelligence</h3>
+        <p>Draft search rides Apple's <strong>NaturalLanguage</strong> framework — tokenization, lemmatization, and <strong>NLContextualEmbedding</strong> for true semantic recall — plus a hand-tuned ensemble ranker. Advanced Swift, running entirely on your Mac.</p>
+      </article>
+
+      <article class="card reveal">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7l7-4Z"/><path d="M9 12h6M12 9v6"/></svg></span>
+        <h3>Built for the platform</h3>
+        <p>Native <strong>TextKit</strong> rendering, <strong>tree-sitter</strong> highlighting, and <strong>Swift concurrency</strong> (actors) under the hood — fast, memory-safe, and at home on macOS&nbsp;26.</p>
+      </article>
     </div>
   </section>
 
