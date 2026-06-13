@@ -441,6 +441,36 @@
     -webkit-background-clip: text; background-clip: text; color: transparent; }
   .m-head .blk { color: var(--ink-faint); -webkit-text-fill-color: var(--ink-faint); }
 
+  /* ---------- mono · the Apple way (deeper) ---------- */
+  .mono-hero { text-align: center; padding: 26px 0 42px; }
+  .mono-hero .line { font-size: clamp(28px, 4.6vw, 48px); font-weight: 600; letter-spacing: -0.022em; color: var(--ink); }
+  .kine .swap { display: inline-block; height: 1.16em; line-height: 1.16em; overflow: hidden; vertical-align: bottom; }
+  .kine .swap ul { margin: 0; padding: 0; list-style: none; }
+  .kine .swap li { font-family: var(--mono); font-weight: 700; letter-spacing: -0.01em; height: 1.16em;
+    background: linear-gradient(120deg, var(--violet), var(--magenta), var(--amber));
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  @media (prefers-reduced-motion: no-preference) { .kine .swap ul { animation: rot 10s cubic-bezier(.76,0,.24,1) infinite; } }
+  @keyframes rot { 0%,16%{transform:translateY(0)} 20%,40%{transform:translateY(-1.16em)} 44%,64%{transform:translateY(-2.32em)} 68%,88%{transform:translateY(-3.48em)} 92%,100%{transform:translateY(-4.64em)} }
+
+  .codepanel { max-width: 720px; margin: 0 auto; border-radius: 18px; overflow: hidden;
+    background: var(--glass-2); border: 1px solid var(--hair); box-shadow: var(--shadow); backdrop-filter: blur(16px) saturate(150%); }
+  .codepanel .head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--hair); }
+  .codepanel .head i { width: 11px; height: 11px; border-radius: 50%; }
+  .codepanel .head i:nth-child(1){background:#ff5f57}.codepanel .head i:nth-child(2){background:#febc2e}.codepanel .head i:nth-child(3){background:#28c840}
+  .codepanel .head .fn { font-family: var(--mono); font-size: 12px; color: var(--ink-faint); margin-left: 8px; }
+  .code-body { font-family: var(--mono); font-size: 13.5px; line-height: 2.05; padding: 12px 0; }
+  .code-body .cl { display: grid; grid-template-columns: 46px 1fr; align-items: center; padding: 0 16px; position: relative; }
+  .code-body .cl .gut { color: var(--ink-faint); opacity: .55; text-align: right; padding-right: 16px; user-select: none; }
+  .code-body .cl .src { white-space: pre; overflow-x: auto; }
+  .code-body .cl.hi { background: linear-gradient(90deg, rgba(139,70,255,.10), transparent 82%); box-shadow: inset 2px 0 0 var(--violet); }
+  .tok-kw { color: var(--violet); } .tok-fn { color: var(--magenta); }
+  .tok-str { color: #2e8f6c; } html.dark .tok-str { color: #6fd3aa; }
+  .tok-com { color: var(--ink-faint); font-style: italic; } .tok-id { color: var(--ink); }
+  .code-body .note { position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+    font-family: var(--mono); font-size: 11px; color: var(--accent-soft);
+    background: var(--glass); border: 1px solid rgba(139,70,255,.32); border-radius: 999px; padding: 4px 10px; box-shadow: var(--shadow-sm); white-space: nowrap; }
+  @media (max-width: 560px) { .code-body .note { display: none; } }
+
   /* ---------- monospace tests · round 2 ---------- */
   .diff { font-family: var(--mono); font-size: 12.5px; line-height: 1.7; border: 1px solid var(--hair); border-radius: 12px; overflow: hidden; }
   .diff > div { padding: 3px 13px; }
@@ -646,6 +676,30 @@
         <p>The Claude Code CLI, embedded in the inspector — chat, run, and edit without leaving the editor.</p>
       </div>
     </article>
+
+    <!-- mono · the Apple way (deeper) -->
+    <div class="lab-sub"><h3>Type · the Apple way</h3></div>
+    <p class="lab-note">Fewer, bigger moments — mono as the <em>voice</em> of the product: a line that thinks, and code shown the way Apple shows code.</p>
+
+    <div class="mono-hero">
+      <div class="line kine">Find a draft by
+        <span class="swap"><ul>
+          <li>meaning</li><li>name</li><li>a typo</li><li>a vibe</li><li>meaning</li>
+        </ul></span>
+      </div>
+    </div>
+
+    <div class="codepanel">
+      <div class="head"><i></i><i></i><i></i><span class="fn">Document.swift</span></div>
+      <div class="code-body">
+        <div class="cl"><span class="gut">1</span><span class="src"><span class="tok-com">// Paste-to-Draft — zero clicks</span></span></div>
+        <div class="cl"><span class="gut">2</span><span class="src"><span class="tok-kw">func</span> <span class="tok-fn">captureSnippetIfNeeded</span>() {</span></div>
+        <div class="cl hi"><span class="gut">3</span><span class="src">    <span class="tok-kw">let</span> lang = <span class="tok-id">DraftLanguageGuesser</span>.<span class="tok-fn">guess</span>(content)</span><span class="note">language detected on paste</span></div>
+        <div class="cl"><span class="gut">4</span><span class="src">    <span class="tok-fn">setSyntax</span>(name: lang)</span></div>
+        <div class="cl hi"><span class="gut">5</span><span class="src">    <span class="tok-fn">flushDraftNow</span>()</span><span class="note">named · saved · runnable</span></div>
+        <div class="cl"><span class="gut">6</span><span class="src">}</span></div>
+      </div>
+    </div>
 
     <!-- monospace typography tests -->
     <div class="lab-sub"><h3>Type · monospace tests</h3></div>
