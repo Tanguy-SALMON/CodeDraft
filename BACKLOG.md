@@ -85,3 +85,13 @@ Global code quality and UX review. Remove rough edges, tighten interactions, pol
 
 ## SIMPLIFY — full codebase decomplexification
 Systematic pass: remove unnecessary try/catch, remove dead fallbacks, simplify error handling, apply KISS throughout. Use fast sub-agents per module.
+
+## Module / plugin system — let anyone create & deploy a module (needs design)
+Open the app up so **anyone can build a module/extension**, not just people who can compile a macOS app. The hard part is the architecture — how a module plugs in at runtime — so this stays in backlog as a **thinking item**; decide the mechanism later.
+1. **Easy authoring** — a **prompt/guided system** that explains, step by step, how to create a module and what it can hook into; the user describes what they want and gets a working module scaffold. No Xcode knowledge required.
+2. **Easy packaging & deploy** — a one-step way to **pack a finished module into a shareable bundle** and install it, so modules move between users without recompiling the app.
+3. **Claude builds modules internally** — the AI chat panel (PRP #20) could **author a module on the user's behalf, in the running app**, for users who can't compile anything — generate it, pack it, load it live.
+4. **Runtime loading** — the app must load modules **without a rebuild** (a compiled-binary user never touches Xcode). Open question: how do modules attach given the current architecture?
+   - Options to weigh later: **scripting** (JS/Lua/Python sandbox), **declarative manifests** (JSON/YAML describing menus, commands, syntax, runners), **out-of-process helpers** the app talks to, or **dynamically-loaded bundles**. Each trades off power vs. safety vs. how much native surface a module can reach.
+
+Goal: a real extension story — author by prompt, pack in one step, install without compiling, and let Claude create modules in-app. **Architecture is undecided; revisit and design before building.**

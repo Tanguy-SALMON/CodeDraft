@@ -566,7 +566,6 @@ private extension NSToolbarItem.Identifier {
     static let find = Self(Self.prefix + "find")
     static let share = Self(Self.prefix + "share")
     static let runner = Self(Self.prefix + "runner")
-    static let reformat = Self(Self.prefix + "reformat")
     static let draftSearch = Self(Self.prefix + "draftSearch")
 }
 
@@ -600,7 +599,6 @@ extension DocumentWindowController: NSToolbarDelegate {
         return directoryIdentifiers + [
             .syntax,
             .runner,
-            .reformat,
             .draftSearch,
             .inspectorTrackingSeparator,
             .flexibleSpace,
@@ -629,7 +627,6 @@ extension DocumentWindowController: NSToolbarDelegate {
             .fonts,
             .find,
             .runner,
-            .reformat,
             .draftSearch,
             .writingToolsItemIdentifier,
             .share,
@@ -962,26 +959,15 @@ extension DocumentWindowController: NSToolbarDelegate {
                 item.menu = self.buildRunnerMenu()
                 return item
 
-            case .reformat:
-                let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-                item.isBordered = true
-                item.label = String(localized: "Toolbar.reformat.label",
-                                    defaultValue: "Reformat", table: "Document")
-                item.toolTip = String(localized: "Toolbar.reformat.tooltip",
-                                      defaultValue: "Reformat (beautify) the whole document", table: "Document")
-                item.image = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: item.label)
-                item.action = #selector(EditorTextView.reformatCode)
-                item.autovalidates = true
-                return item
-
             case .draftSearch:
                 let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-                item.isBordered = false
+                item.isBordered = true
                 item.label = String(localized: "Toolbar.draftSearch.label",
                                     defaultValue: "Drafts", table: "Document")
                 item.toolTip = String(localized: "Toolbar.draftSearch.tooltip",
                                       defaultValue: "Search your drafts", table: "Document")
-                // A wide "DRAFT" wordmark button (the toolbar scales it to fit, keeping its aspect).
+                // The "DRAFT" wordmark wrapped in a standard bordered toolbar button,
+                // matching the run / inspector items beside it.
                 let draftButton = NSImage(named: "DraftButton")
                 draftButton?.accessibilityDescription = item.label
                 item.image = draftButton
