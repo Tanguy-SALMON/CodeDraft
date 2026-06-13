@@ -639,55 +639,6 @@
   @keyframes sonar { 0% { transform: scale(.86); opacity: .75; } 100% { transform: scale(1.42); opacity: 0; } }
   .ai-pulse:hover .wave, .ai-pulse:hover::after { animation-duration: 1.5s; }
 
-  /* ---- pulse family · more variations (all share the dark core + white glyph) ---- */
-
-  /* ripple — single-colour ring outlines bloom outward, one after another */
-  .ai-ripple .core { background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); }
-  .ai-ripple .rg { position: absolute; inset: 0; border-radius: 22px; border: 2.5px solid; z-index: 0; will-change: transform;
-    animation: rippleOut 3s ease-out infinite; }
-  .ai-ripple .rg:nth-child(1) { border-color: #ff5e7e; animation-delay: 0s; }
-  .ai-ripple .rg:nth-child(2) { border-color: #38bdf8; animation-delay: 1s; }
-  .ai-ripple .rg:nth-child(3) { border-color: #c97bf4; animation-delay: 2s; }
-  @keyframes rippleOut { 0% { transform: scale(.72); opacity: 0; } 14% { opacity: .9; } 100% { transform: scale(1.55); opacity: 0; } }
-  .ai-ripple:hover .rg { animation-duration: 1.6s; }
-
-  /* radar — a soft colour sweep rotates like a radar beam behind the glyph */
-  .ai-radar { overflow: hidden; background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); }
-  .ai-radar .sweep { position: absolute; inset: -12%; z-index: 0; will-change: transform;
-    background: conic-gradient(from 0deg, transparent 0deg 250deg, #38bdf833 300deg, #8b8bff88 340deg, #c97bf4 360deg);
-    animation: spinCW 2.6s linear infinite; }
-  .ai-radar .core { background: rgba(16,12,23,.46); backdrop-filter: blur(3px); }
-  .ai-radar .core svg { filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
-  .ai-radar:hover .sweep { animation-duration: 1.3s; }
-
-  /* echo — concentric rounded rings breathe opacity in sequence (steady, no travel) */
-  .ai-echo .core { background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); }
-  .ai-echo .ec { position: absolute; border: 2px solid; z-index: 0; animation: echoBreathe 2.4s ease-in-out infinite; }
-  .ai-echo .ec:nth-child(1) { inset: -4px;  border-radius: 24px; border-color: #ff5e7e; animation-delay: 0s; }
-  .ai-echo .ec:nth-child(2) { inset: -10px; border-radius: 28px; border-color: #ffd23e; animation-delay: .3s; }
-  .ai-echo .ec:nth-child(3) { inset: -16px; border-radius: 32px; border-color: #38bdf8; animation-delay: .6s; }
-  @keyframes echoBreathe { 0%,100% { opacity: .1; } 50% { opacity: .8; } }
-  .ai-echo:hover .ec { animation-duration: 1.2s; }
-
-  /* ping — crisp rainbow rings snap outward in turn (Tailwind-style ping) */
-  .ai-ping .core { background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); }
-  .ai-ping::after, .ai-ping::before { content: ""; position: absolute; inset: 0; border-radius: 22px; z-index: 0; border: 3px solid transparent;
-    background: var(--rb-conic); will-change: transform;
-    -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); mask-composite: exclude;
-    animation: pingOut 2.4s cubic-bezier(0,.45,.35,1) infinite; }
-  .ai-ping::before { animation-delay: 1.2s; }
-  @keyframes pingOut { 0% { transform: scale(.85); opacity: 1; } 80%,100% { transform: scale(1.6); opacity: 0; } }
-  .ai-ping:hover::after, .ai-ping:hover::before { animation-duration: 1.3s; }
-
-  /* beacon — a soft rainbow glow swells from the centre */
-  .ai-beacon .core { background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); }
-  .ai-beacon::after { content: ""; position: absolute; inset: -8px; border-radius: 28px; z-index: 0; will-change: transform;
-    background: radial-gradient(circle at 50% 50%, #c97bf4aa, #38bdf855 46%, transparent 70%);
-    animation: beaconPulse 2.8s ease-in-out infinite; }
-  @keyframes beaconPulse { 0%,100% { transform: scale(.8); opacity: .3; } 50% { transform: scale(1.15); opacity: .85; } }
-  .ai-beacon:hover::after { animation-duration: 1.5s; }
-
   /* take 5 — Segments: four colour arcs chase around a rounded square */
   .ai-seg .s { position: absolute; inset: 0; border-radius: 22px; border: 4px solid transparent; z-index: 1;
     animation: spinCW 2.4s cubic-bezier(.6,.1,.4,.9) infinite; }
@@ -723,8 +674,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .aicon .ring, .aicon .orbit, .aicon .wave, .aicon .s,
-    .ai-halo::after, .ai-pulse::after, .ai-sheen .core::after, .ai-breathe .gwrap, .ai-dots .od,
-    .ai-ripple .rg, .ai-radar .sweep, .ai-echo .ec, .ai-ping::after, .ai-ping::before, .ai-beacon::after { animation: none !important; }
+    .ai-halo::after, .ai-pulse::after, .ai-sheen .core::after, .ai-breathe .gwrap, .ai-dots .od { animation: none !important; }
   }
 
   /* ---------- entrance ---------- */
@@ -922,55 +872,6 @@
           <div class="core"><svg class="gwrap ai-grad" viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
         </div>
         <div class="cap">hue · breathe</div>
-      </div>
-
-    </div>
-
-    <!-- sonar pulse · variations -->
-    <div class="lab-sub"><h3>Sonar pulse · variations</h3></div>
-    <p class="lab-note">Five more ways the mark can pulse — same idea, different rhythm. Filled bloom, ring outlines, a radar sweep, a steady echo, a crisp ping, and a soft beacon glow.</p>
-    <div class="aicon-grid">
-
-      <div class="aicon-card">
-        <div class="aicon ai-pulse"><span class="wave"></span><span class="wave"></span>
-          <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">sonar (filled)</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="aicon ai-ripple"><span class="rg"></span><span class="rg"></span><span class="rg"></span>
-          <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">ripple rings</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="aicon ai-radar"><span class="sweep"></span>
-          <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">radar sweep</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="aicon ai-echo"><span class="ec"></span><span class="ec"></span><span class="ec"></span>
-          <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">echo</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="aicon ai-ping">
-          <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">ping</div>
-      </div>
-
-      <div class="aicon-card">
-        <div class="aicon ai-beacon">
-          <div class="core"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
-        </div>
-        <div class="cap">beacon glow</div>
       </div>
 
     </div>
