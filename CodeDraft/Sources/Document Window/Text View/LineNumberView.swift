@@ -304,8 +304,7 @@ final class LineNumberView: NSView {
             (textView.textStorage?.length ?? 0) <= Self.changeMarkerMaximumLength
         else { return }
 
-        let lineEnding = textView.lineEnding.string
-        let result = textView.changeTracker.result(current: textView.string, lineEnding: lineEnding)
+        let result = textView.changeMarkerResult()
         guard !result.isEmpty else { return }
 
         guard let range = textView.range(for: textView.visibleRect, withoutAdditionalLayout: true) else { return }
@@ -321,8 +320,13 @@ final class LineNumberView: NSView {
         var lastLineRect: NSRect?
         var lastLineNumber = 0
 
+        // `lineRect` is in text-container coordinates; lift it into the text view's own space by the
+        // container origin before converting to the gutter, so bars/wedges sit on the same baseline as
+        // the line numbers (which apply the very same `textContainerOrigin.y` offset).
+        let origin = textView.textContainerOrigin
+
         textView.enumerateLineFragments(in: range, options: []) { lineRect, lineNumber, _ in
-            let rect = self.convert(lineRect, from: textView)
+            let rect = self.convert(lineRect.offsetBy(dx: origin.x, dy: origin.y), from: textView)
             lastLineRect = rect
             lastLineNumber = lineNumber
 
@@ -357,15 +361,18 @@ final class LineNumberView: NSView {
         let depth = Self.changeMarkerBarWidth + 3
         let path = NSBezierPath()
 
-        if isRTL {  // gutter on the right, wedge points left toward the text
-            let edgeX = barX + Self.changeMarkerBarWidth
-            path.move(to: NSPoint(x: edgeX, y: y - halfHeight))
-            path.line(to: NSPoint(x: edgeX, y: y + halfHeight))
-            path.line(to: NSPoint(x: edgeX - depth, y: y))
-        } else {  // gutter on the left, wedge points right toward the text
-            path.move(to: NSPoint(x: barX, y: y - halfHeight))
-            path.line(to: NSPoint(x: barX, y: y + halfHeight))
-            path.line(to: NSPoint(x: barX + depth, y: y))
+        // Anchor the tip on the gutter's text-facing edge and extend the base inward, so the wedge
+        // always stays within the view's bounds (a tip past the edge gets clipped — truncated point).
+        if isRTL {  // gutter on the right, wedge points left toward the text (left edge)
+            let tipX = barX  // == 0
+            path.move(to: NSPoint(x: tipX + depth, y: y - halfHeight))
+            path.line(to: NSPoint(x: tipX + depth, y: y + halfHeight))
+            path.line(to: NSPoint(x: tipX, y: y))
+        } else {  // gutter on the left, wedge points right toward the text (right edge)
+            let tipX = barX + Self.changeMarkerBarWidth  // == bounds.width
+            path.move(to: NSPoint(x: tipX - depth, y: y - halfHeight))
+            path.line(to: NSPoint(x: tipX - depth, y: y + halfHeight))
+            path.line(to: NSPoint(x: tipX, y: y))
         }
 
         path.close()
@@ -663,7 +670,7 @@ extension LineNumberView {
         let index = textView.characterIndex(for: screenPoint)
         let lineNumber = textView.lineNumber(at: index)
 
-        let result = editorTextView.changeTracker.result(current: editorTextView.string, lineEnding: editorTextView.lineEnding.string)
+        let result = editorTextView.changeMarkerResult()
 
         let target: ChangeRevertTarget
         if let change = result.lineKinds[lineNumber] {

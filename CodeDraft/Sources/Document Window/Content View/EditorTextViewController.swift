@@ -226,6 +226,25 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                     textView.setNeedsDisplay(textView.visibleRect, avoidAdditionalLayout: true)
                 }
         )
+        self.observers.insert(
+            defaults.publisher(for: .highlightsManualEdits, initial: false)
+                .sink { [weak self] _ in
+                    self?.lineNumberView.needsDisplay = true
+                    guard let textView = self?.textView else { return }
+                    textView.setNeedsDisplay(textView.visibleRect, avoidAdditionalLayout: true)
+                }
+        )
+        // record manual edits as change markers by provenance (only when the user opted in) — runs
+        // synchronously with the edit so the AI-reconcile guard flag is still valid
+        self.observers.insert(
+            NotificationCenter.default.publisher(for: NSTextStorage.didProcessEditingNotification, object: self.textView.textStorage)
+                .sink { [weak self] notification in
+                    guard let storage = notification.object as? NSTextStorage,
+                          storage.editedMask.contains(.editedCharacters)
+                    else { return }
+                    self?.textView.recordManualEdit(editedRange: storage.editedRange, changeInLength: storage.changeInLength)
+                }
+        )
 
         // wire inline find bar
         self.textView.findBarRequestHandler = { [weak self] showReplace in
@@ -269,6 +288,8 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
     private func resetChangeMarkerBaseline() {
 
         self.textView.changeTracker.setBaseline(self.textView.string)
+        // saving/loading/reverting is a clean slate — drop any baked AI change markers too
+        self.textView.clearChangeMarkers()
         self.lineNumberView.needsDisplay = true
         self.textView.setNeedsDisplay(self.textView.visibleRect, avoidAdditionalLayout: true)
     }

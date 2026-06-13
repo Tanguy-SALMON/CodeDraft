@@ -38,6 +38,7 @@ struct WindowSettingsView: View {
     
     @AppStorage(.showLineNumbers) private var showLineNumbers
     @AppStorage(.showsChangeMarkers) private var showsChangeMarkers
+    @AppStorage(.highlightsManualEdits) private var highlightsManualEdits
     @AppStorage(.showInvisibles) private var showInvisibles
     @AppStorage(.showInvisibleNewLine) private var showInvisibleNewLine
     @AppStorage(.showInvisibleTab) private var showInvisibleTab
@@ -143,6 +144,12 @@ struct WindowSettingsView: View {
                     Toggle(String(localized: "Line numbers", table: "WindowSettings"), isOn: $showLineNumbers)
 
                     Toggle(String(localized: "Change markers", table: "WindowSettings"), isOn: $showsChangeMarkers)
+                    Toggle(String(localized: "Also highlight my own edits", table: "WindowSettings",
+                                  comment: "when off, change markers show only AI (Claude) edits"),
+                           isOn: $highlightsManualEdits)
+                        .controlSize(.small)
+                        .padding(.leading, 18)
+                        .disabled(!showsChangeMarkers)
 
                     Toggle(String(localized: "Invisible characters", table: "WindowSettings"), isOn: $showInvisibles)
                     Grid(alignment: .leading, horizontalSpacing: 20) {

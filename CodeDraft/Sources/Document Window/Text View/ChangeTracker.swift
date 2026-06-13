@@ -144,8 +144,19 @@ import Foundation
             let inserted = (currentIndex < currentCount) ? insertedCurrentOffsets.contains(currentIndex) : false
 
             if let removed, inserted {
-                // a removal aligned with an insertion → a modified line
-                result.lineKinds[currentIndex + 1] = LineChange(kind: .modified, oldText: removed)
+                // A coincident removal + insertion is a real *modification* only when the two lines
+                // are actually related. The minimal `CollectionDifference` often pairs an unrelated
+                // deleted line with a freshly-added one purely because they land at the same running
+                // index (e.g. a trailing baseline line consumed by an appended block). Labeling those
+                // "modified" mislabels an added line, hides the genuine deletion, and makes Show
+                // Original reveal nonsense — so split them into a clean deletion + addition instead.
+                if Self.linesAreRelated(removed, currentLines[currentIndex]) {
+                    result.lineKinds[currentIndex + 1] = LineChange(kind: .modified, oldText: removed)
+                } else {
+                    let key = currentIndex + 1
+                    result.deletions[key] = result.deletions[key].map { $0 + separator + removed } ?? removed
+                    result.lineKinds[key] = LineChange(kind: .added, oldText: nil)
+                }
                 baseIndex += 1
                 currentIndex += 1
 
@@ -171,6 +182,30 @@ import Foundation
         }
 
         return result
+    }
+
+
+    /// Whether a removed baseline line and an inserted current line are similar enough to read as a
+    /// single *modification* (rather than an unrelated deletion + addition the minimal diff merely
+    /// paired by index). Uses a cheap shared prefix/suffix ratio: genuine edits — which keep their
+    /// indentation, keywords, or surrounding tokens (`x = 1` → `x = 2`) — stay "modified", while
+    /// wholly different lines split into a clean delete + add.
+    private static func linesAreRelated(_ removed: String, _ inserted: String) -> Bool {
+
+        if removed == inserted { return true }
+        if removed.isEmpty || inserted.isEmpty { return removed.isEmpty && inserted.isEmpty }
+
+        let a = Array(removed)
+        let b = Array(inserted)
+        let minLen = min(a.count, b.count)
+
+        var prefix = 0
+        while prefix < minLen, a[prefix] == b[prefix] { prefix += 1 }
+
+        var suffix = 0
+        while suffix < minLen - prefix, a[a.count - 1 - suffix] == b[b.count - 1 - suffix] { suffix += 1 }
+
+        return Double(prefix + suffix) / Double(max(a.count, b.count)) >= 0.5
     }
 
 

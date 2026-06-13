@@ -56,6 +56,7 @@ struct DefaultSettings {
             .showsEditorGrid: false,
             .editorGridEveryColumns: 10,
             .showsChangeMarkers: true,
+            .highlightsManualEdits: false,
             .peeksChangedLines: false,
             .showsMinimap: true,
             .minimapWidth: 80,

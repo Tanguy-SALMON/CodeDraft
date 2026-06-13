@@ -92,6 +92,10 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
     /// Tracks per-line edits since the last save for the gutter's git-style change markers.
     let changeTracker = ChangeTracker()
 
+    /// Set while Claude's turn is being reconciled into the buffer, so the manual-edit provenance
+    /// observer ignores that programmatic full-buffer replace (the AI diff is baked separately).
+    var isReconcilingAIEdit = false
+
     var isAutomaticSymbolBalancingEnabled = false
     var isAutomaticIndentEnabled = false
     var isAutomaticPeriodSubstitutionEnabled = false  { didSet { self.invalidateAutomaticPeriodSubstitution() } }
@@ -1013,7 +1017,7 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
             (self.textStorage?.length ?? 0) <= 4_000_000
         else { return }
 
-        let result = self.changeTracker.result(current: self.string, lineEnding: self.lineEnding.string)
+        let result = self.changeMarkerResult()
         guard !result.lineKinds.isEmpty else { return }
 
         let width = self.bounds.width
@@ -1029,16 +1033,21 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
         let addedBorder = theme.insertion.color
         let modifiedBorder = theme.modification.color
 
+        // `lineRect` is in text-container coordinates; shift into the view's coordinate space by the
+        // container origin (exactly like the current-line highlight's `lineRect(for:)`), otherwise the
+        // band floats ~`textContainerInset.height` px above the line it marks.
+        let originY = self.textContainerOrigin.y
+
         NSGraphicsContext.saveGraphicsState()
 
         // Enumerate the visible line fragments exactly like the gutter (`LineNumberView`), so the
-        // highlighted lines and their coordinates always agree with the gutter bars. `lineRect` is in
-        // this (flipped) view's own space — no conversion needed. Fragment rects are kept exact
-        // (not rounded): adjacent changed lines share edges, so rounding would open hairline seams.
+        // highlighted lines and their coordinates always agree with the gutter bars. Fragment rects
+        // are kept exact (not rounded): adjacent changed lines share edges, so rounding would open
+        // hairline seams.
         self.enumerateLineFragments(in: range, options: []) { lineRect, lineNumber, _ in
             guard let change = result.lineKinds[lineNumber] else { return }
 
-            let bandRect = NSRect(x: 0, y: lineRect.minY, width: width, height: lineRect.height)
+            let bandRect = NSRect(x: 0, y: lineRect.minY + originY, width: width, height: lineRect.height)
             guard bandRect.intersects(rect) else { return }
 
             (change.kind == .added ? addedFill : modifiedFill).setFill()
@@ -1098,10 +1107,11 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
             let range = self.range(for: dirtyRect)
         else { return }
 
-        let result = self.changeTracker.result(current: self.string, lineEnding: self.lineEnding.string)
+        let result = self.changeMarkerResult()
         guard !result.lineKinds.isEmpty else { return }
 
         let textInset = self.textContainerOrigin.x + (self.textContainer?.lineFragmentPadding ?? 0)
+        let originY = self.textContainerOrigin.y  // container → view space (see `drawChangeHighlights`)
         let width = self.bounds.width
         let borderWidth: CGFloat = 3
         let borderX = (self.baseWritingDirection == .rightToLeft) ? width - borderWidth : 0  // mirror like the band border
@@ -1117,7 +1127,7 @@ final class EditorTextView: NSTextView, CurrentLineHighlighting, MultiCursorEdit
                 let oldText = change.oldText
             else { return }
 
-            let bandRect = NSRect(x: 0, y: lineRect.minY, width: width, height: lineRect.height)
+            let bandRect = NSRect(x: 0, y: lineRect.minY + originY, width: width, height: lineRect.height)
             guard bandRect.intersects(dirtyRect) else { return }
 
             // clip per band so the peeked text can never bleed into neighboring lines

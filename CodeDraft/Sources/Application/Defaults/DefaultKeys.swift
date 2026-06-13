@@ -52,6 +52,7 @@ extension DefaultKeys {
     static let showsEditorGrid = DefaultKey<Bool>("showsEditorGrid")
     static let editorGridEveryColumns = DefaultKey<Int>("editorGridEveryColumns")
     static let showsChangeMarkers = DefaultKey<Bool>("showsChangeMarkers")
+    static let highlightsManualEdits = DefaultKey<Bool>("highlightsManualEdits")
     static let peeksChangedLines = DefaultKey<Bool>("peeksChangedLines")
     static let showsMinimap = DefaultKey<Bool>("showsMinimap")
     static let minimapWidth = DefaultKey<Int>("minimapWidth")
