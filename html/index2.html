@@ -744,10 +744,109 @@
   .ai-cohalo .ring { background: conic-gradient(from 0deg, var(--grad-top), var(--grad-bottom), var(--grad-top)); animation: spinCW 5s linear infinite; }
   .ai-cohalo:hover .ring { animation-duration: 2.4s; }
 
+  /* ====================================================================
+     app icon · rainbow FX — reference style: a small mark badge in the
+     middle, rainbow elements animating *around* it (vortex, constellation,
+     prism, particles, plasma, starburst). Recreated from the reference set.
+     ==================================================================== */
+  .rfx { position: relative; width: 96px; height: 96px; display: flex; align-items: center; justify-content: center; isolation: isolate; }
+  .rfx .markbadge { position: relative; z-index: 50; width: 46px; height: 46px; border-radius: 13px;
+    background: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 5px 16px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.08); }
+  .rfx .markbadge svg { width: 30px; height: 30px; display: block; }
+
+  /* FX1 — Vortex: concentric rainbow rings breathe + spin around the mark */
+  .rfx-vortex .vr { position: absolute; top: 50%; left: 50%; border-radius: 50%; border: 2px solid;
+    transform: translate(-50%,-50%); animation: vortexSpin 2.2s ease-in-out infinite; }
+  .rfx-vortex .vr:nth-child(1){ width: 96px; height: 96px; border-color: #ff5e7e; animation-delay: 0s; }
+  .rfx-vortex .vr:nth-child(2){ width: 82px; height: 82px; border-color: #ff9d3e; animation-delay: .15s; }
+  .rfx-vortex .vr:nth-child(3){ width: 68px; height: 68px; border-color: #4ade80; animation-delay: .3s; }
+  .rfx-vortex .vr:nth-child(4){ width: 56px; height: 56px; border-color: #38bdf8; animation-delay: .45s; }
+  @keyframes vortexSpin { 0%,100% { transform: translate(-50%,-50%) rotate(0) scale(1); opacity: 1; }
+                          50% { transform: translate(-50%,-50%) rotate(180deg) scale(.86); opacity: .45; } }
+  .rfx-vortex:hover .vr { animation-duration: 1.2s; }
+
+  /* FX2 — Constellation: rainbow stars twinkle, faint lines connect them */
+  .rfx-star { position: absolute; width: 5px; height: 5px; border-radius: 50%; animation: starTwinkle 2s ease-in-out infinite; }
+  .rfx-star:nth-child(1){ top: 7px;  left: 14px; color: #ff5e7e; background: currentColor; animation-delay: 0s; }
+  .rfx-star:nth-child(2){ top: 15px; left: 78px; color: #ff9d3e; background: currentColor; animation-delay: .25s; }
+  .rfx-star:nth-child(3){ top: 46px; left: 5px;  color: #ffd23e; background: currentColor; animation-delay: .5s; }
+  .rfx-star:nth-child(4){ top: 82px; left: 28px; color: #4ade80; background: currentColor; animation-delay: .75s; }
+  .rfx-star:nth-child(5){ top: 76px; left: 82px; color: #38bdf8; background: currentColor; animation-delay: 1s; }
+  .rfx-star:nth-child(6){ top: 32px; left: 88px; color: #c97bf4; background: currentColor; animation-delay: 1.25s; }
+  .rfx-line { position: absolute; height: 1px; transform-origin: left center;
+    background: linear-gradient(to right, transparent, rgba(120,120,160,.5), transparent); animation: lineConnect 3s ease-in-out infinite; }
+  .rfx-line:nth-child(7){ top: 10px; left: 18px; width: 62px; transform: rotate(8deg);  animation-delay: 0s; }
+  .rfx-line:nth-child(8){ top: 50px; left: 10px; width: 30px; transform: rotate(58deg); animation-delay: .6s; }
+  @keyframes starTwinkle { 0%,100% { transform: scale(1); opacity: .95; box-shadow: 0 0 5px currentColor; }
+                           50% { transform: scale(1.7); opacity: .5; box-shadow: 0 0 13px currentColor; } }
+  @keyframes lineConnect { 0%,100% { opacity: 0; transform: scaleX(0) rotate(var(--r,0)); } 50% { opacity: 1; } }
+  .rfx-constellation:hover .rfx-star { animation-duration: 1s; }
+
+  /* FX3 — Prism: rainbow light rays fan out from behind the mark, refracting */
+  .rfx-ray { position: absolute; top: 50%; left: 50%; width: 3px; height: 50px; border-radius: 2px; transform-origin: 50% 0%;
+    animation: prismRefract 2.6s ease-in-out infinite; }
+  .rfx-ray:nth-child(1){ transform: translate(-50%,0) rotate(-40deg); background: linear-gradient(#ff5e7e, transparent); animation-delay: 0s; }
+  .rfx-ray:nth-child(2){ transform: translate(-50%,0) rotate(-24deg); background: linear-gradient(#ff9d3e, transparent); animation-delay: .1s; }
+  .rfx-ray:nth-child(3){ transform: translate(-50%,0) rotate(-8deg);  background: linear-gradient(#ffd23e, transparent); animation-delay: .2s; }
+  .rfx-ray:nth-child(4){ transform: translate(-50%,0) rotate(8deg);   background: linear-gradient(#4ade80, transparent); animation-delay: .3s; }
+  .rfx-ray:nth-child(5){ transform: translate(-50%,0) rotate(24deg);  background: linear-gradient(#38bdf8, transparent); animation-delay: .4s; }
+  .rfx-ray:nth-child(6){ transform: translate(-50%,0) rotate(40deg);  background: linear-gradient(#c97bf4, transparent); animation-delay: .5s; }
+  @keyframes prismRefract { 0%,100% { opacity: .2; } 50% { opacity: 1; } }
+  .rfx-prism .markbadge { animation: badgeWobble 2.6s ease-in-out infinite; }
+  @keyframes badgeWobble { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+  .rfx-prism:hover .rfx-ray { animation-duration: 1.3s; }
+
+  /* FX4 — Particle burst: rainbow particles explode outward, on a loop */
+  .rfx-burst .pt { position: absolute; top: 50%; left: 50%; width: 7px; height: 7px; border-radius: 50%;
+    animation: burst 2.4s ease-out infinite; }
+  .rfx-burst .pt:nth-child(1){ background: #ff5e7e; --tx:  34px; --ty: -30px; animation-delay: 0s; }
+  .rfx-burst .pt:nth-child(2){ background: #ff9d3e; --tx:  42px; --ty:  18px; animation-delay: .12s; }
+  .rfx-burst .pt:nth-child(3){ background: #ffd23e; --tx:   6px; --ty:  42px; animation-delay: .24s; }
+  .rfx-burst .pt:nth-child(4){ background: #4ade80; --tx: -34px; --ty:  28px; animation-delay: .36s; }
+  .rfx-burst .pt:nth-child(5){ background: #38bdf8; --tx: -40px; --ty: -20px; animation-delay: .48s; }
+  .rfx-burst .pt:nth-child(6){ background: #c97bf4; --tx:  -4px; --ty: -44px; animation-delay: .6s; }
+  @keyframes burst {
+    0%   { transform: translate(-50%,-50%) scale(.2); opacity: 0; }
+    25%  { transform: translate(-50%,-50%) scale(1); opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(.2); opacity: 0; } }
+  .rfx-burst:hover .pt { animation-duration: 1.3s; }
+
+  /* FX5 — Plasma: a radial rainbow with a rotating sheen swirls behind the mark */
+  .rfx-plasma { border-radius: 22px; overflow: hidden; }
+  .rfx-plasma .pl { position: absolute; inset: 0; z-index: 0;
+    background: radial-gradient(circle at 50% 50%, #ff5e7e, #ff9d3e, #ffd23e, #4ade80, #38bdf8, #c97bf4);
+    animation: plasmaShift 4s ease-in-out infinite; }
+  .rfx-plasma .pl::before { content: ""; position: absolute; inset: -50%;
+    background: conic-gradient(from 0deg, transparent, rgba(255,255,255,.35), transparent, rgba(255,255,255,.5), transparent);
+    animation: spinCW 3s linear infinite; }
+  @keyframes plasmaShift { 0%,100% { filter: hue-rotate(0deg); } 50% { filter: hue-rotate(40deg); } }
+  .rfx-plasma .markbadge { background: rgba(16,12,23,.55); backdrop-filter: blur(3px); }
+  .rfx-plasma:hover .pl::before { animation-duration: 1.5s; }
+
+  /* FX6 — Starburst: rainbow branches grow + retract radially (fractal) */
+  .rfx-burststar .br { position: absolute; top: 50%; left: 50%; width: 3px; height: 34px; border-radius: 2px; transform-origin: 50% 100%;
+    background: linear-gradient(to top, transparent, currentColor); animation: branchGrow 2.8s ease-in-out infinite; }
+  .rfx-burststar .br:nth-child(1){ color: #ff5e7e; transform: translate(-50%,-100%) rotate(0deg);   animation-delay: 0s; }
+  .rfx-burststar .br:nth-child(2){ color: #ff9d3e; transform: translate(-50%,-100%) rotate(45deg);  animation-delay: .12s; }
+  .rfx-burststar .br:nth-child(3){ color: #ffd23e; transform: translate(-50%,-100%) rotate(90deg);  animation-delay: .24s; }
+  .rfx-burststar .br:nth-child(4){ color: #4ade80; transform: translate(-50%,-100%) rotate(135deg); animation-delay: .36s; }
+  .rfx-burststar .br:nth-child(5){ color: #38bdf8; transform: translate(-50%,-100%) rotate(180deg); animation-delay: .48s; }
+  .rfx-burststar .br:nth-child(6){ color: #6ea8ff; transform: translate(-50%,-100%) rotate(225deg); animation-delay: .6s; }
+  .rfx-burststar .br:nth-child(7){ color: #8b8bff; transform: translate(-50%,-100%) rotate(270deg); animation-delay: .72s; }
+  .rfx-burststar .br:nth-child(8){ color: #c97bf4; transform: translate(-50%,-100%) rotate(315deg); animation-delay: .84s; }
+  @keyframes branchGrow { 0%,100% { opacity: 0; } 15% { opacity: 1; } 50% { opacity: .85; } }
+  .rfx-burststar .br { animation-name: branchGrow, branchScale; animation-duration: 2.8s; animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
+  @keyframes branchScale { 0%,100% { height: 8px; } 50% { height: 38px; } }
+  .rfx-burststar:hover .br { animation-duration: 1.4s; }
+
   @media (prefers-reduced-motion: reduce) {
     .aicon .ring, .aicon .orbit, .aicon .wave, .aicon .s,
     .ai-halo::after, .ai-pulse::after, .ai-sheen .core::after, .ai-breathe .gwrap, .ai-dots .od,
-    .ai-blob, .ai-flow, .ai-flip .face, .ai-draw .dc, .ai-squash, .ai-shine::after, .ai-mesh .b { animation: none !important; }
+    .ai-blob, .ai-flow, .ai-flip .face, .ai-draw .dc, .ai-squash, .ai-shine::after, .ai-mesh .b,
+    .rfx-vortex .vr, .rfx-star, .rfx-line, .rfx-ray, .rfx-prism .markbadge, .rfx-burst .pt,
+    .rfx-plasma .pl, .rfx-plasma .pl::before, .rfx-burststar .br { animation: none !important; }
     .ai-draw .dc { stroke-dashoffset: 0; }
   }
 
@@ -946,6 +1045,62 @@
           <div class="core"><svg class="gwrap ai-grad" viewBox="0 0 100 100"><use href="#cdg-grad"/></svg></div>
         </div>
         <div class="cap">hue · breathe</div>
+      </div>
+
+    </div>
+
+    <!-- app icon · rainbow FX (mark badge in the middle, rainbow motion around it) -->
+    <div class="lab-sub"><h3>App icon · rainbow FX</h3></div>
+    <p class="lab-note">A different take on the reference set: the mark sits in a little badge and the rainbow plays <em>around</em> it — a breathing vortex, a twinkling constellation, refracting prism rays, an exploding particle burst, swirling plasma, and a growing starburst. Hover to speed up; reduced-motion safe.</p>
+    <div class="aicon-grid">
+
+      <div class="aicon-card">
+        <div class="rfx rfx-vortex">
+          <span class="vr"></span><span class="vr"></span><span class="vr"></span><span class="vr"></span>
+          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
+        </div>
+        <div class="cap">vortex</div>
+      </div>
+
+      <div class="aicon-card">
+        <div class="rfx rfx-constellation">
+          <span class="rfx-star"></span><span class="rfx-star"></span><span class="rfx-star"></span><span class="rfx-star"></span><span class="rfx-star"></span><span class="rfx-star"></span>
+          <span class="rfx-line"></span><span class="rfx-line"></span>
+          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
+        </div>
+        <div class="cap">constellation</div>
+      </div>
+
+      <div class="aicon-card">
+        <div class="rfx rfx-prism">
+          <span class="rfx-ray"></span><span class="rfx-ray"></span><span class="rfx-ray"></span><span class="rfx-ray"></span><span class="rfx-ray"></span><span class="rfx-ray"></span>
+          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
+        </div>
+        <div class="cap">prism rays</div>
+      </div>
+
+      <div class="aicon-card">
+        <div class="rfx rfx-burst">
+          <span class="pt"></span><span class="pt"></span><span class="pt"></span><span class="pt"></span><span class="pt"></span><span class="pt"></span>
+          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
+        </div>
+        <div class="cap">particle burst</div>
+      </div>
+
+      <div class="aicon-card">
+        <div class="rfx rfx-plasma">
+          <span class="pl"></span>
+          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
+        </div>
+        <div class="cap">plasma</div>
+      </div>
+
+      <div class="aicon-card">
+        <div class="rfx rfx-burststar">
+          <span class="br"></span><span class="br"></span><span class="br"></span><span class="br"></span><span class="br"></span><span class="br"></span><span class="br"></span><span class="br"></span>
+          <div class="markbadge"><svg viewBox="0 0 100 100"><use href="#cdg"/></svg></div>
+        </div>
+        <div class="cap">starburst</div>
       </div>
 
     </div>
