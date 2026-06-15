@@ -95,3 +95,6 @@ Open the app up so **anyone can build a module/extension**, not just people who 
    - Options to weigh later: **scripting** (JS/Lua/Python sandbox), **declarative manifests** (JSON/YAML describing menus, commands, syntax, runners), **out-of-process helpers** the app talks to, or **dynamically-loaded bundles**. Each trades off power vs. safety vs. how much native surface a module can reach.
 
 Goal: a real extension story — author by prompt, pack in one step, install without compiling, and let Claude create modules in-app. **Architecture is undecided; revisit and design before building.**
+
+
+In the AI chat bot, please add a timer to start again when the seesion get out of token quota
