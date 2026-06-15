@@ -127,6 +127,14 @@ composer global require friendsofphp/php-cs-fixer   # PHP (or download php-cs-fi
   instead of "untitled" — and saved straight to the archive; and the **play button runs it
   immediately** from the archive (by shebang or detected language), no Save dialog first. A
   brief frosted toast confirms "<Language> draft saved".
+- **What counts as a draft (and what doesn't).** The draft archive — and therefore
+  **Draft Search** (⌘K) — holds only **unsaved scratch** you never named (untitled windows,
+  pasted snippets) plus drafts you previously created there. **Opening an existing file from
+  disk (e.g. `notes.md`) does _not_ copy it into the archive**: it keeps living at its own
+  path, so it won't appear in Draft Search even after you edit and close it. This is by design —
+  a saved file already has a home, and duplicating it into the archive would create stale
+  second copies. To get back to a file you opened, use the menu-bar **Previous Files** history
+  (which merges drafts *and* opened-file recents), not Draft Search.
 - **Menu-bar launcher.** A status-bar icon opens a menu with **New Draft**, **Open…**,
   your **Favorites**, and a unified **Previous Files** history. Drop a file on the icon
   to open it; drop a folder to open it as a project. `⌘Q` hides the app and keeps the
