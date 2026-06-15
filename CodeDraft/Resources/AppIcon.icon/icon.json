@@ -1,22 +1,14 @@
 {
-  "fill": {
-    "linear-gradient": [
-      "srgb:0.14,0.96,0.91,1.00",
-      "srgb:0.06,0.53,0.90,1.00"
-    ]
-  },
   "groups": [
     {
-      "blur-material": 0,
       "hidden": false,
       "layers": [
         {
           "blend-mode": "normal",
-          "fill": "automatic",
           "glass": false,
           "hidden": false,
-          "image-name": "BorderKnockout.png",
-          "name": "BorderKnockout",
+          "image-name": "Halo.png",
+          "name": "Halo",
           "opacity": 1,
           "position": {
             "scale": 1,
@@ -41,5 +33,11 @@
   ],
   "supported-platforms": {
     "squares": "shared"
+  },
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.71,0.91,0.06,1.00",
+      "srgb:0.93,0.23,0.02,1.00"
+    ]
   }
 }
