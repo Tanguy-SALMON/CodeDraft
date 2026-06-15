@@ -172,6 +172,16 @@ if ! $DRY_RUN; then
   hdiutil attach -mountpoint "$MNT" -nobrowse "$RAW" >/dev/null
   ditto "$APP_BUNDLE" "$MNT/$APP_BUNDLE"
   ln -s /Applications "$MNT/Applications"     # drag-to-install target
+  # Give the disk image the app's icon: a volume shows a custom icon only when
+  # it has a /.VolumeIcon.icns at its root AND the volume's custom-icon flag
+  # (SetFile -a C) is set. Without this Finder shows the generic DMG icon.
+  ICNS="$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+  if [ -f "$ICNS" ]; then
+    cp "$ICNS" "$MNT/.VolumeIcon.icns"
+    SetFile -a C "$MNT" 2>/dev/null || warn "SetFile unavailable — DMG keeps the generic icon"
+  else
+    warn "AppIcon.icns not found in bundle — DMG keeps the generic icon"
+  fi
   hdiutil detach "$MNT" -force >/dev/null
   rm -f "$DMG_PATH"
   hdiutil convert "$RAW" -format UDZO -ov -o "$DMG_PATH" >/dev/null
@@ -208,6 +218,30 @@ if $DO_NOTARIZE; then
   if ! $DRY_RUN; then
     xcrun stapler validate "$DMG_PATH" >/dev/null 2>&1 && ok "Staple validated" || warn "stapler validate reported an issue"
   fi
+fi
+
+# ── 7. give the .dmg FILE the app icon (Finder document icon) ────────────────
+# The .VolumeIcon.icns above only icons the *mounted* disk. To icon the .dmg
+# file itself (what you see in Finder before mounting) we attach a custom icon
+# via NSWorkspace setIcon:forFile: — it writes a resource fork + custom-icon
+# flag. This MUST run last: a resource fork present at codesign time makes
+# codesign reject the DMG ("resource fork … not allowed"). Purely cosmetic, so
+# it lives after notarize/staple and never affects Gatekeeper.
+step "Set DMG file icon"
+ICNS_SRC="$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+if ! $DRY_RUN && [ -f "$ICNS_SRC" ]; then
+  osascript - "$ICNS_SRC" "$DMG_PATH" <<'OSA' >/dev/null 2>&1 && ok "Icon set on DMG file" || warn "could not set DMG file icon"
+use framework "Foundation"
+use framework "AppKit"
+on run argv
+  set ws to current application's NSWorkspace's sharedWorkspace()
+  set img to current application's NSImage's alloc()'s initWithContentsOfFile:(item 1 of argv)
+  ws's setIcon:img forFile:(item 2 of argv) options:0
+end run
+OSA
+  touch "$DMG_PATH"   # nudge Finder to redraw the thumbnail
+else
+  info "(dry-run or icns missing — DMG file icon skipped)"
 fi
 
 # ── done ─────────────────────────────────────────────────────────────────────
