@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App icon — from the website logo</title>
+<style>
+  :root{
+    /* tokens copied verbatim from index.html */
+    --rb: #ff5e7e, #ff9d3e, #ffd23e, #4ade80, #38bdf8, #8b8bff, #c97bf4, #ff5e7e;
+    --rb-conic: conic-gradient(from 0deg, var(--rb));
+    --rb-lin: linear-gradient(45deg, #ff5e7e, #ff9d3e, #ffd23e, #4ade80, #38bdf8, #c97bf4, #ff5e7e);
+    --brand-grad: linear-gradient(140deg, #1ae6a1, #174ceb);
+    --core: radial-gradient(120% 120% at 30% 22%, #1d1726, #100c17 70%);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+    background:#f5f5f7;color:#1d1d1f;padding:48px 32px 80px;
+  }
+  h1{font-size:1.7rem;font-weight:700;letter-spacing:-.02em;margin-bottom:6px}
+  .sub{color:#6e6e73;margin-bottom:36px;max-width:60ch}
+  .grid{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));
+    gap:36px 28px;max-width:1180px;
+  }
+  .card{display:flex;flex-direction:column;align-items:center;gap:14px}
+  .stage{
+    display:flex;gap:18px;align-items:flex-end;
+    padding:26px;border-radius:20px;background:#fff;
+    box-shadow:0 1px 0 rgba(0,0,0,.04),0 12px 30px rgba(0,0,0,.06);
+  }
+  .meta{text-align:center}
+  .meta b{display:block;font-weight:650}
+  .meta span{color:#86868b;font-size:.86rem}
+
+  /* ---- the icon mark (scaled-up version of the nav logo) ---- */
+  .ic{position:relative;border-radius:22.4%;isolation:isolate;flex:none}
+  .ic.big{width:176px;height:176px}
+  .ic.sm{width:56px;height:56px;border-radius:13px}
+  .ic .ring{position:absolute;inset:0;border-radius:inherit;z-index:1;background:var(--rb-conic)}
+  .ic .ring.spin{animation:spin 5.5s linear infinite}
+  .ic::after{content:"";position:absolute;inset:-6%;border-radius:26%;z-index:0;
+    background:var(--rb-conic);filter:blur(12px);opacity:.35}
+  .ic.sm::after{inset:-3px;border-radius:16px;filter:blur(5px)}
+  .ic .core{position:absolute;border-radius:inherit;z-index:4;display:flex;
+    align-items:center;justify-content:center;color:#fff;
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.06)}
+  .ic .core svg{width:62%;height:62%;display:block}
+
+  /* ring thickness variants via core inset */
+  .r-med  .core{inset:9%}
+  .r-thin .core{inset:6%}
+  .r-thick .core{inset:13%}
+  .ic.sm .core{inset:2px;border-radius:11px}
+
+  /* core fills */
+  .fill-dark  .core{background:var(--core)}
+  .fill-brand .core{background:var(--brand-grad)}
+  .fill-rb    .core{background:var(--rb-lin)}
+
+  /* no-ring tiles: the tile itself is filled */
+  .tile-brand{background:var(--brand-grad)}
+  .tile-dark {background:var(--core)}
+  .tile-brand .core,.tile-dark .core{background:transparent;box-shadow:none;inset:0}
+  .tile-brand .ring,.tile-dark .ring,.tile-brand::after,.tile-dark::after{display:none}
+
+  /* glyph painted with rainbow (mask) */
+  .glyph-rb svg{color:transparent}
+  .glyph-rb .gx{fill:url(#rbgrad);stroke:url(#rbgrad)}
+
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .pick{margin-top:42px;padding:18px 22px;border-radius:14px;background:#fff;
+    box-shadow:0 8px 24px rgba(0,0,0,.06);max-width:1180px;color:#444}
+  .pick b{color:#1d1d1f}
+</style>
+</head>
+<body>
+  <h1>App icon — built from the website logo</h1>
+  <p class="sub">Each candidate uses the website's exact <b>C + dots</b> glyph. Big tile = Dock size, small tile = menu-bar size. Pick a number and I'll render it to PNG and wire it into <code>AppIcon.icon</code>. The ring is frozen for a static icon (it only spins on the web).</p>
+
+  <!-- shared SVG defs (rainbow gradient for the glyph-paint option) -->
+  <svg width="0" height="0" style="position:absolute"><defs>
+    <linearGradient id="rbgrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff5e7e"/><stop offset=".5" stop-color="#4ade80"/>
+      <stop offset="1" stop-color="#8b8bff"/>
+    </linearGradient>
+  </defs></svg>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="pick">
+    <b>My recommendation:</b> #1 (faithful halo, dark core) is the truest match to the site.
+    #4 (brand-gradient tile, no ring) is the safest as a real macOS Dock icon — rings read as noise at 32&nbsp;px and the gradient ties it to your brand color. Tell me a number (or mix: e.g. "ring of #1 + dots layout of the app").
+  </div>
+
+<script>
+  // the website glyph, with a .gx class on paintable parts (for the rainbow-paint option)
+  const GLYPH = `
+    <svg viewBox="0 0 100 100" fill="none">
+      <path class="gx" d="M44 33 A 19 19 0 1 0 44 67" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+      <rect class="gx" x="58" y="32" width="8" height="8" rx="2.4" fill="currentColor"/>
+      <rect class="gx" x="74" y="32" width="8" height="8" rx="2.4" fill="currentColor"/>
+      <rect class="gx" x="58" y="46" width="8" height="8" rx="2.4" fill="currentColor"/>
+      <rect class="gx" x="74" y="46" width="8" height="8" rx="2.4" fill="currentColor"/>
+      <rect class="gx" x="58" y="60" width="8" height="8" rx="2.4" fill="currentColor"/>
+      <rect class="gx" x="74" y="60" width="8" height="8" rx="2.4" fill="currentColor"/>
+    </svg>`;
+
+  const candidates = [
+    {n:1, title:"Faithful halo",   sub:"rainbow ring · dark core",     cls:"r-med fill-dark"},
+    {n:2, title:"Thin halo",       sub:"slim ring · dark core",        cls:"r-thin fill-dark"},
+    {n:3, title:"Thick halo",      sub:"bold ring · dark core",        cls:"r-thick fill-dark"},
+    {n:4, title:"Brand tile",      sub:"emerald→blue · no ring",       cls:"tile-brand"},
+    {n:5, title:"Dark tile",       sub:"dark · no ring · white glyph", cls:"tile-dark"},
+    {n:6, title:"Ring + brand core",sub:"rainbow ring · brand core",   cls:"r-med fill-brand"},
+    {n:7, title:"Ring + rainbow core",sub:"rainbow ring · rainbow core",cls:"r-med fill-rb"},
+    {n:8, title:"Dark + rainbow glyph",sub:"dark tile · painted glyph",cls:"tile-dark glyph-rb"},
+  ];
+
+  const grid = document.getElementById('grid');
+  for(const c of candidates){
+    const card = document.createElement('div'); card.className='card';
+    card.innerHTML = `
+      <div class="stage">
+        <div class="ic big ${c.cls}"><span class="ring spin"></span><span class="core">${GLYPH}</span></div>
+        <div class="ic sm ${c.cls}"><span class="ring"></span><span class="core">${GLYPH}</span></div>
+      </div>
+      <div class="meta"><b>${c.n}. ${c.title}</b><span>${c.sub}</span></div>`;
+    grid.appendChild(card);
+  }
+</script>
+</body>
+</html>
