@@ -562,6 +562,9 @@
     :root {
         --c1: #ff5e7e; --c2: #ff9d3e; --c3: #ffd23e;
         --c4: #4ade80; --c5: #38bdf8; --c6: #c97bf4;
+        /* shared editor-syntax palette — every code window uses these (auto-flips in dark mode) */
+        --code1: #a626a4; --code2: #50a14f; --code3: #4078f2; --code4: #b76b01; --code5: #0184bc;
+        --code-punc: rgba(0,0,0,0.32); --code-dim: rgba(0,0,0,0.16);
     }
 
     .anim-grid {
@@ -713,9 +716,7 @@
     .cwin-body { padding: 11px 12px 13px; }
 
     /* ---- "Twelve Dark Themes" card exception — stays dark ---- */
-    .cwin.tw { background: #202020; box-shadow: 0 12px 30px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,255,255,0.05); }
-    .cwin.tw .cwin-bar { background: rgba(255,255,255,0.06); border-bottom: none; }
-    .cwin.tw .cwin-name { color: #c8c8d0; }
+    /* Twelve Dark Themes window follows the site theme like every other .cwin */
 
     /* ---- Universal syntax highlighting: server/dotfiles, cycling filename ---- */
     /* Configs & Dotfiles — code window; filename + code shape swap together */
@@ -743,13 +744,13 @@
     @keyframes ssShow { 0%, 1% { opacity: 0; } 3%, 22% { opacity: 1; } 24%, 100% { opacity: 0; } }
     .ss-row { display: flex; gap: 6px; align-items: center; }
     .tk { height: 6px; border-radius: 3px; }
-    .tk.kw { background: #a626a4; }               /* keyword (purple)    */
-    .tk.st { background: #50a14f; }               /* string (green)      */
-    .tk.nu { background: #b76b01; }               /* number (amber)      */
-    .tk.vr { background: #4078f2; }               /* var/value (blue)    */
-    .tk.cm { background: #0184bc; }               /* command (sky-blue)  */
-    .tk.pu { background: rgba(0,0,0,0.32); }      /* punctuation/braces  */
-    .tk.ts { background: rgba(0,0,0,0.18); margin-right: 2px; }  /* history timestamp */
+    .tk.kw { background: var(--code1); }           /* keyword             */
+    .tk.st { background: var(--code2); }           /* string              */
+    .tk.vr { background: var(--code3); }           /* var/value           */
+    .tk.nu { background: var(--code4); }           /* number              */
+    .tk.cm { background: var(--code5); }           /* command             */
+    .tk.pu { background: var(--code-punc); }       /* punctuation/braces  */
+    .tk.ts { background: var(--code-dim); margin-right: 2px; }   /* history timestamp */
 
     /* ---- AI Code Generation (take 2): chat with Claude → code writes itself ---- */
     .aichat { display: flex; gap: 8px; width: 250px; height: 122px; }
@@ -773,11 +774,11 @@
         32% { transform: scaleX(1); }
         86%, 100% { transform: scaleX(1); opacity: 1; }
     }
-    .ac-code:nth-of-type(1) { width: 84%; background: var(--c6); animation-delay: 1.6s; }
-    .ac-code:nth-of-type(2) { width: 64%; background: var(--c1); animation-delay: 1.95s; }
-    .ac-code:nth-of-type(3) { width: 72%; background: var(--c4); animation-delay: 2.3s; }
-    .ac-code:nth-of-type(4) { width: 50%; background: var(--c5); animation-delay: 2.65s; }
-    .ac-code:nth-of-type(5) { width: 60%; background: var(--c2); animation-delay: 3.0s; }
+    .ac-code:nth-of-type(1) { width: 84%; background: var(--code1); animation-delay: 1.6s; }
+    .ac-code:nth-of-type(2) { width: 64%; background: var(--code2); animation-delay: 1.95s; }
+    .ac-code:nth-of-type(3) { width: 72%; background: var(--code3); animation-delay: 2.3s; }
+    .ac-code:nth-of-type(4) { width: 50%; background: var(--code4); animation-delay: 2.65s; }
+    .ac-code:nth-of-type(5) { width: 60%; background: var(--code5); animation-delay: 3.0s; }
     /* chat: Claude header, user prompt, typing bubble */
     .ac-head { display: flex; align-items: center; gap: 5px; font-size: 0.62rem; font-weight: 700; color: #d97757; }
     .ac-logo { width: 14px; height: 14px; animation: acLogoSpin 9s linear infinite; }
@@ -822,10 +823,10 @@
         border-radius: 4px;
         animation: mcEdit 7s var(--ease-smooth) infinite;
     }
-    .mc-line:nth-child(1) .mc-text { --w: 72px; background: #ff5e7e; }
-    .mc-line:nth-child(2) .mc-text { --w: 50px; background: #4ade80; }
-    .mc-line:nth-child(3) .mc-text { --w: 64px; background: #38bdf8; }
-    .mc-line:nth-child(4) .mc-text { --w: 44px; background: #c97bf4; }
+    .mc-line:nth-child(1) .mc-text { --w: 72px; background: var(--code1); }
+    .mc-line:nth-child(2) .mc-text { --w: 50px; background: var(--code2); }
+    .mc-line:nth-child(3) .mc-text { --w: 64px; background: var(--code3); }
+    .mc-line:nth-child(4) .mc-text { --w: 44px; background: var(--code4); }
 
     /* wrap = appearance (accumulating); inner caret = blink. Nested opacity multiplies. */
     .mc-cur-wrap { margin-left: 3px; line-height: 0; }
@@ -862,10 +863,10 @@
         transform-origin: left center;
         animation: termLine 3.4s ease-in-out infinite;
     }
-    .term-line:nth-child(1) { width: 70%; background: var(--c1); animation-delay: 0s; }
-    .term-line:nth-child(2) { width: 46%; background: var(--c4); animation-delay: 0.4s; }
-    .term-line:nth-child(3) { width: 84%; background: var(--c5); animation-delay: 0.8s; }
-    .term-line:nth-child(4) { width: 54%; background: var(--c6); animation-delay: 1.2s; }
+    .term-line:nth-child(1) { width: 70%; background: var(--code1); animation-delay: 0s; }
+    .term-line:nth-child(2) { width: 46%; background: var(--code2); animation-delay: 0.4s; }
+    .term-line:nth-child(3) { width: 84%; background: var(--code3); animation-delay: 0.8s; }
+    .term-line:nth-child(4) { width: 54%; background: var(--code4); animation-delay: 1.2s; }
 
     @keyframes termLine {
         0% { transform: scaleX(0); opacity: 0; }
@@ -906,7 +907,7 @@
         left: 10px;
         height: 7px;
         border-radius: 4px;
-        background: rgba(0, 0, 0, 0.10);
+        background: var(--code-dim);
     }
     .find-row:nth-child(1) { top: 14px; width: 104px; }
     .find-row:nth-child(2) { top: 34px; width: 104px; }
@@ -1061,11 +1062,11 @@
         animation: rfFormat 4.4s var(--ease-out) infinite;
     }
     /* base position = the formatted result; --dx/--dy = offset back to the inline minified row */
-    .rf2-line:nth-child(1) { top: 8px;  left: 12px; width: 22px; background: var(--c1); --dx: -4px; --dy: -2px;  animation-delay: 0s; }
-    .rf2-line:nth-child(2) { top: 24px; left: 24px; width: 16px; background: var(--c2); --dx: 8px;  --dy: -14px; animation-delay: 0.08s; }
-    .rf2-line:nth-child(3) { top: 40px; left: 24px; width: 26px; background: var(--c4); --dx: 26px; --dy: -30px; animation-delay: 0.16s; }
-    .rf2-line:nth-child(4) { top: 56px; left: 38px; width: 14px; background: var(--c5); --dx: 40px; --dy: -46px; animation-delay: 0.24s; }
-    .rf2-line:nth-child(5) { top: 72px; left: 12px; width: 20px; background: var(--c6); --dx: 82px; --dy: -62px; animation-delay: 0.32s; }
+    .rf2-line:nth-child(1) { top: 8px;  left: 12px; width: 22px; background: var(--code1); --dx: -4px; --dy: -2px;  animation-delay: 0s; }
+    .rf2-line:nth-child(2) { top: 24px; left: 24px; width: 16px; background: var(--code2); --dx: 8px;  --dy: -14px; animation-delay: 0.08s; }
+    .rf2-line:nth-child(3) { top: 40px; left: 24px; width: 26px; background: var(--code3); --dx: 26px; --dy: -30px; animation-delay: 0.16s; }
+    .rf2-line:nth-child(4) { top: 56px; left: 38px; width: 14px; background: var(--code4); --dx: 40px; --dy: -46px; animation-delay: 0.24s; }
+    .rf2-line:nth-child(5) { top: 72px; left: 12px; width: 20px; background: var(--code5); --dx: 82px; --dy: -62px; animation-delay: 0.32s; }
 
     @keyframes rfFormat {
         0%, 6%  { transform: translate(var(--dx), var(--dy)); opacity: 0.55; }
@@ -1159,24 +1160,24 @@
         position: absolute;
         height: 7px;
         border-radius: 3px;
-        background: rgba(0, 0, 0, 0.16);
+        background: var(--code-dim);
         animation: tokColor 3.4s ease-in-out infinite;
     }
-    .syn-tok:nth-child(1) { top: 12px; left: 10px; width: 24px; --tc: var(--c6); animation-delay: 0s; }
-    .syn-tok:nth-child(2) { top: 12px; left: 40px; width: 36px; --tc: var(--c5); animation-delay: 0.15s; }
-    .syn-tok:nth-child(3) { top: 30px; left: 22px; width: 20px; --tc: var(--c2); animation-delay: 0.3s; }
-    .syn-tok:nth-child(4) { top: 30px; left: 48px; width: 42px; --tc: var(--c4); animation-delay: 0.45s; }
-    .syn-tok:nth-child(5) { top: 48px; left: 22px; width: 28px; --tc: var(--c5); animation-delay: 0.6s; }
-    .syn-tok:nth-child(6) { top: 48px; left: 56px; width: 30px; --tc: var(--c3); animation-delay: 0.75s; }
-    .syn-tok:nth-child(7) { top: 66px; left: 36px; width: 24px; --tc: var(--c6); animation-delay: 0.9s; }
-    .syn-tok:nth-child(8) { top: 66px; left: 66px; width: 22px; --tc: var(--c4); animation-delay: 1.05s; }
-    .syn-tok:nth-child(9) { top: 84px; left: 10px; width: 18px; --tc: var(--c1); animation-delay: 1.2s; }
+    .syn-tok:nth-child(1) { top: 12px; left: 10px; width: 24px; --tc: var(--code1); animation-delay: 0s; }
+    .syn-tok:nth-child(2) { top: 12px; left: 40px; width: 36px; --tc: var(--code2); animation-delay: 0.15s; }
+    .syn-tok:nth-child(3) { top: 30px; left: 22px; width: 20px; --tc: var(--code3); animation-delay: 0.3s; }
+    .syn-tok:nth-child(4) { top: 30px; left: 48px; width: 42px; --tc: var(--code4); animation-delay: 0.45s; }
+    .syn-tok:nth-child(5) { top: 48px; left: 22px; width: 28px; --tc: var(--code5); animation-delay: 0.6s; }
+    .syn-tok:nth-child(6) { top: 48px; left: 56px; width: 30px; --tc: var(--code1); animation-delay: 0.75s; }
+    .syn-tok:nth-child(7) { top: 66px; left: 36px; width: 24px; --tc: var(--code2); animation-delay: 0.9s; }
+    .syn-tok:nth-child(8) { top: 66px; left: 66px; width: 22px; --tc: var(--code3); animation-delay: 1.05s; }
+    .syn-tok:nth-child(9) { top: 84px; left: 10px; width: 18px; --tc: var(--code4); animation-delay: 1.2s; }
 
     @keyframes tokColor {
-        0%, 6% { background: rgba(0, 0, 0, 0.16); box-shadow: none; opacity: 0.5; }
+        0%, 6% { background: var(--code-dim); box-shadow: none; opacity: 0.5; }
         24% { background: var(--tc); box-shadow: 0 0 5px var(--tc); opacity: 1; }
         76% { background: var(--tc); box-shadow: 0 0 5px var(--tc); opacity: 1; }
-        96%, 100% { background: rgba(0, 0, 0, 0.16); box-shadow: none; opacity: 0.5; }
+        96%, 100% { background: var(--code-dim); box-shadow: none; opacity: 0.5; }
     }
 
     /* 12 — PASTE TO DRAFT */
@@ -1191,9 +1192,9 @@
     }
     .pc-body { padding: 10px 11px 11px; }
     .pc-line { height: 5px; border-radius: 3px; margin-bottom: 6px; }
-    .pc-line:nth-child(1) { width: 82%; background: var(--c6); }
-    .pc-line:nth-child(2) { width: 56%; background: var(--c4); }
-    .pc-line:nth-child(3) { width: 70%; background: var(--c5); margin-bottom: 0; }
+    .pc-line:nth-child(1) { width: 82%; background: var(--code1); }
+    .pc-line:nth-child(2) { width: 56%; background: var(--code2); }
+    .pc-line:nth-child(3) { width: 70%; background: var(--code3); margin-bottom: 0; }
 
     @keyframes pasteIn {
         0%  { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(0.88); }
@@ -1302,6 +1303,9 @@
         background: rgba(0,0,0,0.12);
         position: relative; overflow: visible;
     }
+    .perf-ln:nth-child(1) { background: var(--code1); }
+    .perf-ln:nth-child(2) { background: var(--code2); }
+    .perf-ln:nth-child(3) { background: var(--code3); }
     .perf-hit {
         position: absolute;
         top: 0; height: 6px; border-radius: 3px;
@@ -1403,10 +1407,10 @@
     .fav-doc-bar .d:nth-child(3) { background: #28c840; }
     .fav-doc-body { padding: 8px 9px; display: flex; flex-direction: column; gap: 5px; }
     .fav-code { height: 5px; border-radius: 3px; transform-origin: left center; transform: scaleX(0); animation: favCode 7.2s var(--ease-out) infinite; }
-    .fav-code:nth-child(1) { width: 64%; background: #a626a4; animation-delay: 1.7s; }
-    .fav-code:nth-child(2) { width: 44%; background: #50a14f; animation-delay: 1.85s; }
-    .fav-code:nth-child(3) { width: 72%; background: #4078f2; animation-delay: 2.0s; }
-    .fav-code:nth-child(4) { width: 38%; background: #b76b01; animation-delay: 2.15s; }
+    .fav-code:nth-child(1) { width: 64%; background: var(--code1); animation-delay: 1.7s; }
+    .fav-code:nth-child(2) { width: 44%; background: var(--code2); animation-delay: 1.85s; }
+    .fav-code:nth-child(3) { width: 72%; background: var(--code3); animation-delay: 2.0s; }
+    .fav-code:nth-child(4) { width: 38%; background: var(--code4); animation-delay: 2.15s; }
     @keyframes favCode { 0% { transform: scaleX(0); opacity: 0; } 3% { opacity: 1; } 14%, 86% { transform: scaleX(1); opacity: 1; } 92%, 100% { transform: scaleX(1); opacity: 0; } }
 
     /* dropdown panel */
@@ -1468,7 +1472,7 @@
     /* dark theme override for fav-pop + menubar */
     [data-theme="dark"] .fav-menubar { background: rgba(28,28,36,0.96); border-bottom-color: rgba(255,255,255,0.08); }
     [data-theme="dark"] .fav-menubar-time { color: #f5f5f7; }
-    [data-theme="dark"] .fav-mb-icon { background: #2a2a38; border-color: rgba(255,255,255,0.10); }
+    [data-theme="dark"] .fav-mb-icon { background: #2a2a38; border-color: rgba(255,255,255,0.10); color: #f5f5f7; }
     [data-theme="dark"] .fav-file-chip { background: #1a1a22; border-color: rgba(255,255,255,0.10); color: #f5f5f7; }
     [data-theme="dark"] .fav-pop {
         background: rgba(30, 30, 40, 0.98);
@@ -1558,10 +1562,10 @@
         transform-origin: left;
         animation: exCodeIn 5.6s var(--ease-out) infinite;
     }
-    .ex-code-line:nth-child(7) { width: 82%; background: #0184bc; animation-delay: 0.38s; opacity: 0.75; }
-    .ex-code-line:nth-child(8) { width: 60%; background: #50a14f; animation-delay: 0.55s; opacity: 0.75; }
-    .ex-code-line:nth-child(9) { width: 72%; background: #a626a4; animation-delay: 0.72s; opacity: 0.75; }
-    .ex-code-line:nth-child(10) { width: 45%; background: #b76b01; animation-delay: 0.89s; opacity: 0.75; }
+    .ex-code-line:nth-child(7) { width: 82%; background: var(--code1); animation-delay: 0.38s; opacity: 0.75; }
+    .ex-code-line:nth-child(8) { width: 60%; background: var(--code2); animation-delay: 0.55s; opacity: 0.75; }
+    .ex-code-line:nth-child(9) { width: 72%; background: var(--code3); animation-delay: 0.72s; opacity: 0.75; }
+    .ex-code-line:nth-child(10) { width: 45%; background: var(--code4); animation-delay: 0.89s; opacity: 0.75; }
     @keyframes exCodeIn {
         0%, 40%  { opacity: 0; transform: translateY(4px) scaleX(0.9); }
         54%      { opacity: 1; transform: translateY(0) scaleX(1); }
@@ -1964,6 +1968,9 @@
     :root[data-theme="dark"] {
         --ink: #f5f5f7;
         --ink-soft: #a8a8b3;
+        /* code palette flips bright-on-dark — no per-window overrides needed */
+        --code1: #41c9ff; --code2: #63f57a; --code3: #c86fff; --code4: #ffd060; --code5: #8fb8ff;
+        --code-punc: rgba(255,255,255,0.30); --code-dim: rgba(255,255,255,0.14);
     }
 
     /* --- body background --- */
@@ -2012,6 +2019,7 @@
 
     /* --- hero text --- */
     [data-theme="dark"] .hero p { color: var(--ink-soft); }
+    [data-theme="dark"] .h-grad2 { color: #fff; -webkit-text-fill-color: #fff; }
     [data-theme="dark"] .hero .req { color: #5a5a6a; }
 
     /* --- screenshot border --- */
@@ -2115,6 +2123,42 @@
         border-top-color: rgba(255, 255, 255, 0.06);
     }
 
+    /* --- cwin: shared code window shell (all animations except .cwin.tw which stays dark) --- */
+    [data-theme="dark"] .cwin { background: #202020; box-shadow: 0 12px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05); }
+    [data-theme="dark"] .cwin-bar { background: rgba(255,255,255,0.06); border-bottom: none; }
+    [data-theme="dark"] .cwin-name { color: #c8c8d0; }
+
+    /* --- Multi-Cursor: caret color → readable on dark bg --- */
+    [data-theme="dark"] .mc-cur { background: #c7c7d2; }
+
+    /* --- Editor Grid: grid bg → barely-visible dark tint --- */
+    [data-theme="dark"] .grid-anim { background: rgba(255,255,255,0.03); }
+
+    /* --- AI Code Generation: editor pane bg + bar hairline → dark --- */
+    [data-theme="dark"] .ac-editor { background: #202020; box-shadow: 0 4px 14px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05); }
+    [data-theme="dark"] .ac-editor .ac-bar { border-bottom-color: rgba(255,255,255,0.08); }
+
+    /* --- Opens 1 GB file, Stays Fluid: badge, track, lines, check text → dark-readable --- */
+    [data-theme="dark"] .perf-badge { background: rgba(255,255,255,0.08); color: #ffd060; }
+    [data-theme="dark"] .perf-badge-dot { background: #ffd060; box-shadow: 0 0 6px rgba(255,208,96,0.5); }
+    [data-theme="dark"] .perf-track { background: rgba(255,255,255,0.12); }
+    [data-theme="dark"] .perf-check { color: #63f57a; }
+
+    /* --- Menu-Bar Favorites: opened document window → dark --- */
+    [data-theme="dark"] .fav-doc { background: #202020; border-color: rgba(255,255,255,0.08); box-shadow: 0 6px 18px rgba(0,0,0,0.40); }
+    [data-theme="dark"] .fav-doc-bar { background: rgba(255,255,255,0.06); border-bottom-color: rgba(255,255,255,0.06); }
+
+    /* --- Capture (cap-win in #capabilities): window, bar, status text, path, spinner --- */
+    [data-theme="dark"] .cap-win { background: #202020; box-shadow: 0 6px 20px rgba(0,0,0,0.40), 0 22px 50px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.05); }
+    [data-theme="dark"] .cw-bar { background: rgba(255,255,255,0.06); border-bottom-color: rgba(255,255,255,0.06); }
+    [data-theme="dark"] .cw-file { color: #c8c8d0; }
+    [data-theme="dark"] .cw-status { background: rgba(255,255,255,0.03); border-top-color: rgba(255,255,255,0.07); }
+    [data-theme="dark"] .cw-saving { color: #c8c8d0; }
+    [data-theme="dark"] .cw-saved  { color: #63f57a; }
+    [data-theme="dark"] .cw-check  { color: #63f57a; }
+    [data-theme="dark"] .cw-path   { color: #9aa0ac; }
+    [data-theme="dark"] .cw-spin   { border-color: rgba(255,255,255,0.16); border-top-color: #8fb8ff; }
+
     /* =====================================================================
        END DARK THEME OVERRIDES
        ===================================================================== */
@@ -2213,10 +2257,10 @@
     @keyframes cwDirty { 0%, 55% { opacity: 1; } 64%, 100% { opacity: 0; } }
     .cw-body { padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 11px; }
     .cw-line { height: 8px; border-radius: 4px; transform-origin: left center; }
-    .cw-line:nth-child(1) { width: 70%; background: #0184bc; animation: cwType 5s var(--ease-out) infinite 0s; }
-    .cw-line:nth-child(2) { width: 48%; background: #50a14f; animation: cwType 5s var(--ease-out) infinite 0.2s; }
-    .cw-line:nth-child(3) { width: 62%; background: #a626a4; animation: cwType 5s var(--ease-out) infinite 0.4s; }
-    .cw-line:nth-child(4) { width: 40%; background: #b76b01; animation: cwType 5s var(--ease-out) infinite 0.6s; }
+    .cw-line:nth-child(1) { width: 70%; background: var(--code1); animation: cwType 5s var(--ease-out) infinite 0s; }
+    .cw-line:nth-child(2) { width: 48%; background: var(--code2); animation: cwType 5s var(--ease-out) infinite 0.2s; }
+    .cw-line:nth-child(3) { width: 62%; background: var(--code3); animation: cwType 5s var(--ease-out) infinite 0.4s; }
+    .cw-line:nth-child(4) { width: 40%; background: var(--code4); animation: cwType 5s var(--ease-out) infinite 0.6s; }
     @keyframes cwType { 0% { transform: scaleX(0); opacity: 0; } 5% { opacity: 1; } 22%, 100% { transform: scaleX(1); opacity: 1; } }
     .cw-status {
         height: 26px; display: flex; align-items: center; gap: 7px;
@@ -2640,7 +2684,7 @@
                         </div>
                     </div>
                     <div class="anim-title">Menu-Bar Favorites</div>
-                    <div class="anim-sub">Drop a file to open it, pin favorites, browse recents — all from the menu bar.</div>
+                    <div class="anim-sub">Always in your menu bar, ready to open a file instantly — drop one to open it, pin favorites, browse recents.</div>
                 </div>
 
             </div>
@@ -2683,7 +2727,7 @@
                         </div>
                     </div>
                     <div class="anim-title">Syntax Highlighting</div>
-                    <div class="anim-sub">Tree-sitter grammars for 16 languages, vendored in-tree.</div>
+                    <div class="anim-sub">Fast, accurate highlighting for 16 languages — built in, nothing to install.</div>
                 </div>
 
                 <!-- Paste to Draft -->
