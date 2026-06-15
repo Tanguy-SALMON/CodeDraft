@@ -130,7 +130,15 @@ def mesh(W, H):
     y0 = np.floor(gy).astype(int); y1 = np.minimum(y0 + 1, gh - 1); fy = (gy - y0)[..., None]
     top = grid[y0, x0] * (1 - fx) + grid[y0, x1] * fx
     bot = grid[y1, x0] * (1 - fx) + grid[y1, x1] * fx
-    lab = top * (1 - fy) + bot * fy
+    mesh_lab = top * (1 - fy) + bot * fy
+
+    # Blend in a directional gradient: a diagonal A->B sweep (in OKLab) overlaid
+    # on the organic mesh, so the result has a clear gradient flow plus the blobs.
+    grad_t = (0.62 * U + 0.38 * V)[..., None]
+    grad_lab = A * (1 - grad_t) + B * grad_t
+    grad_mix = 0.5                                   # 0 = pure mesh, 1 = pure gradient
+    lab = mesh_lab * (1 - grad_mix) + grad_lab * grad_mix
+
     img = Image.fromarray(oklab_img_to_pixels(lab))
     return img.filter(ImageFilter.GaussianBlur(radius=max(W, H) / 28))  # melt the seams
 
@@ -161,6 +169,10 @@ def _normalize(v):
     return v / (np.linalg.norm(v) if v.ndim == 1 else
                np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
 
+def _smoothstep(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
 def lit_form(W, H, sigma=0.012, seed=11):
     # 1. An implied surface: a smooth height field = a few low-frequency blobs
     #    (hills) and dips. This is the "form" the light will wrap around.
@@ -180,7 +192,7 @@ def lit_form(W, H, sigma=0.012, seed=11):
 
     # 2. Surface normals from the height gradient: N = normalize(-dh/dx, -dh/dy, 1).
     #    Take the gradient in NORMALIZED coords (not pixels) or the slopes vanish.
-    bump = 0.8                                  # how steeply the form tilts to the light
+    bump = 1.6                                  # steeper form -> harder, sharper light
     dy, dx = 1.0 / (H - 1), aspect / (W - 1)
     gy, gx = np.gradient(h, dy, dx)
     N = _normalize(np.stack([-gx * bump, -gy * bump, np.ones_like(h)], axis=-1))
@@ -190,40 +202,75 @@ def lit_form(W, H, sigma=0.012, seed=11):
     Vd = np.array([0.0, 0.0, 1.0])                    # view direction
     Hh = _normalize(L + Vd)                           # Blinn half-vector
     diffuse = np.clip((N * L).sum(-1), 0, 1)                       # Lambert
-    spec = np.clip((N * Hh).sum(-1), 0, 1) ** 60.0                 # Blinn-Phong highlight
-    fresnel = (1.0 - np.clip(N[..., 2], 0, 1)) ** 3.0             # rim where form turns away
-    ambient, kd = 0.16, 0.95
+    diffuse = _smoothstep(0.38, 0.58, diffuse)                    # crisp light/shadow terminator
+    spec = np.clip((N * Hh).sum(-1), 0, 1) ** 260.0               # tight, sharp highlight
+    fresnel = (1.0 - np.clip(N[..., 2], 0, 1)) ** 4.0            # rim where form turns away
+    ambient, kd = 0.05, 1.05                                      # low ambient -> deep shadow
     shade = np.clip(ambient + kd * diffuse, 0, 1)
 
-    # 4. Map shading onto the green palette with a warm-light / cool-shadow split,
-    #    in OKLab: shadow = deep cool green, light = warm chartreuse.
-    shadow = darken(A, 0.55)
-    light = lighten(B, 0.12)
-    t = (shade ** 0.9)[..., None]
+    # 4. Map shading onto the palette with a warm-light / deep-shadow split (OKLab).
+    shadow = darken(A, 0.62)
+    light = lighten(B, 0.14)
+    t = (shade ** 0.95)[..., None]
     base_lab = shadow * (1 - t) + light * t
 
     # 5. Composite light additively in LINEAR rgb (how real light accumulates):
-    #    specular bloom + fresnel rim, then a soft vignette, then grain.
+    #    a sharp specular core + fresnel rim, a tight bloom, vignette, crisp, grain.
     lin = oklab_to_linear(base_lab)
-    spec_color = srgb_to_linear(np.array([1.0, 1.0, 0.90]))       # slightly warm highlight
-    rim_color = srgb_to_linear(np.array([0.70, 1.0, 0.45]))       # green rim
-    lin = lin + spec[..., None] * spec_color * 0.55
-    lin = lin + fresnel[..., None] * rim_color * 0.22
+    spec_color = srgb_to_linear(np.array([1.0, 1.0, 0.95]))      # near-white highlight
+    rim_color = srgb_to_linear(np.array([1.0, 0.60, 0.50]))      # warm rim
+    lin = lin + spec[..., None] * spec_color * 1.20              # sharp core (unblurred)
+    lin = lin + fresnel[..., None] * rim_color * 0.40
 
-    # bloom: blur the bright/specular energy and add it back (emissive feel)
+    # bloom: a TIGHT blur of the specular energy added back (glow without softening)
     bright = Image.fromarray((np.clip(spec[..., None] * spec_color, 0, 1) * 255 + 0.5).astype(np.uint8))
-    bloom = np.asarray(bright.filter(ImageFilter.GaussianBlur(radius=max(W, H) / 90)),
+    bloom = np.asarray(bright.filter(ImageFilter.GaussianBlur(radius=max(W, H) / 200)),
                        dtype=np.float64) / 255.0
-    lin = lin + srgb_to_linear(bloom) * 0.5
+    lin = lin + srgb_to_linear(bloom) * 0.45
 
-    # vignette: gentle radial darkening to seat the light
+    # vignette: radial darkening to seat the light
     cx, cy = aspect / 2, 0.5
     r = np.sqrt((X - cx) ** 2 + (Y - cy) ** 2) / np.sqrt(cx ** 2 + cy ** 2)
-    vig = (1.0 - 0.28 * np.clip(r, 0, 1) ** 2)[..., None]
+    vig = (1.0 - 0.34 * np.clip(r, 0, 1) ** 2)[..., None]
     lin = lin * vig
 
     img = Image.fromarray((np.clip(linear_to_srgb(lin), 0, 1) * 255 + 0.5).astype(np.uint8))
-    return grain(W, H, base=img, sigma=0.009, seed=seed)
+    img = img.filter(ImageFilter.UnsharpMask(radius=3, percent=80, threshold=0))  # crisp edges
+    return grain(W, H, base=img, sigma=0.008, seed=seed)
+
+# --- Sibling palette: an analogous color via OKLCH hue rotation -------------------
+def _rotate_hue(lab, deg):
+    """Rotate an OKLab color's hue by `deg` degrees (OKLCH), keeping L and chroma."""
+    L, a, b = lab
+    C = np.hypot(a, b)
+    h = np.arctan2(b, a) + np.radians(deg)
+    return np.array([L, C * np.cos(h), C * np.sin(h)])
+
+def _mesh_from_grid(grid, W, H, blur_div=26):
+    """Bilinear-interpolate a grid of OKLab colors across the canvas, then blur."""
+    grid = np.array(grid)
+    gh, gw = grid.shape[:2]
+    U, V = np.meshgrid(np.linspace(0, 1, W), np.linspace(0, 1, H))
+    gx, gy = U * (gw - 1), V * (gh - 1)
+    x0 = np.floor(gx).astype(int); x1 = np.minimum(x0 + 1, gw - 1); fx = (gx - x0)[..., None]
+    y0 = np.floor(gy).astype(int); y1 = np.minimum(y0 + 1, gh - 1); fy = (gy - y0)[..., None]
+    top = grid[y0, x0] * (1 - fx) + grid[y0, x1] * fx
+    bot = grid[y1, x0] * (1 - fx) + grid[y1, x1] * fx
+    lab = top * (1 - fy) + bot * fy
+    img = Image.fromarray(oklab_img_to_pixels(lab))
+    return img.filter(ImageFilter.GaussianBlur(radius=max(W, H) / blur_div))
+
+def _sibling_grid(delta):
+    """A mesh grid of the icon greens with an analogous sibling (hue +`delta`)."""
+    sib = _rotate_hue(A, delta)
+    return [[A_light,       lighten(sib, 0.10), sib            ],
+            [A,             B,                  darken(sib, 0.42)],
+            [A_dark,        A_light,            B_dark         ]]
+
+def sibling(W, H, delta=-30):
+    """Wallpaper integrating an analogous sibling color `delta` degrees off the base."""
+    return grain(W, H, base=_mesh_from_grid(_sibling_grid(delta), W, H), sigma=0.009)
+
 
 def main():
     W, H = 3840, 2160
@@ -238,6 +285,10 @@ def main():
         ("tech3_grain.png", grain),
         ("combined.png", combined),
         ("tech4_lit_form.png", lit_form),
+        ("sibling_m30.png", lambda W, H: sibling(W, H, -30)),
+        ("sibling_p30.png", lambda W, H: sibling(W, H, 30)),
+        ("sibling_m60.png", lambda W, H: sibling(W, H, -60)),
+        ("sibling_p60.png", lambda W, H: sibling(W, H, 60)),
     ]
     for name, fn in jobs:
         path = os.path.join(OUT_DIR, name)
