@@ -77,7 +77,7 @@ actor ClaudeService {
     // MARK: Private state
 
     private var sessionID: String?
-    private var runningProcess: Process?
+    private var runningProcess: DisclaimedProcess?
 
     /// Cached result of resolving `claude` and the user's PATH via their login
     /// shell — resolved once, then reused for every turn.
@@ -154,7 +154,10 @@ actor ClaudeService {
         // ----------------------------------------------------------------
         // 3. Configure the subprocess.
         // ----------------------------------------------------------------
-        let process = Process()
+        // Spawned via DisclaimedProcess so the child is its own TCC-responsible
+        // process — privacy prompts triggered by Claude's tools never appear in
+        // CodeDraft's name. See DisclaimedProcess.swift.
+        let process = DisclaimedProcess()
         process.executableURL = resolved.binary
 
         // `--permission-mode acceptEdits` lets Claude edit the open file with
@@ -512,7 +515,7 @@ actor ClaudeService {
         let script = "printf '%s%s\\t%s' '\(marker)' \"$(command -v claude 2>/dev/null || true)\" \"$PATH\""
 
         let output: String? = await withCheckedContinuation { continuation in
-            let process = Process()
+            let process = DisclaimedProcess()
             process.executableURL = URL(fileURLWithPath: shell)
             // -i (interactive) so PATH set in .zshrc/.bashrc is loaded;
             // -l (login) so .zprofile is loaded; -c runs and exits.
