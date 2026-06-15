@@ -173,6 +173,7 @@ extension Logger {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
 
+        Metrics.logLaunch()
         self.setupStatusItem()
         self.refreshDraftHistory()
         self.registerLoginItem()

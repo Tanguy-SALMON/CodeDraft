@@ -558,6 +558,7 @@ private let largeDocumentThreshold = 4_000_000
         
         // [caution] This method may be called from a background thread due to concurrent-opening.
         
+        let openClock = ContinuousClock.now
         let memoryBefore = appMemoryFootprint()
         let data = try Data(contentsOf: url)  // FILE_READ
 
@@ -629,6 +630,7 @@ private let largeDocumentThreshold = 4_000_000
 
             let memoryAfter = appMemoryFootprint()
             Logger.document.notice("read done: \(url.lastPathComponent, privacy: .public) — mem \(mb(memoryAfter), privacy: .public) (Δ \(mb(Int64(memoryAfter) - Int64(memoryBefore)), privacy: .public))")
+            Metrics.log.notice("file-open: \(url.lastPathComponent, privacy: .public) — \(Metrics.elapsedMS(since: openClock), privacy: .public) ms, \(mb(data.count), privacy: .public)")
 
             self.fileEncoding = fileEncoding
             self.lineEnding = self.lineEndingScanner.lineEndings.majorValue() ?? self.lineEnding  // keep default if no line endings are found
