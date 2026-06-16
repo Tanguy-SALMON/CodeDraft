@@ -98,3 +98,18 @@ Goal: a real extension story — author by prompt, pack in one step, install wit
 
 
 In the AI chat bot, please add a timer to start again when the seesion get out of token quota
+
+## Pin on top — keep a window floating above all others
+A toggle that makes the current document window **always-on-top** (floats over other apps), for keeping a scratch/notes window visible while working elsewhere.
+- **Mechanism:** set the window's `level` to `.floating` (or a custom level above normal) when enabled; restore `.normal` when off. Per-window state.
+- **UX:** a menu item (View menu) + keyboard shortcut, and/or a small pin button in the title bar. Show a clear "pinned" affordance so it's obvious the window is floating.
+- **Considerations:** decide whether the state is per-window (likely) or app-wide; whether it persists across relaunch; behavior across Spaces/full-screen; and that it should not steal key focus.
+
+## Open on hot corner — trigger the app like macOS Quick Note
+Hitting a configurable **screen corner** opens (or summons) CodeDraft — the way macOS Notes' **Quick Note** appears from the bottom-right hot corner.
+- **Mechanism:** macOS hot corners are owned by the system (System Settings → Desktop & Dock → Hot Corners) and aren't directly assignable to a third-party app. Options to weigh:
+  1. **Global hot-key** instead of/alongside a corner (simplest, reliable) — a system-wide shortcut that opens a new scratch draft.
+  2. **Mouse-corner watcher** — a background monitor (`NSEvent` global mouse-move tap) that detects the pointer parking in a chosen corner and then opens a window. Needs Accessibility permission; must be cheap and debounced so it doesn't fire accidentally.
+  3. **Menu-bar quick-draft** — clicking the status-item (already present) opens an instant scratch, approximating the "always one gesture away" feel without a corner.
+- **UX:** pick the corner + what it opens (new untitled draft vs. last window), with an easy on/off. Avoid clashing with the system's own hot-corner assignments.
+- **Open question:** is a true hot corner worth the Accessibility-permission + background-watcher cost, or is a global hot-key the better 90% solution? Decide before building.
