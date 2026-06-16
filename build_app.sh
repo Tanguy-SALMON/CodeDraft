@@ -58,22 +58,12 @@ if pgrep -x xcodebuild >/dev/null 2>&1; then
     sleep 1
 fi
 
-# ----- 0. regenerate the app-icon foreground from its SVG source --------------
-# Keeps the compiled logo in sync with PRP/assets/Logo.svg on every build.
-ICON_SVG="PRP/assets/Logo.svg"
-ICON_PNG="CodeDraft/Resources/AppIcon.icon/Assets/Logo.png"
-if command -v rsvg-convert >/dev/null 2>&1 && [[ -f "${ICON_SVG}" ]]; then
-    echo "==> regenerating app icon from ${ICON_SVG}"
-    rsvg-convert -w 1024 -h 1024 "${ICON_SVG}" -o "${ICON_PNG}"
-else
-    echo "==> skipping icon regen (rsvg-convert missing or SVG absent) — using existing Logo.png"
-fi
-
-# ----- 0b. repaint the app-icon gradient with a fresh random color ------------
-# Every build gets a new vivid gradient on the logo (mark + border).
-if command -v python3 >/dev/null 2>&1 && [[ -f "icon_random_gradient.py" ]]; then
-    python3 icon_random_gradient.py || echo "==> gradient randomize failed (keeping previous)"
-fi
+# ----- 0. app icon ------------------------------------------------------------
+# The app icon is now a fixed transparent "glow halo" PNG set in
+# Assets.xcassets/AppIcon.appiconset (rendered as-is by macOS — no superellipse
+# mask, no random gradient). The old Icon Composer flow (Logo.svg regen +
+# icon_random_gradient.py per-build re-roll) is intentionally disabled; the
+# legacy AppIcon.icon is archived under icon-backup/.
 
 # ----- 1. build via xcodebuild ------------------------------------------------
 echo "==> xcodebuild -scheme ${SCHEME} -configuration ${CONFIG} (commit: ${COMMIT_HASH})"
