@@ -25,6 +25,15 @@ Goal: turn weight tuning from a rebuild-guess-rebuild chore into a 30-second liv
 ## Repack button — recompress extracted documents
 After opening a PDF/Office file via decompression (PRP #11 Smart Binary Open, PRP #15 Office Extraction), the user edits the readable text. Add a **Repack** button/action that recompresses the edited content back into the original container format (docx/xlsx/pptx/pdf/zip) and saves it. Must preserve the original archive structure and only swap the edited parts.
 
+## Binary module — detect, decode & edit binaries in place (module-system candidate)
+CodeDraft already opens any binary as a **read-only hex + ASCII dump** (PRP #11 Smart Binary Open). Grow that into a real binary workbench, ideally shipped as a loadable **module** (see "Module / plugin system" below):
+1. **Detect** the format from magic bytes (SQLite, PNG, ELF, Mach-O, ZIP, class, …) and label it in the header.
+2. **Decode** known structures into a readable tree — headers, tables, chunks, sections — instead of raw hex only.
+3. **Edit in place** — change bytes/values directly in the hex (or decoded) view and **write them back to the file**, with undo and offset-safe patching (don't corrupt length-prefixed/structured data).
+4. **Per-format plugins** — let the community teach CodeDraft new binary formats without a rebuild (ties into the runtime module-loading question).
+
+Goal: open any binary, understand it, change "stuff inside", and save it back — safely.
+
 ## AI Chat — auto-resume on quota reset (PRP #20 follow-up)
 When the Claude Code CLI hits its **usage/quota limit**, its error/alert states the **time the quota resets**. Instead of leaving the coding task dead until the user notices:
 1. **Parse the reset time** from the quota-limit message the CLI returns (the AI chat panel already streams CLI events — see the `switch event` in `DocumentInspectorView.swift`).
@@ -113,3 +122,9 @@ Hitting a configurable **screen corner** opens (or summons) CodeDraft — the wa
   3. **Menu-bar quick-draft** — clicking the status-item (already present) opens an instant scratch, approximating the "always one gesture away" feel without a corner.
 - **UX:** pick the corner + what it opens (new untitled draft vs. last window), with an easy on/off. Avoid clashing with the system's own hot-corner assignments.
 - **Open question:** is a true hot corner worth the Accessibility-permission + background-watcher cost, or is a global hot-key the better 90% solution? Decide before building.
+
+
+invert the gitignore
+
+Remove all py file in root folder
+Clean the root folder
