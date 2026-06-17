@@ -81,6 +81,14 @@ private struct ChatSession: Identifiable {
     var history: [String] = []
     /// Whether this tab has a turn in flight (per-session so tabs stream independently).
     var isWaiting: Bool = false
+    /// When the CLI reported a usage/quota limit, the time it resets — drives the countdown banner
+    /// and the scheduled auto-resume. `nil` whenever the session is clear.
+    var quotaResetAt: Date? = nil
+    /// The prompt to automatically re-send once the quota resets.
+    var pendingResumePrompt: String? = nil
+    /// Consecutive auto-resumes that hit the limit again — bounds retries so a persistent
+    /// limit can't loop forever. Reset to 0 on any successful turn or manual action.
+    var quotaRetries: Int = 0
     let service = ClaudeService()
 }
 
@@ -96,6 +104,12 @@ struct DocumentInspectorView: View, HostedPaneView {
     @State private var selectedID: UUID
     /// The in-flight turn task per session, kept so Stop / Esc can cancel it.
     @State private var turnTasks: [UUID: Task<Void, Never>] = [:]
+    /// Scheduled auto-resume task per session (fires when a quota limit resets); cancellable.
+    @State private var resumeTasks: [UUID: Task<Void, Never>] = [:]
+    /// Bound auto-resume so a persistent quota limit fails cleanly instead of looping forever.
+    private static let maxQuotaRetries = 2
+    /// Never schedule a resume further out than this — guards against a misparsed reset time.
+    private static let maxResumeWait: TimeInterval = 6 * 3600
     /// Sessions whose turn the user explicitly stopped, so the terminal "exited" error is suppressed.
     @State private var cancelledSessions: Set<UUID> = []
 
@@ -181,10 +195,19 @@ struct DocumentInspectorView: View, HostedPaneView {
 
             Divider()
 
+            if let resetAt = self.currentSession.quotaResetAt {
+                QuotaBanner(
+                    resetAt: resetAt,
+                    onResumeNow: { self.resumeNow(sessionID: self.selectedID) },
+                    onCancel: { self.cancelResume(sessionID: self.selectedID) }
+                )
+                .transition(self.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+
             InputArea(
                 draft: self.currentDraftBinding,
                 history: self.currentSession.history,
-                onSend: self.send,
+                onSend: { self.send() },
                 onStop: { self.stop(sessionID: self.selectedID) },
                 isWaiting: self.currentSession.isWaiting,
                 usage: self.currentSession.usage
@@ -195,18 +218,23 @@ struct DocumentInspectorView: View, HostedPaneView {
         }
         .themeBackground()
         .themeAccentTint()
+        .animation(self.reduceMotion ? nil : .easeOut(duration: 0.22), value: self.currentSession.quotaResetAt)
     }
 
 
     @MainActor
-    private func send() {
+    private func send(sessionID targetID: UUID? = nil) {
 
-        guard let sessionIndex = self.sessions.firstIndex(where: { $0.id == self.selectedID }) else { return }
+        let resolvedID = targetID ?? self.selectedID
+        guard let sessionIndex = self.sessions.firstIndex(where: { $0.id == resolvedID }) else { return }
         let text = self.sessions[sessionIndex].draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !self.sessions[sessionIndex].isWaiting else { return }
 
         let sessionID = self.sessions[sessionIndex].id
         let service = self.sessions[sessionIndex].service
+
+        // sending supersedes any pending quota auto-resume for this session
+        self.cancelResume(sessionID: sessionID)
 
         self.sessions[sessionIndex].draft = ""
         self.sessions[sessionIndex].isWaiting = true
@@ -287,6 +315,7 @@ struct DocumentInspectorView: View, HostedPaneView {
 
                     case .done:
                         self.sessions[sIdx].isWaiting = false
+                        self.sessions[sIdx].quotaRetries = 0   // a clean turn ends the quota episode
                         self.cancelledSessions.remove(sessionID)
                         // drop empty placeholder bubbles (e.g. when Claude led with a tool)
                         self.sessions[sIdx].messages.removeAll { $0.role == .assistant && $0.text.isEmpty }
@@ -311,10 +340,83 @@ struct DocumentInspectorView: View, HostedPaneView {
                         } else {
                             self.sessions[sIdx].messages.append(ChatMessage(role: .error, text: errorMsg))
                         }
+
+                    case .quotaExceeded(let resetAt):
+                        self.sessions[sIdx].isWaiting = false
+                        // a user Stop that happens to surface as a quota-ish error: just tidy up
+                        if self.cancelledSessions.remove(sessionID) != nil {
+                            self.sessions[sIdx].messages.removeAll { $0.role == .assistant && $0.text.isEmpty }
+                            break
+                        }
+                        // drop the empty placeholder bubble — the banner carries the state
+                        self.sessions[sIdx].messages.removeAll { $0.role == .assistant && $0.text.isEmpty }
+                        // a persistent limit must fail cleanly, not loop: stop after a bounded number of tries
+                        guard self.sessions[sIdx].quotaRetries < Self.maxQuotaRetries else {
+                            self.cancelResume(sessionID: sessionID)
+                            self.sessions[sIdx].messages.append(ChatMessage(
+                                role: .error,
+                                text: "Usage limit still in effect after \(Self.maxQuotaRetries) attempts. Send again when you're ready to retry."
+                            ))
+                            break
+                        }
+                        self.sessions[sIdx].quotaRetries += 1
+                        // no parsed time → retry in 5 minutes rather than guess wildly
+                        let reset = resetAt ?? Date().addingTimeInterval(5 * 60)
+                        self.sessions[sIdx].quotaResetAt = reset
+                        self.sessions[sIdx].pendingResumePrompt = text
+                        self.scheduleResume(sessionID: sessionID, at: reset, prompt: text)
                 }
             }
         }
         self.turnTasks[sessionID] = task
+    }
+
+    /// Schedules an automatic re-send of `prompt` for `sessionID` once the quota resets.
+    /// Cancellable (Stop, manual send, tab close); fires at most once.
+    @MainActor
+    private func scheduleResume(sessionID: UUID, at date: Date, prompt: String) {
+
+        self.resumeTasks[sessionID]?.cancel()
+        // clamp: at least 1s (so the banner shows), never beyond the cap (guards a misparsed time)
+        let delay = min(Self.maxResumeWait, max(1, date.timeIntervalSinceNow))
+        self.resumeTasks[sessionID] = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            guard let idx = self.sessions.firstIndex(where: { $0.id == sessionID }),
+                  self.sessions[idx].pendingResumePrompt != nil,   // still pending (not cancelled)
+                  !self.sessions[idx].isWaiting
+            else { return }
+            self.resumeTasks[sessionID] = nil
+            self.sessions[idx].quotaResetAt = nil
+            self.sessions[idx].pendingResumePrompt = nil
+            self.sessions[idx].draft = prompt
+            self.send(sessionID: sessionID)
+        }
+    }
+
+    /// Cancels a scheduled auto-resume and clears the quota state for a session.
+    @MainActor
+    private func cancelResume(sessionID: UUID) {
+
+        self.resumeTasks[sessionID]?.cancel()
+        self.resumeTasks[sessionID] = nil
+        if let idx = self.sessions.firstIndex(where: { $0.id == sessionID }) {
+            self.sessions[idx].quotaResetAt = nil
+            self.sessions[idx].pendingResumePrompt = nil
+            self.sessions[idx].quotaRetries = 0   // explicit user action ends the quota episode
+        }
+    }
+
+    /// Resumes the paused task immediately, without waiting for the quota reset.
+    @MainActor
+    private func resumeNow(sessionID: UUID) {
+
+        guard let idx = self.sessions.firstIndex(where: { $0.id == sessionID }),
+              let prompt = self.sessions[idx].pendingResumePrompt,
+              !self.sessions[idx].isWaiting
+        else { return }
+        self.sessions[idx].draft = prompt
+        self.send(sessionID: sessionID)   // send() cancels the pending resume + clears the quota state
     }
 
 
@@ -417,12 +519,107 @@ struct DocumentInspectorView: View, HostedPaneView {
         guard self.sessions.count > 1,
               let idx = self.sessions.firstIndex(where: { $0.id == id })
         else { return }
+        // a closed tab must not fire a scheduled auto-resume
+        self.resumeTasks[id]?.cancel()
+        self.resumeTasks[id] = nil
+        self.turnTasks[id]?.cancel()
+        self.turnTasks[id] = nil
         self.sessions.remove(at: idx)
         if self.selectedID == id {
             withAnimation(.easeInOut(duration: 0.15)) {
                 self.selectedID = self.sessions[min(idx, self.sessions.count - 1)].id
             }
         }
+    }
+}
+
+
+// MARK: - Quota Banner
+
+/// Shown when the CLI hit its usage/quota limit: a live countdown to the reset, with the
+/// task scheduled to auto-resume. The user can resume immediately or cancel the auto-resume.
+private struct QuotaBanner: View {
+
+    let resetAt: Date
+    let onResumeNow: () -> Void
+    let onCancel: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+
+    var body: some View {
+
+        // tick every second so the countdown stays live
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let remaining = max(0, self.resetAt.timeIntervalSince(context.date))
+
+            HStack(spacing: 11) {
+                Image(systemName: "hourglass")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .symbolEffect(.pulse, isActive: remaining > 0 && !self.reduceMotion)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Usage limit reached")
+                        .font(.system(size: 11.5, weight: .semibold))
+                    Text(self.subtitle(remaining: remaining))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+
+                Spacer(minLength: 8)
+
+                Button(action: self.onResumeNow) {
+                    Text("Resume now")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(Color.orange.opacity(0.18)))
+                        .foregroundStyle(.orange)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Resume the paused task now")
+
+                Button(action: self.onCancel) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .padding(5)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel the automatic resume")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .leading) {
+                ZStack(alignment: .leading) {
+                    Color.orange.opacity(0.10)
+                    Rectangle().fill(Color.orange).frame(width: 2.5)   // leading accent bar
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// "Auto-resuming at 3:45 PM · in 2:13" — both the clock target and the live countdown.
+    private func subtitle(remaining: TimeInterval) -> String {
+
+        guard remaining > 0 else { return "Resuming…" }
+        let clock = self.resetAt.formatted(date: .omitted, time: .shortened)
+        return "Auto-resuming at \(clock) · in \(Self.format(remaining))"
+    }
+
+    /// Formats a duration as `m:ss` (or `h:mm:ss` past an hour).
+    private static func format(_ seconds: TimeInterval) -> String {
+
+        let total = Int(seconds.rounded())
+        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+        return h > 0
+            ? String(format: "%d:%02d:%02d", h, m, s)
+            : String(format: "%d:%02d", m, s)
     }
 }
 

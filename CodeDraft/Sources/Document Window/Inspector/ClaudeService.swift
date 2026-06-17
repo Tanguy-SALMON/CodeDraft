@@ -35,6 +35,7 @@ enum ClaudeEvent: Sendable {
     case usage(ClaudeUsage)       // best-effort token/cost snapshot, parsed from the result event
     case done(sessionID: String)  // turn finished successfully
     case failed(String)           // user-facing error string
+    case quotaExceeded(resetAt: Date?)  // usage/quota limit hit; resetAt parsed from the CLI message when present
 }
 
 
@@ -271,7 +272,11 @@ actor ClaudeService {
                     let isError = obj["is_error"] as? Bool ?? false
                     if isError {
                         let message = obj["result"] as? String ?? "Claude returned an error"
-                        continuation.yield(.failed(message))
+                        if Self.isQuotaLimit(message) {
+                            continuation.yield(.quotaExceeded(resetAt: Self.parseResetDate(from: message)))
+                        } else {
+                            continuation.yield(.failed(message))
+                        }
                     } else {
                         let newSessionID = obj["session_id"] as? String ?? ""
                         // Persist for the next turn.
@@ -342,7 +347,11 @@ actor ClaudeService {
                 let message = stderrText.isEmpty
                     ? "Claude exited with code \(exitCode)."
                     : "Claude exited with code \(exitCode): \(stderrText)"
-                continuation.yield(.failed(message))
+                if Self.isQuotaLimit(stderrText) {
+                    continuation.yield(.quotaExceeded(resetAt: Self.parseResetDate(from: stderrText)))
+                } else {
+                    continuation.yield(.failed(message))
+                }
             } else {
                 // Process exited 0 but we never saw a result event — shouldn't
                 // happen with the CLI, but handle gracefully.
@@ -351,6 +360,38 @@ actor ClaudeService {
         }
 
         continuation.finish()
+    }
+
+    // MARK: - Quota / usage-limit parsing
+
+    /// True when a CLI error message indicates the Claude usage/quota limit was hit.
+    private static func isQuotaLimit(_ message: String) -> Bool {
+
+        let m = message.lowercased()
+        return m.contains("usage limit") || m.contains("quota") || (m.contains("rate limit") && m.contains("reach"))
+    }
+
+    /// Parses the reset time from a usage-limit message. Claude Code emits
+    /// `Claude AI usage limit reached|<unix-seconds>`; also tolerates a bare epoch in the text.
+    /// Returns `nil` when no plausible timestamp is present (caller falls back to a default delay).
+    private static func parseResetDate(from message: String) -> Date? {
+
+        // plausible Unix-seconds range: ~2001 (1e9) .. ~2096 (4e9)
+        func epoch(_ value: TimeInterval) -> Date? {
+            (value > 1_000_000_000 && value < 4_000_000_000) ? Date(timeIntervalSince1970: value) : nil
+        }
+        // pipe-delimited epoch: "...reached|1700000000"
+        if let tail = message.split(separator: "|").last,
+           let value = TimeInterval(tail.trimmingCharacters(in: .whitespaces)),
+           let date = epoch(value) {
+            return date
+        }
+        // any 10-digit epoch elsewhere in the text
+        if let range = message.range(of: #"\b1[0-9]{9}\b"#, options: .regularExpression),
+           let value = TimeInterval(message[range]), let date = epoch(value) {
+            return date
+        }
+        return nil
     }
 
     // MARK: - Usage parsing
