@@ -106,7 +106,7 @@ struct DocumentInspectorView: View, HostedPaneView {
 
         self.document = document
         self.isPresented = isPresented
-        let first = ChatSession(index: 1, messages: [])
+        let first = ChatSession(index: 1, messages: [], history: ChatHistoryStore.load())
         self._sessions = State(initialValue: [first])
         self._selectedID = State(initialValue: first.id)
     }
@@ -214,6 +214,8 @@ struct DocumentInspectorView: View, HostedPaneView {
         if self.sessions[sessionIndex].history.last != text {
             self.sessions[sessionIndex].history.append(text)
         }
+        // persist to the shared on-disk history so recall survives relaunches/rebuilds
+        ChatHistoryStore.append(text)
 
         self.sessions[sessionIndex].messages.append(
             ChatMessage(role: .user, text: text)
@@ -400,7 +402,8 @@ struct DocumentInspectorView: View, HostedPaneView {
 
         let session = ChatSession(
             index: (self.sessions.map(\.index).max() ?? 0) + 1,
-            messages: []
+            messages: [],
+            history: ChatHistoryStore.load()
         )
         self.sessions.append(session)
         withAnimation(.easeInOut(duration: 0.15)) {

@@ -248,13 +248,57 @@ final class DocumentWindow: NSWindow {
     }
     
     
+    /// Adds the title-bar pin button (call once after the window is created). Mirrors the
+    /// Window ▸ Keep on Top menu item, but always visible for discoverability.
+    func installKeepOnTopButton() {
+
+        let accessory = NSTitlebarAccessoryViewController()
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 32, height: 22))
+        self.keepOnTopButton.frame = container.bounds
+        self.keepOnTopButton.autoresizingMask = [.width, .height]
+        container.addSubview(self.keepOnTopButton)
+        accessory.view = container
+        accessory.layoutAttribute = .right
+        self.addTitlebarAccessoryViewController(accessory)
+        self.updateKeepOnTopButton(isFloating: self.isFloating)
+    }
+
+
     // MARK: Private Methods
-    
+
+    /// Pin button shown in the title bar; toggles the same action as the menu item.
+    private lazy var keepOnTopButton: NSButton = {
+
+        let button = NSButton(
+            image: NSImage(systemSymbolName: "pin", accessibilityDescription: String(localized: "Keep on Top")) ?? NSImage(),
+            target: self,
+            action: #selector(toggleKeepOnTop))
+        button.isBordered = false
+        button.bezelStyle = .toolbar
+        button.toolTip = String(localized: "Keep this window in front of other windows")
+        button.setAccessibilityLabel(String(localized: "Keep on Top"))
+        return button
+    }()
+
+
+    /// Reflects the floating state on the title-bar pin button (filled + accent when on).
+    private func updateKeepOnTopButton(isFloating: Bool) {
+
+        self.keepOnTopButton.image = NSImage(
+            systemSymbolName: isFloating ? "pin.fill" : "pin",
+            accessibilityDescription: String(localized: "Keep on Top"))
+        self.keepOnTopButton.contentTintColor = isFloating ? .controlAccentColor : nil
+    }
+
+
     /// Whether the window level is floating.
     private var isFloating: Bool {
-        
+
         get { self.level == .floating }
-        set { self.level = newValue ? .floating : .normal }
+        set {
+            self.level = newValue ? .floating : .normal
+            self.updateKeepOnTopButton(isFloating: newValue)
+        }
     }
 }
 

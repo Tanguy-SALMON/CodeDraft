@@ -400,14 +400,15 @@ private let largeDocumentThreshold = 4_000_000
 
     /// The extension to use when minting a *new* draft archive file: the primary extension of the
     /// document's detected/active language (PRP 29) — e.g. `py`, `sh`, `js` — so the archived file
-    /// reflects its language. Falls back to `draft` when the language is unknown. (A draft session
-    /// that already has a bound archive URL keeps it; the extension is fixed at first write.)
+    /// reflects its language. Falls back to `md` (treat unrecognized plain text as Markdown) when
+    /// the language is unknown. (A draft session that already has a bound archive URL keeps it;
+    /// the extension is fixed at first write.)
     private var draftFileExtension: String {
 
         guard self.syntaxName != SyntaxName.none,
               let ext = (try? SyntaxManager.shared.setting(name: self.syntaxName))?.fileMap.extensions?.first,
               !ext.isEmpty
-        else { return "draft" }
+        else { return "md" }
 
         return ext.lowercased()
     }

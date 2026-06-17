@@ -136,7 +136,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         }
         
         super.init(window: window)
-        
+
+        // title-bar pin button (Window ▸ Keep on Top, but always visible)
+        window.installKeepOnTopButton()
+
         self.updateDocument(document)
         
         window.delegate = self

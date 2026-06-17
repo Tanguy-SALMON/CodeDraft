@@ -202,17 +202,19 @@ import Foundation
     func updateDraft(at existingURL: URL?, content: String, title: String, fileExtension: String = DraftManager.fileExtension) async -> URL? {
 
         let directory = self.archiveDirectory
-        let destination: URL
-        if let existingURL {
-            destination = existingURL
-        } else {
-            let timestamp = self.dateFormatter.string(from: Date())
-            let filename = "\(timestamp)_\(Self.sanitizedTitle(title)).\(Self.sanitizedExtension(fileExtension))"
-            destination = directory.appending(component: filename, directoryHint: .notDirectory)
-        }
+        let timestamp = self.dateFormatter.string(from: Date())
+        let filename = "\(timestamp)_\(Self.sanitizedTitle(title)).\(Self.sanitizedExtension(fileExtension))"
 
         return await Task.detached(priority: .background) { () -> URL? in
             guard let data = content.data(using: .utf8) else { return nil }
+            let destination: URL
+            if let existingURL {
+                destination = existingURL
+            } else if let match = Self.existingDraftURL(matching: data, in: directory) {
+                return match   // identical content already archived — bind to it, don't duplicate
+            } else {
+                destination = directory.appending(component: filename, directoryHint: .notDirectory)
+            }
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             guard (try? data.write(to: destination, options: .atomic)) != nil else { return nil }
             return destination
@@ -227,16 +229,19 @@ import Foundation
     @discardableResult
     func updateDraftSynchronously(at existingURL: URL?, content: String, title: String, fileExtension: String = DraftManager.fileExtension) -> URL? {
 
+        guard let data = content.data(using: .utf8) else { return nil }
+
         let destination: URL
         if let existingURL {
             destination = existingURL
+        } else if let match = Self.existingDraftURL(matching: data, in: self.archiveDirectory) {
+            return match   // identical content already archived — bind to it, don't duplicate
         } else {
             let timestamp = self.dateFormatter.string(from: Date())
             let filename = "\(timestamp)_\(Self.sanitizedTitle(title)).\(Self.sanitizedExtension(fileExtension))"
             destination = self.archiveDirectory.appending(component: filename, directoryHint: .notDirectory)
         }
 
-        guard let data = content.data(using: .utf8) else { return nil }
         try? FileManager.default.createDirectory(at: self.archiveDirectory, withIntermediateDirectories: true)
         guard (try? data.write(to: destination, options: .atomic)) != nil else { return nil }
         return destination
@@ -341,6 +346,29 @@ import Foundation
 
 
     // MARK: Private Helpers
+
+    /// The URL of an existing archived draft whose bytes exactly match `data`, or `nil`.
+    /// Lets a re-captured snippet bind to its existing draft instead of minting a duplicate
+    /// (PRP 29 follow-up). Uses a cheap file-size pre-filter, then a full byte compare.
+    /// `nonisolated` so it can run inside the background write task.
+    nonisolated private static func existingDraftURL(matching data: Data, in directory: URL) -> URL? {
+
+        guard !data.isEmpty else { return nil }
+        let fileManager = FileManager.default
+        guard let urls = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants])
+        else { return nil }
+
+        for url in urls {
+            let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+            if let size, size != data.count { continue }   // cheap reject on length mismatch
+            if (try? Data(contentsOf: url)) == data { return url }
+        }
+        return nil
+    }
+
 
     /// Sanitizes a document title for safe use in a filename.
     ///
