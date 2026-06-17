@@ -578,6 +578,10 @@
     @media (max-width: 640px) {
         .anim-grid { grid-template-columns: 1fr; }
     }
+    /* a lone card on an incomplete last row sits centered, not orphaned left */
+    @media (min-width: 1025px) {
+        .anim-grid > .anim-card:last-child:nth-child(3n+1) { grid-column: 2; }
+    }
 
     .anim-card {
         text-align: center;
@@ -1017,6 +1021,316 @@
     .paste         { --code1:#ff5088; --code2:#f0e040; --code3:#ff9828; --code4:#28d8ff; --code5:#48ff80; } /* Chromatic */
     .srvsyn        { --code1:#f0c030; --code2:#e88820; --code3:#d06890; --code4:#e05858; --code5:#9ab870; } /* Dusk Dunes */
     .aichat        { --code1:#f5d020; --code2:#f0a020; --code3:#e07830; --code4:#e85830; --code5:#c4925a; } /* Scorched Earth */
+    .pin-win       { --code1:#3dde90; --code2:#ffb547; --code3:#5dffd8; --code4:#ffd060; --code5:#78c48a; } /* Deep Undergrowth */
+
+    /* --- PIN ON TOP — a small editor floats above another app, copying values into it --- */
+    .pin { position: relative; width: 290px; height: 132px; }
+    /* the app behind (a terminal) receiving a pasted command */
+    .pin-bg {
+        position: absolute; left: 4px; top: 32px; width: 178px;
+        border-radius: 9px; overflow: hidden; background: #1c1c24;
+        box-shadow: 0 6px 16px rgba(0,0,0,0.22); opacity: 0.92;
+    }
+    .pin-bg-bar { height: 16px; display: flex; align-items: center; gap: 4px; padding: 0 7px; background: rgba(255,255,255,0.06); }
+    .pin-bg-bar i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.22); }
+    .pin-bg-body { padding: 10px 9px 12px; min-height: 50px; }
+    .pin-prompt { display: flex; align-items: center; gap: 5px; font-family: ui-monospace, Menlo, monospace; }
+    .pin-dollar { color: #3dde90; font-size: 0.64rem; font-weight: 800; }
+    .pin-cmd { height: 5px; border-radius: 3px; background: #8fb8ff; width: 0; animation: pinCmd 5s var(--ease-out) infinite; }
+    .pin-caret { width: 5px; height: 11px; border-radius: 1px; background: #cdd2dc; animation: pinCaret 1s steps(1) infinite; }
+    @keyframes pinCmd { 0%, 46% { width: 0; opacity: 0; } 52% { opacity: 1; } 62%, 92% { width: 84px; opacity: 1; } 97%, 100% { width: 0; opacity: 0; } }
+    @keyframes pinCaret { 0% { opacity: 1; } 50% { opacity: 0.2; } }
+
+    /* the floating, pinned editor */
+    .pin-win {
+        position: absolute; right: 2px; top: 4px; width: 152px; z-index: 3;
+        border-radius: 10px; overflow: hidden; background: #fff;
+        box-shadow: 0 14px 30px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.9);
+        font-family: ui-monospace, Menlo, monospace;
+        animation: pinFloat 5s ease-in-out infinite;
+    }
+    @keyframes pinFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+    .pin-bar { height: 19px; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: rgba(0,0,0,0.05); border-bottom: 1px solid rgba(0,0,0,0.05); }
+    .pin-bar .d { width: 6px; height: 6px; border-radius: 50%; }
+    .pin-bar .d:nth-of-type(1) { background: #ff5f57; } .pin-bar .d:nth-of-type(2) { background: #febc2e; } .pin-bar .d:nth-of-type(3) { background: #28c840; }
+    .pin-tack { margin-left: auto; color: var(--c1); font-size: 0.62rem; animation: pinTack 5s ease-in-out infinite; }
+    @keyframes pinTack { 0%, 100% { transform: rotate(0); opacity: 0.85; } 50% { transform: rotate(-14deg); opacity: 1; } }
+    .pin-body { padding: 9px 9px 10px; display: flex; flex-direction: column; gap: 7px; }
+    .pin-val { height: 6px; border-radius: 3px; }
+    .pin-val:nth-child(1) { width: 78%; background: var(--code1); }
+    .pin-val:nth-child(2) { width: 58%; background: var(--code3); }
+    .pin-val:nth-child(3) { width: 66%; background: var(--code2); }
+    .pin-val.active { animation: pinActive 5s ease-in-out infinite; }
+    @keyframes pinActive {
+        0%, 16% { box-shadow: none; }
+        24%, 40% { box-shadow: 0 0 0 2px rgba(61,222,144,0.55); }
+        48%, 100% { box-shadow: none; }
+    }
+    /* the value flying from the editor into the terminal */
+    .pin-fly {
+        position: absolute; z-index: 4; top: 48px; right: 92px;
+        height: 6px; width: 44px; border-radius: 3px; background: var(--code1, #3dde90);
+        opacity: 0; box-shadow: 0 4px 10px rgba(0,0,0,0.28);
+        animation: pinFly 5s var(--ease-out) infinite;
+    }
+    @keyframes pinFly {
+        0%, 22% { opacity: 0; transform: translate(0,0) scale(1); }
+        29% { opacity: 1; transform: translate(0,0) scale(1); }
+        50% { opacity: 1; transform: translate(-122px, 12px) scale(0.85); }
+        57%, 100% { opacity: 0; transform: translate(-134px, 14px) scale(0.7); }
+    }
+
+    /* --- SILENT CLOSE — close a draft, it's archived, no Save dialog (PRP 1) --- */
+    .silent { position: relative; width: 200px; height: 134px; }
+    .silent-win {
+        width: 100%; transform-origin: 50% 28%;
+        --code1:#5dd8a8; --code2:#f8b860; --code3:#d060f8; --code4:#f86898; --code5:#58d8f8; /* Aurora */
+        animation: silentClose 5s var(--ease-out) infinite;
+    }
+    @keyframes silentClose {
+        0%, 40% { transform: translateY(0) scale(1); opacity: 1; }
+        56%, 86% { transform: translateY(30px) scale(0.4); opacity: 0; }
+        95%, 100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .silent-win .d:nth-of-type(1) { animation: silentClick 5s ease-in-out infinite; }
+    @keyframes silentClick { 0%, 30% { box-shadow: none; } 38% { box-shadow: 0 0 0 4px rgba(255,95,87,0.4); } 46%, 100% { box-shadow: none; } }
+    .silent-dot { width: 7px; height: 7px; border-radius: 50%; margin-left: auto; background: #febc2e; animation: silentDirty 5s ease-in-out infinite; }
+    @keyframes silentDirty { 0%, 40% { opacity: 1; } 48%, 100% { opacity: 0; } }
+    .silent-code { display: flex; flex-direction: column; gap: 7px; }
+    .silent-line { height: 6px; border-radius: 3px; }
+    .silent-line:nth-child(1) { width: 72%; background: var(--code1); }
+    .silent-line:nth-child(2) { width: 50%; background: var(--code2); }
+    .silent-line:nth-child(3) { width: 64%; background: var(--code3); }
+    .silent-noprompt {
+        position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+        font-size: 0.58rem; font-weight: 700; letter-spacing: 0.2px; color: #9aa0ac;
+        opacity: 0; animation: silentNoPrompt 5s ease-in-out infinite;
+    }
+    @keyframes silentNoPrompt { 0%, 42% { opacity: 0; } 52%, 84% { opacity: 1; } 92%, 100% { opacity: 0; } }
+    .silent-tray {
+        position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+        display: flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 10px;
+        background: rgba(255,255,255,0.84); box-shadow: 0 5px 16px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.8);
+        font-family: ui-monospace, Menlo, monospace; font-size: 0.62rem; font-weight: 700; color: #2e9e6b;
+        animation: silentTray 5s ease-in-out infinite;
+    }
+    .silent-tray i { color: #3dde90; }
+    .silent-msg::after { content: "Kept in Drafts"; }
+    @keyframes silentTray {
+        0%, 46% { box-shadow: 0 5px 16px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.8); }
+        60% { box-shadow: 0 6px 22px rgba(61,222,144,0.45), 0 0 0 2px rgba(61,222,144,0.28), inset 0 1px 0 rgba(255,255,255,0.8); }
+        74%, 100% { box-shadow: 0 5px 16px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.8); }
+    }
+
+    /* --- TITLE-BAR RENAME — rename in the title bar, the file on disk follows (PRP 18) --- */
+    .rename { position: relative; width: 208px; height: 134px; }
+    .rename-win { width: 100%; --code1:#41c9ff; --code2:#ffbc3d; --code3:#ff5ab8; --code4:#ff7b52; --code5:#63f57a; } /* Deep City */
+    .rn-title { margin-left: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 0.62rem; font-weight: 700; color: #555a66; }
+    .rn-title::after { content: "untitled.txt"; animation: rnTitle 5s steps(1, end) infinite; }
+    @keyframes rnTitle { 0%, 52% { content: "untitled.txt"; } 56%, 100% { content: "report.md"; } }
+    .rn-code { display: flex; flex-direction: column; gap: 7px; }
+    .rn-line { height: 6px; border-radius: 3px; }
+    .rn-line:nth-child(1) { width: 70%; background: var(--code1); }
+    .rn-line:nth-child(2) { width: 52%; background: var(--code2); }
+    .rn-line:nth-child(3) { width: 62%; background: var(--code3); }
+    .rn-pop {
+        position: absolute; top: 25px; left: 16px; z-index: 5;
+        display: flex; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 9px;
+        background: #fff; box-shadow: 0 10px 24px rgba(0,0,0,0.22);
+        font-family: ui-monospace, Menlo, monospace; font-size: 0.58rem;
+        opacity: 0; transform-origin: top left;
+        animation: rnPop 5s var(--ease-out) infinite;
+    }
+    @keyframes rnPop {
+        0%, 20% { opacity: 0; transform: translateY(-4px) scale(0.96); }
+        28%, 50% { opacity: 1; transform: translateY(0) scale(1); }
+        58%, 100% { opacity: 0; transform: translateY(-4px) scale(0.96); }
+    }
+    .rn-pop-label { color: #9aa0ac; font-weight: 700; }
+    .rn-field { display: inline-flex; align-items: center; min-width: 56px; padding: 3px 7px; border-radius: 6px; background: rgba(0,0,0,0.06); color: #2d3748; font-weight: 700; }
+    .rn-field::after { content: "untitled"; animation: rnField 5s steps(1, end) infinite; }
+    @keyframes rnField { 0%, 30% { content: "untitled"; } 34% { content: "report"; } 39% { content: "report."; } 43% { content: "report.m"; } 47%, 100% { content: "report.md"; } }
+    .rn-fcaret { width: 1.5px; height: 11px; margin-left: 1px; background: #41c9ff; animation: rnCaret 0.85s steps(1) infinite; }
+    @keyframes rnCaret { 0% { opacity: 1; } 50% { opacity: 0; } }
+    .rn-disk {
+        position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
+        display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 9px;
+        background: rgba(255,255,255,0.84); box-shadow: 0 5px 16px rgba(0,0,0,0.08);
+        font-family: ui-monospace, Menlo, monospace; font-size: 0.63rem; color: #2d3748;
+        animation: rnDisk 5s ease-in-out infinite;
+    }
+    .rn-disk i { color: #41c9ff; }
+    .rn-disk-name { font-weight: 700; }
+    .rn-disk-name::after { content: "untitled.txt"; animation: rnTitle 5s steps(1, end) infinite; }
+    @keyframes rnDisk {
+        0%, 54% { box-shadow: 0 5px 16px rgba(0,0,0,0.08); }
+        62% { box-shadow: 0 6px 20px rgba(65,201,255,0.45), 0 0 0 2px rgba(65,201,255,0.32); }
+        76%, 100% { box-shadow: 0 5px 16px rgba(0,0,0,0.08); }
+    }
+
+    /* --- FIND RESULTS LIST — Find All becomes a clickable results drawer (PRP 25) --- */
+    .results { position: relative; width: 212px; }
+    .results-win { width: 100%; --code1:#ff5088; --code2:#f0e040; --code3:#ff9828; --code4:#28d8ff; --code5:#48ff80; } /* Chromatic */
+    .rs-find { display: flex; align-items: center; gap: 7px; padding: 8px 11px; border-bottom: 1px solid rgba(0,0,0,0.05); }
+    .rs-mag { color: #8a8f9a; font-size: 0.64rem; }
+    .rs-q { height: 6px; width: 58px; border-radius: 3px; background: var(--code1); }
+    .rs-count { margin-left: auto; font-family: ui-monospace, Menlo, monospace; font-size: 0.54rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(255,80,136,0.16); color: #d63a6a; }
+    .rs-count::after { content: "12"; animation: rsCount 5s steps(1, end) infinite; }
+    @keyframes rsCount { 0%, 20% { content: "0"; } 24% { content: "4"; } 30% { content: "9"; } 36%, 100% { content: "12"; } }
+    .rs-list { position: relative; padding: 7px; display: flex; flex-direction: column; gap: 5px; transform-origin: top center; animation: rsOpen 5s var(--ease-out) infinite; }
+    @keyframes rsOpen { 0%, 18% { opacity: 0; transform: scaleY(0.4); } 30%, 100% { opacity: 1; transform: scaleY(1); } }
+    .rs-row { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; opacity: 0; animation: rsRow 5s var(--ease-out) infinite; }
+    .rs-row:nth-child(1) { animation-delay: 0.30s; }
+    .rs-row:nth-child(2) { animation-delay: 0.42s; }
+    .rs-row:nth-child(3) { animation-delay: 0.54s; }
+    .rs-row:nth-child(4) { animation-delay: 0.66s; }
+    @keyframes rsRow { 0%, 4% { opacity: 0; transform: translateY(5px); } 12%, 100% { opacity: 1; transform: translateY(0); } }
+    .rs-ln { min-width: 15px; font-family: ui-monospace, Menlo, monospace; font-size: 0.52rem; font-weight: 700; color: #9aa0ac; }
+    .rs-ctx { position: relative; flex: 1; height: 6px; border-radius: 3px; background: rgba(127,127,127,0.18); overflow: hidden; }
+    .rs-ctx::after { content: ""; position: absolute; top: 0; height: 100%; border-radius: 3px; background: var(--code1); }
+    .rs-ctx.h1::after { left: 16%; width: 26%; }
+    .rs-ctx.h2::after { left: 42%; width: 20%; }
+    .rs-ctx.h3::after { left: 8%; width: 30%; }
+    .rs-ctx.h4::after { left: 54%; width: 22%; }
+    .rs-sel { position: absolute; left: 7px; right: 7px; height: 19px; border-radius: 6px; background: rgba(255,80,136,0.12); box-shadow: inset 0 0 0 1px rgba(255,80,136,0.34); z-index: 0; opacity: 0; animation: rsSel 5s var(--ease-out) infinite; }
+    @keyframes rsSel {
+        0%, 34% { opacity: 0; top: 5px; }
+        42% { opacity: 1; top: 5px; }
+        60% { opacity: 1; top: 24px; }
+        80% { opacity: 1; top: 43px; }
+        90%, 100% { opacity: 0; top: 43px; }
+    }
+
+    /* --- AUTO-TAGS — a draft tags itself via on-device embeddings (PRP 27) --- */
+    .tags { position: relative; width: 200px; }
+    .tags-win { width: 100%; --code1:#6dff6d; --code2:#ffc84a; --code3:#a0ffd4; --code4:#ffe080; --code5:#7dba90; } /* Moonlight */
+    .tg-spark { margin-left: auto; color: #3aa655; font-size: 0.62rem; animation: tgSpark 5s ease-in-out infinite; }
+    @keyframes tgSpark { 0%, 28% { opacity: 0.4; transform: scale(0.9); } 40% { opacity: 1; transform: scale(1.18); } 56%, 100% { opacity: 0.75; transform: scale(1); } }
+    .tg-code { display: flex; flex-direction: column; gap: 7px; }
+    .tg-line { height: 6px; border-radius: 3px; }
+    .tg-line:nth-child(1) { width: 70%; background: var(--code1); }
+    .tg-line:nth-child(2) { width: 52%; background: var(--code2); }
+    .tg-line:nth-child(3) { width: 64%; background: var(--code3); }
+    .tg-tags { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+    .tg-tag {
+        font-family: ui-monospace, Menlo, monospace; font-size: 0.6rem; font-weight: 700;
+        padding: 3px 9px; border-radius: 999px; background: rgba(109,255,109,0.18); color: #2e9e6b;
+        opacity: 0; animation: tgPop 5s var(--ease-out) infinite;
+    }
+    .tg-tag:nth-child(1) { animation-delay: 0.7s; }
+    .tg-tag:nth-child(2) { animation-delay: 1.0s; }
+    .tg-tag:nth-child(3) { animation-delay: 1.3s; }
+    @keyframes tgPop {
+        0%, 8% { opacity: 0; transform: translateY(6px) scale(0.9); }
+        16% { opacity: 1; transform: translateY(0) scale(1.1); }
+        22%, 86% { opacity: 1; transform: translateY(0) scale(1); }
+        94%, 100% { opacity: 0; transform: translateY(6px) scale(0.9); }
+    }
+
+    /* --- AGENTIC EDITOR — Claude edits in-buffer with gutter change markers (PRP 28) --- */
+    .agent { position: relative; width: 200px; }
+    .agent-win { width: 100%; --code1:#00d4ff; --code2:#ff8c00; --code3:#ff2b96; --code4:#ffe000; --code5:#39d353; } /* Midnight */
+    .ag-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 0.56rem; font-weight: 800; color: #00b3d6; }
+    .ag-badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #00d4ff; animation: agPulse 1.4s ease-in-out infinite; }
+    @keyframes agPulse { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+    .ag-code { position: relative; display: flex; flex-direction: column; gap: 8px; }
+    .ag-row { display: flex; align-items: center; gap: 9px; }
+    .ag-gut { width: 3px; height: 9px; border-radius: 2px; background: transparent; }
+    .ag-bar { height: 6px; border-radius: 3px; background: rgba(127,127,127,0.2); }
+    .ag-row:nth-child(1) .ag-bar { width: 66%; }
+    .ag-row:nth-child(2) .ag-bar { width: 54%; }
+    .ag-row:nth-child(3) .ag-bar { width: 72%; }
+    .ag-row:nth-child(4) .ag-bar { width: 48%; }
+    .ag-row.mod .ag-gut { animation: agGutMod 5s ease-in-out infinite; }
+    .ag-row.mod .ag-bar { animation: agBarMod 5s ease-in-out infinite; }
+    @keyframes agGutMod { 0%, 24% { background: transparent; } 30%, 62% { background: #00d4ff; } 70%, 100% { background: transparent; } }
+    @keyframes agBarMod { 0%, 24% { background: rgba(127,127,127,0.2); } 30%, 62% { background: #00d4ff; } 70%, 100% { background: rgba(127,127,127,0.2); } }
+    .ag-row.add .ag-gut { animation: agGutAdd 5s ease-in-out infinite; }
+    .ag-row.add .ag-bar { transform-origin: left center; animation: agBarAdd 5s var(--ease-out) infinite; }
+    @keyframes agGutAdd { 0%, 24% { background: transparent; } 30%, 100% { background: #39d353; } }
+    @keyframes agBarAdd { 0%, 24% { transform: scaleX(0); background: #39d353; } 32%, 100% { transform: scaleX(1); background: #39d353; } }
+    .ag-cursor {
+        position: absolute; left: -3px; top: 0; width: 11px; height: 11px; border-radius: 50%;
+        border: 2px solid rgba(0,212,255,0.8); opacity: 0; animation: agCursor 5s var(--ease-out) infinite;
+    }
+    @keyframes agCursor {
+        0%, 46% { opacity: 0; top: 0; transform: scale(1); }
+        52% { opacity: 1; top: 15px; transform: scale(1); }
+        59% { opacity: 1; top: 15px; transform: scale(0.78); }
+        64% { opacity: 1; top: 15px; transform: scale(1); }
+        72%, 100% { opacity: 0; top: 15px; transform: scale(1); }
+    }
+
+    /* --- TYPO-PROOF SEARCH — misspelled query still finds it (PRP 26) --- */
+    .tps { width: 214px; display: flex; flex-direction: column; gap: 9px; }
+    .tps-bar { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 11px; background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,0.1); }
+    .tps-mag { color: #8a8f9a; font-size: 0.72rem; }
+    .tps-q { font-family: ui-monospace, Menlo, monospace; font-size: 0.72rem; font-weight: 700; color: #2d3748; }
+    .tps-q::after { content: "qik srt"; animation: tpsQ 5s steps(1, end) infinite; }
+    @keyframes tpsQ { 0%, 10% { content: ""; } 14% { content: "qik"; } 22% { content: "qik s"; } 30%, 100% { content: "qik srt"; } }
+    .tps-caret { width: 1.5px; height: 12px; background: #ff66b3; animation: rnCaret 0.85s steps(1) infinite; }
+    .tps-results { display: flex; flex-direction: column; gap: 6px; }
+    .tps-row { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border-radius: 9px; background: rgba(255,255,255,0.72); opacity: 0; animation: tpsRow 5s var(--ease-out) infinite; }
+    .tps-row:nth-child(1) { animation: tpsRow 5s var(--ease-out) infinite 0.5s, tpsTop 5s ease-in-out infinite; }
+    .tps-row:nth-child(2) { animation-delay: 0.66s; }
+    .tps-row:nth-child(3) { animation-delay: 0.82s; }
+    @keyframes tpsRow { 0%, 8% { opacity: 0; transform: translateY(6px); } 18%, 100% { opacity: 1; transform: translateY(0); } }
+    @keyframes tpsTop { 0%, 40% { box-shadow: none; } 52%, 90% { box-shadow: 0 0 0 2px rgba(255,102,179,0.45); } 100% { box-shadow: none; } }
+    .tps-name { font-family: ui-monospace, Menlo, monospace; font-size: 0.64rem; font-weight: 700; color: #2d3748; }
+    .tps-pct { margin-left: auto; font-size: 0.56rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(255,102,179,0.16); color: #c2317e; }
+
+    /* --- KEYBOARD-FIRST CHAT — keys drive the chat box (PRP 30) --- */
+    .kbd { width: 212px; display: flex; flex-direction: column; gap: 8px; --code1:#ff6ece; --code2:#ff9940; --code3:#01cdfe; }
+    .kbd-pane { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,0.1); min-height: 50px; justify-content: flex-end; }
+    .kbd-bot { align-self: flex-start; width: 58%; height: 9px; border-radius: 7px 7px 7px 2px; background: rgba(127,127,127,0.2); }
+    .kbd-user { align-self: flex-end; width: 50%; height: 9px; border-radius: 7px 7px 2px 7px; background: var(--code1); opacity: 0; animation: kbdSend 5s var(--ease-out) infinite; }
+    @keyframes kbdSend { 0%, 30% { opacity: 0; transform: translateY(10px) scaleX(0.6); } 40% { opacity: 1; transform: translateY(0) scaleX(1); } 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+    .kbd-input { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 9px; background: rgba(0,0,0,0.04); }
+    .kbd-text { height: 6px; border-radius: 3px; background: var(--code3); width: 0; animation: kbdType 5s var(--ease-out) infinite; }
+    @keyframes kbdType { 0% { width: 0; } 18%, 30% { width: 64px; } 38%, 60% { width: 0; } 68%, 88% { width: 80px; } 100% { width: 0; } }
+    .kbd-caret { width: 1.5px; height: 11px; margin-left: auto; background: #ff6ece; animation: rnCaret 0.85s steps(1) infinite; }
+    .kbd-keys { display: flex; gap: 6px; justify-content: center; }
+    .kbd-key { font-family: ui-monospace, Menlo, monospace; font-size: 0.56rem; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,0.05); color: #6b7280; }
+    .kbd-key.enter { animation: kbdEnter 5s ease-in-out infinite; }
+    .kbd-key.up { animation: kbdUp 5s ease-in-out infinite; }
+    @keyframes kbdEnter { 0%, 30% { background: rgba(0,0,0,0.05); color: #6b7280; } 36% { background: var(--code1); color: #fff; } 44%, 100% { background: rgba(0,0,0,0.05); color: #6b7280; } }
+    @keyframes kbdUp { 0%, 56% { background: rgba(0,0,0,0.05); color: #6b7280; } 62% { background: var(--code3); color: #fff; } 70%, 100% { background: rgba(0,0,0,0.05); color: #6b7280; } }
+
+    /* --- OFFICE DOCS -> READABLE TEXT — docx/xlsx/pdf become plain text (PRP 15) --- */
+    .office { width: 234px; display: flex; align-items: center; gap: 11px; justify-content: center; }
+    .of-src { display: flex; flex-direction: column; gap: 6px; }
+    .of-chip { display: flex; align-items: center; gap: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 0.58rem; font-weight: 700; padding: 5px 9px; border-radius: 7px; background: #fff; box-shadow: 0 3px 10px rgba(0,0,0,0.1); color: #2d3748; }
+    .of-chip i { font-size: 0.82rem; }
+    .of-chip.docx i { color: #2b7cd3; } .of-chip.xlsx i { color: #1d9655; } .of-chip.pdf i { color: #d6453f; }
+    .of-arrow { color: #5aa92e; font-size: 0.95rem; animation: ofArrow 5s ease-in-out infinite; }
+    @keyframes ofArrow { 0%, 100% { transform: translateX(0); opacity: 0.55; } 50% { transform: translateX(4px); opacity: 1; } }
+    .of-out { width: 104px; --code1:#94ff60; --code2:#ffcc44; --code3:#60e8ff; --code4:#ff9cc0; }
+    .of-code { display: flex; flex-direction: column; gap: 6px; }
+    .of-line { height: 6px; border-radius: 3px; transform-origin: left center; opacity: 0; animation: ofLine 5s var(--ease-out) infinite; }
+    .of-line:nth-child(1) { width: 80%; background: var(--code1); animation-delay: 0.3s; }
+    .of-line:nth-child(2) { width: 60%; background: var(--code2); animation-delay: 0.5s; }
+    .of-line:nth-child(3) { width: 72%; background: var(--code3); animation-delay: 0.7s; }
+    .of-line:nth-child(4) { width: 52%; background: var(--code4); animation-delay: 0.9s; }
+    @keyframes ofLine { 0%, 6% { opacity: 0; transform: scaleX(0); } 16%, 88% { opacity: 1; transform: scaleX(1); } 96%, 100% { opacity: 0; transform: scaleX(0); } }
+
+    /* --- BINARY -> HEX — any binary opens as a hex + ASCII dump (PRP 11) --- */
+    .hex { width: 226px; }
+    .hex-win { width: 100%; background: #1c1c24; }
+    .hex-win .cwin-bar { background: rgba(255,255,255,0.06); border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .hx-name { margin-left: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 0.58rem; font-weight: 700; color: #c8c8d0; }
+    .hx-badge { margin-left: auto; font-family: ui-monospace, Menlo, monospace; font-size: 0.5rem; font-weight: 800; padding: 1px 6px; border-radius: 4px; background: rgba(245,208,32,0.18); color: #f5d020; }
+    .hex-body { padding: 9px 10px 10px; }
+    .hx-row { display: flex; gap: 8px; font-family: ui-monospace, Menlo, monospace; font-size: 0.5rem; line-height: 1.85; white-space: nowrap; opacity: 0; animation: hxRow 5s var(--ease-out) infinite; }
+    .hx-row:nth-child(1) { animation-delay: 0.2s; }
+    .hx-row:nth-child(2) { animation-delay: 0.5s; }
+    .hx-row:nth-child(3) { animation-delay: 0.8s; }
+    .hx-row:nth-child(4) { animation-delay: 1.1s; }
+    .hx-row:nth-child(5) { animation-delay: 1.4s; }
+    @keyframes hxRow { 0%, 4% { opacity: 0; transform: translateY(4px); } 12%, 92% { opacity: 1; transform: translateY(0); } 98%, 100% { opacity: 0; } }
+    .hx-off { color: #6b7280; }
+    .hx-bytes { color: #8fb8ff; }
+    .hx-ascii { margin-left: auto; color: #5dd8a8; }
+    .hx-row.magic .hx-bytes, .hx-row.magic .hx-ascii { color: #f5d020; }
 
     /* 6b — OPEN ANYTHING (old CSS removed; replaced by Task 4 below) */
 
@@ -2153,6 +2467,14 @@
     [data-theme="dark"] .cwin { background: #202020; box-shadow: 0 12px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05); }
     [data-theme="dark"] .cwin-bar { background: rgba(255,255,255,0.06); border-bottom: none; }
     [data-theme="dark"] .cwin-name { color: #c8c8d0; }
+    /* Silent Close / Title-Bar Rename / Find Results — floating chrome on dark */
+    [data-theme="dark"] .rn-title, [data-theme="dark"] .silent-tray .silent-msg { color: #c8c8d0; }
+    [data-theme="dark"] .silent-tray, [data-theme="dark"] .rn-disk { background: rgba(255,255,255,0.07); box-shadow: 0 6px 18px rgba(0,0,0,0.4); }
+    [data-theme="dark"] .rn-disk, [data-theme="dark"] .rn-disk-name { color: #e6e6ea; }
+    [data-theme="dark"] .rn-pop { background: #2a2a30; box-shadow: 0 12px 26px rgba(0,0,0,0.5); }
+    [data-theme="dark"] .rn-field { background: rgba(255,255,255,0.1); color: #e6e6ea; }
+    [data-theme="dark"] .silent-noprompt, [data-theme="dark"] .rs-ln { color: #8a8f9a; }
+    [data-theme="dark"] .rs-ctx { background: rgba(255,255,255,0.12); }
 
     /* --- Multi-Cursor: caret color → readable on dark bg --- */
     [data-theme="dark"] .mc-cur { background: #c7c7d2; }
@@ -2919,6 +3241,234 @@
                     </div>
                     <div class="anim-title">AI Code Generation</div>
                     <div class="anim-sub">Chat with Claude on the right — code writes itself into the editor on the left.</div>
+                </div>
+
+                <!-- Pin on Top — floating scratch editor over another app -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="pin">
+                            <div class="pin-bg">
+                                <div class="pin-bg-bar"><i></i><i></i><i></i></div>
+                                <div class="pin-bg-body">
+                                    <div class="pin-prompt"><span class="pin-dollar">$</span><span class="pin-cmd"></span><span class="pin-caret"></span></div>
+                                </div>
+                            </div>
+                            <div class="pin-win">
+                                <div class="pin-bar"><span class="d"></span><span class="d"></span><span class="d"></span><i class="fa-solid fa-thumbtack pin-tack"></i></div>
+                                <div class="pin-body">
+                                    <div class="pin-val"></div>
+                                    <div class="pin-val active"></div>
+                                    <div class="pin-val"></div>
+                                </div>
+                            </div>
+                            <div class="pin-fly"></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Pin on Top</div>
+                    <div class="anim-sub">Float a compact editor above any app — paste a command into the terminal, copy values into a spreadsheet, fix small things in a loop.</div>
+                </div>
+
+                <!-- Silent Close — close a draft, it's archived, no Save dialog (PRP 1) -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="silent">
+                            <span class="silent-noprompt">no save prompt</span>
+                            <div class="cwin silent-win">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="silent-dot"></span></div>
+                                <div class="cwin-body">
+                                    <div class="silent-code">
+                                        <div class="silent-line"></div>
+                                        <div class="silent-line"></div>
+                                        <div class="silent-line"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="silent-tray"><i class="fa-solid fa-check"></i><span class="silent-msg"></span></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Silent Close</div>
+                    <div class="anim-sub">Close a draft and it's already archived to your folder — no “Save changes?” dialog, ever.</div>
+                </div>
+
+                <!-- Title-Bar Rename — rename in the title bar, file on disk follows (PRP 18) -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="rename">
+                            <div class="cwin rename-win">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="rn-title"></span></div>
+                                <div class="cwin-body">
+                                    <div class="rn-code">
+                                        <div class="rn-line"></div>
+                                        <div class="rn-line"></div>
+                                        <div class="rn-line"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="rn-pop"><span class="rn-pop-label">Name</span><span class="rn-field"></span><span class="rn-fcaret"></span></div>
+                            <div class="rn-disk"><i class="fa-solid fa-file-lines"></i><span class="rn-disk-name"></span></div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Title-Bar Rename</div>
+                    <div class="anim-sub">Rename from the title-bar popover and the file on disk follows — title, Recents and editor all update with it.</div>
+                </div>
+
+                <!-- Find Results List — Find All becomes a clickable results drawer (PRP 25) -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="results">
+                            <div class="cwin results-win">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
+                                <div class="rs-find">
+                                    <i class="fa-solid fa-magnifying-glass rs-mag"></i>
+                                    <span class="rs-q"></span>
+                                    <span class="rs-count"></span>
+                                </div>
+                                <div class="rs-list">
+                                    <div class="rs-row"><span class="rs-ln">12</span><span class="rs-ctx h1"></span></div>
+                                    <div class="rs-row"><span class="rs-ln">48</span><span class="rs-ctx h2"></span></div>
+                                    <div class="rs-row"><span class="rs-ln">73</span><span class="rs-ctx h3"></span></div>
+                                    <div class="rs-row"><span class="rs-ln">96</span><span class="rs-ctx h4"></span></div>
+                                    <div class="rs-sel"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Find Results List</div>
+                    <div class="anim-sub">Find All opens a clickable drawer — every match with its line number and context; click to jump, ↑↓ to walk them.</div>
+                </div>
+
+                <!-- Auto-Tags — a draft tags itself via on-device embeddings (PRP 27) -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="tags">
+                            <div class="cwin tags-win">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span><i class="fa-solid fa-wand-magic-sparkles tg-spark"></i></div>
+                                <div class="cwin-body">
+                                    <div class="tg-code">
+                                        <div class="tg-line"></div>
+                                        <div class="tg-line"></div>
+                                        <div class="tg-line"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="tg-tags">
+                                <span class="tg-tag">#sorting</span>
+                                <span class="tg-tag">#python</span>
+                                <span class="tg-tag">#recursive</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Auto-Tags &amp; Memory</div>
+                    <div class="anim-sub">On-device embeddings read every draft and tag it for you — a semantic signal that powers typo-proof search, all offline.</div>
+                </div>
+
+                <!-- Agentic Editor — Claude edits in-buffer with change markers (PRP 28) -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="agent">
+                            <div class="cwin agent-win">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="ag-badge">editing</span></div>
+                                <div class="cwin-body">
+                                    <div class="ag-code">
+                                        <div class="ag-cursor"></div>
+                                        <div class="ag-row"><span class="ag-gut"></span><span class="ag-bar"></span></div>
+                                        <div class="ag-row mod"><span class="ag-gut"></span><span class="ag-bar"></span></div>
+                                        <div class="ag-row add"><span class="ag-gut"></span><span class="ag-bar"></span></div>
+                                        <div class="ag-row"><span class="ag-gut"></span><span class="ag-bar"></span></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Agentic Editor</div>
+                    <div class="anim-sub">Watch Claude edit in the buffer — green/blue gutter markers show every change, click one to revert, and it's all a single undo.</div>
+                </div>
+
+                <!-- Typo-Proof Search — misspelled query still finds it (PRP 26) -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="tps">
+                            <div class="tps-bar">
+                                <i class="fa-solid fa-magnifying-glass tps-mag"></i>
+                                <span class="tps-q"></span>
+                                <span class="tps-caret"></span>
+                            </div>
+                            <div class="tps-results">
+                                <div class="tps-row"><span class="tps-name">quick-sort.py</span><span class="tps-pct">98%</span></div>
+                                <div class="tps-row"><span class="tps-name">sorting-notes.md</span><span class="tps-pct">71%</span></div>
+                                <div class="tps-row"><span class="tps-name">bubble_sort.swift</span><span class="tps-pct">64%</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Typo-Proof Search</div>
+                    <div class="anim-sub">Type it rough and misspelled — an ensemble of exact, prefix, stem, typo and trigram signals still surfaces the right draft.</div>
+                </div>
+
+                <!-- Keyboard-First Chat — keys drive the chat box (PRP 30) -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="kbd">
+                            <div class="kbd-pane">
+                                <span class="kbd-bot"></span>
+                                <span class="kbd-user"></span>
+                            </div>
+                            <div class="kbd-input"><span class="kbd-text"></span><span class="kbd-caret"></span></div>
+                            <div class="kbd-keys">
+                                <span class="kbd-key enter">⏎ send</span>
+                                <span class="kbd-key">⇧⏎ newline</span>
+                                <span class="kbd-key up">↑ history</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Keyboard-First Chat</div>
+                    <div class="anim-sub">Enter sends, ⇧⏎ adds a line, ↑↓ recalls past prompts, Esc cancels — every chat keeps its own draft. Hands stay on the keys.</div>
+                </div>
+
+                <!-- Office Docs to Readable Text — docx/xlsx/pdf become plain text (PRP 15) -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="office">
+                            <div class="of-src">
+                                <span class="of-chip docx"><i class="fa-solid fa-file-word"></i> DOCX</span>
+                                <span class="of-chip xlsx"><i class="fa-solid fa-file-excel"></i> XLSX</span>
+                                <span class="of-chip pdf"><i class="fa-solid fa-file-pdf"></i> PDF</span>
+                            </div>
+                            <i class="fa-solid fa-arrow-right-long of-arrow"></i>
+                            <div class="cwin of-out">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span></div>
+                                <div class="cwin-body">
+                                    <div class="of-code">
+                                        <div class="of-line"></div>
+                                        <div class="of-line"></div>
+                                        <div class="of-line"></div>
+                                        <div class="of-line"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Office Docs → Text</div>
+                    <div class="anim-sub">Word, Excel, PowerPoint, PDF — extracted to readable text and CSV you can actually edit, search and run.</div>
+                </div>
+
+                <!-- Binary to Hex — any binary opens as a hex + ASCII dump (PRP 11) -->
+                <div class="anim-card">
+                    <div class="anim-stage">
+                        <div class="hex">
+                            <div class="cwin hex-win">
+                                <div class="cwin-bar"><span class="d"></span><span class="d"></span><span class="d"></span><span class="hx-name">ecommerce.db</span><span class="hx-badge">binary</span></div>
+                                <div class="hex-body">
+                                    <div class="hx-row magic"><span class="hx-off">0000</span><span class="hx-bytes">53 51 4C 69 74 65</span><span class="hx-ascii">SQLite</span></div>
+                                    <div class="hx-row"><span class="hx-off">0006</span><span class="hx-bytes">20 66 6F 72 6D 61</span><span class="hx-ascii"> forma</span></div>
+                                    <div class="hx-row"><span class="hx-off">000C</span><span class="hx-bytes">74 20 33 00 10 00</span><span class="hx-ascii">t 3···</span></div>
+                                    <div class="hx-row"><span class="hx-off">0012</span><span class="hx-bytes">02 02 0C 40 20 20</span><span class="hx-ascii">···@··</span></div>
+                                    <div class="hx-row"><span class="hx-off">0060</span><span class="hx-bytes">00 2E 8D F8 0D 0F</span><span class="hx-ascii">······</span></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="anim-title">Peek Inside Any Binary</div>
+                    <div class="anim-sub">Open a database, image or executable and CodeDraft decodes it to a hex + ASCII dump — magic bytes and structure, right there.</div>
                 </div>
 
             </div>
