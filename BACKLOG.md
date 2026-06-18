@@ -5,6 +5,14 @@
 > #20 (AI chat), #22 (grammar trim), #23 (Smart Open & Run), #29 (Paste-to-Draft)
 > — see BACKLOG-DONE.md.
 
+## What we plan to do — roadmap / north star
+The coarse direction; the detailed, actionable items live below.
+- **Better website** — keep evolving the marketing site + docs (richer feature pages, screenshots, the new DOCUMENTATION page).
+- **Better module system** — grow the out-of-process plugin system (PRP #32) into something easy to write, install, and share.
+- **Better logging & reporting** — clearer run/diagnostic output, ideally visual (diagrams / timelines) instead of plain text dumps.
+- **Pack into an executable** — bundle a script + its runtime straight into a standalone executable, no external setup.
+- **Better static checkers per language** — built-in linting / static analysis that adapts to the file's language.
+
 ## Persistent menu-bar icon — keep the top-bar icon after the last window closes
 When the last document window is closed, the app currently quits, so the menu-bar (status-bar) icon disappears with it. Keep the **top-bar icon persistent**: let the app keep running in the background with no windows, its status item still in the menu bar, so you can open files / drafts / favorites straight from it. Needs `applicationShouldTerminateAfterLastWindowClosed` → false (and/or a setting), the status item to stay installed app-wide rather than per-window, and a clean way to actually quit (⌘Q / a menu-item).
 
@@ -84,27 +92,3 @@ Decide A vs B vs C, then wire the wedge click (and/or a hover) to toggle the pee
 
 ## General "make app premium" pass
 Global code quality and UX review. Remove rough edges, tighten interactions, polish animations and transitions.
-
-## SIMPLIFY — full codebase decomplexification
-Systematic pass: remove unnecessary try/catch, remove dead fallbacks, simplify error handling, apply KISS throughout. Use fast sub-agents per module.
-
-## Module / plugin system — let anyone create & deploy a module (needs design)
-Open the app up so **anyone can build a module/extension**, not just people who can compile a macOS app. The hard part is the architecture — how a module plugs in at runtime — so this stays in backlog as a **thinking item**; decide the mechanism later.
-1. **Easy authoring** — a **prompt/guided system** that explains, step by step, how to create a module and what it can hook into; the user describes what they want and gets a working module scaffold. No Xcode knowledge required.
-2. **Easy packaging & deploy** — a one-step way to **pack a finished module into a shareable bundle** and install it, so modules move between users without recompiling the app.
-3. **Claude builds modules internally** — the AI chat panel (PRP #20) could **author a module on the user's behalf, in the running app**, for users who can't compile anything — generate it, pack it, load it live.
-4. **Runtime loading** — the app must load modules **without a rebuild** (a compiled-binary user never touches Xcode). Open question: how do modules attach given the current architecture?
-   - Options to weigh later: **scripting** (JS/Lua/Python sandbox), **declarative manifests** (JSON/YAML describing menus, commands, syntax, runners), **out-of-process helpers** the app talks to, or **dynamically-loaded bundles**. Each trades off power vs. safety vs. how much native surface a module can reach.
-
-Goal: a real extension story — author by prompt, pack in one step, install without compiling, and let Claude create modules in-app. **Architecture is undecided; revisit and design before building.**
-
-
-## Open on hot corner — trigger the app like macOS Quick Note
-Hitting a configurable **screen corner** opens (or summons) CodeDraft — the way macOS Notes' **Quick Note** appears from the bottom-right hot corner.
-- **Mechanism:** macOS hot corners are owned by the system (System Settings → Desktop & Dock → Hot Corners) and aren't directly assignable to a third-party app. Options to weigh:
-  1. **Global hot-key** instead of/alongside a corner (simplest, reliable) — a system-wide shortcut that opens a new scratch draft.
-  2. **Mouse-corner watcher** — a background monitor (`NSEvent` global mouse-move tap) that detects the pointer parking in a chosen corner and then opens a window. Needs Accessibility permission; must be cheap and debounced so it doesn't fire accidentally.
-  3. **Menu-bar quick-draft** — clicking the status-item (already present) opens an instant scratch, approximating the "always one gesture away" feel without a corner.
-- **UX:** pick the corner + what it opens (new untitled draft vs. last window), with an easy on/off. Avoid clashing with the system's own hot-corner assignments.
-- **Open question:** is a true hot corner worth the Accessibility-permission + background-watcher cost, or is a global hot-key the better 90% solution? Decide before building.
-PHP mod

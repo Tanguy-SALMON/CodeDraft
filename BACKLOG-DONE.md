@@ -1,5 +1,13 @@
 # Done
 
+## Module / plugin system — out-of-process plugins (PRP #32)
+Shipped an **out-of-process plugin system**: plugins are separate programs the editor drives over **JSON-RPC 2.0** (Content-Length framed) on stdio — **any language, Python first-class**. Crash-isolated and notarization-free (spawns processes, loads no dylibs). Swift host under `CodeDraft/Sources/Plugins/` — `JSONRPC` (framing + messages), `PluginManifest`, `PluginProcess`/`PluginConnection` (handshake, id-correlation, timeouts), capability-gated `PluginHost` (buffer/editor/ui handlers, one-undo-group edits, stale-version guard), `PluginManager`, `PluginGrants`, animated consent sheet. Plus a Python SDK + echo/wordcount examples and an authoring guide (`MODULE.md`). v1 wires `command` contributions + the buffer/ui runtime API; `syntaxes`/`keybindings`/panels, a plugin store, and in-app Claude-authoring remain roadmap (see north-star). Verified end-to-end: 89 protocol + 31 SDK tests, live discovery, and a real Swift⟷Python round-trip.
+> commits: `b78b467` (system) · `7ae1a1d` `4ed5425` (MODULE.md docs)
+
+## Open on hot corner — global hot-key + hot-corner watcher (PRP #33)
+**Quick Draft from anywhere.** A global **⌥⌘N** hot-key (Carbon `RegisterEventHotKey`, fires even when the app isn't frontmost) opens an instant new draft; an opt-in **hot-corner watcher** (`NSEvent` global mouse monitor, 300 ms dwell, `AXIsProcessTrusted` gate) does the same. New **Quick Draft** settings pane — shortcut recorder + corner picker + Accessibility explainer — live-applied via `Observations` on the defaults. `GlobalHotKey.swift`, `HotCornerWatcher.swift`, `QuickDraftSettingsView.swift`, wired in `AppDelegate`.
+> commit: `915cbfb`
+
 ## Root cleanup + inverted .gitignore
 Tidied the repo root and flipped `.gitignore` to an **allowlist** so it stays clean.
 - **Removed scratch** — `error.txt`/`error_2`/`error_3` (logs) and the experiment files `ICON-from-website.html`, `icon-design.html`, `error.h`, `error copy.h`.
