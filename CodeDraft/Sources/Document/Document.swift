@@ -180,7 +180,10 @@ private let largeDocumentThreshold = 4_000_000
                 .removeDuplicates()
                 .sink { [unowned self] enabled in
                     self.urlDetector?.cancel()
-                    self.urlDetector = enabled ? URLDetector(textStorage: self.textStorage) : nil
+                    // Layer A: skip detection on docs already over the threshold (Layer B in URLDetector handles later growth).
+                    let underLimit = self.textStorage.length <= largeDocumentThreshold
+                    if enabled, !underLimit { Logger.document.notice("URL detection skipped: \(self.textStorage.length, privacy: .public) chars > limit \(largeDocumentThreshold, privacy: .public)") }
+                    self.urlDetector = (enabled && underLimit) ? URLDetector(textStorage: self.textStorage) : nil
                 },
             UserDefaults.standard.publisher(for: .modes, initial: true)
                 .sink { [weak self] _ in self?.invalidateMode() },
