@@ -5,6 +5,21 @@
 > #20 (AI chat), #22 (grammar trim), #23 (Smart Open & Run), #29 (Paste-to-Draft)
 > — see BACKLOG-DONE.md.
 
+## Persistent menu-bar icon — keep the top-bar icon after the last window closes
+When the last document window is closed, the app currently quits, so the menu-bar (status-bar) icon disappears with it. Keep the **top-bar icon persistent**: let the app keep running in the background with no windows, its status item still in the menu bar, so you can open files / drafts / favorites straight from it. Needs `applicationShouldTerminateAfterLastWindowClosed` → false (and/or a setting), the status item to stay installed app-wide rather than per-window, and a clean way to actually quit (⌘Q / a menu-item).
+
+## Menu-bar icon — match the latest main app icon
+The top-bar (menu-bar / status-bar) icon is out of date with the redesigned main app icon (halo: round-C glyph + 2-3-2 dots + rainbow glow). Update the status-item icon so it matches the **current** app icon design. Note a menu-bar template image is monochrome (tints to the system), so adapt the glyph rather than copying the colored icon 1:1.
+
+## Restore cursor/scroll position on reopen — open at the line you left
+When you reopen a file (from history/Recents or normally), it opens at the top instead of where you were. Remember the **last cursor position and scroll offset** per file and restore them on open, so you land on the exact line you closed at. Persist per-file (path-keyed, e.g. a small store or xattr), restore after the document loads, and fall back gracefully if the file changed/shrank.
+
+## AI Chat — make chat history selectable & copyable (PRP #20 follow-up)
+Right now you **can't select or copy anything from the AI chat transcript** — not a line, not a code block, not a snippet of a past reply. This is very annoying: you ask Claude for code or a command and then can't lift it out. Make the message history selectable text: drag-select across messages, ⌘C to copy, and a per-message / per-code-block **Copy** button (hover affordance) for one-click grab. Should cover both the user's prompts and Claude's replies, preserving code formatting on copy.
+
+## Favorite a project — pin folders/projects, not just files (PRP #12 follow-up)
+Favorites (PRP #12, ⌘⇧B menu-bar popover) currently only pins **single files** — there's no way to favorite a **project** (a folder, or an unpacked archive/`.app` opened in project mode). Add it: let the user pin a folder/project to the menu-bar Favorites so one click reopens the whole tree in project mode. Needs a way to distinguish file vs project favorites in the popover (icon/section), persist the folder path, and reopen it as a `DirectoryDocument`.
+
 ## Draft Smart Search — live weight-tuning debug overlay (PRP #26 follow-up)
 PRP #26's ranking is a **weighted ensemble**: a handful of magic numbers decide how results are ordered — the signal weights (exact 1.0 / prefix 0.9 / stem 0.8 / trigram 0.7), the **trigram gate** (0.5 — below it a trigram hit doesn't count), the **score floor** (0.45 — below it a draft is dropped as "no match"), the **title boost** (×1.15) and the **exact-phrase bonus** (+0.2). Good defaults are shipped, but the *right* values only reveal themselves against a real archive, and re-building the app to try each number is far too slow a loop.
 
@@ -92,3 +107,4 @@ Hitting a configurable **screen corner** opens (or summons) CodeDraft — the wa
   3. **Menu-bar quick-draft** — clicking the status-item (already present) opens an instant scratch, approximating the "always one gesture away" feel without a corner.
 - **UX:** pick the corner + what it opens (new untitled draft vs. last window), with an easy on/off. Avoid clashing with the system's own hot-corner assignments.
 - **Open question:** is a true hot corner worth the Accessibility-permission + background-watcher cost, or is a global hot-key the better 90% solution? Decide before building.
+PHP mod
