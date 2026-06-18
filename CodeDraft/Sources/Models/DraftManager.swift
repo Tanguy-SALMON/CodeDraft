@@ -285,13 +285,13 @@ import Foundation
             // 1) Exact-content duplicates — keep the newest of each group.
             var newestByContent: [String: Entry] = [:]
             for entry in entries {
-                if let kept = newestByContent[entry.content] {
-                    let drop = entry.mtime >= kept.mtime ? kept : entry
-                    if entry.mtime >= kept.mtime { newestByContent[entry.content] = entry }
-                    toRemove.insert(drop.url)
-                } else {
+                guard let kept = newestByContent[entry.content] else {
                     newestByContent[entry.content] = entry
+                    continue
                 }
+                let entryWins = entry.mtime >= kept.mtime
+                newestByContent[entry.content] = entryWins ? entry : kept
+                toRemove.insert(entryWins ? kept.url : entry.url)
             }
 
             // 2) Contained duplicates — drop a survivor fully contained in a longer survivor.
