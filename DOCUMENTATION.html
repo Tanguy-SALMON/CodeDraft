@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CodeDraft — Documentation</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Anti-flash: apply stored theme before first paint -->
+    <script>(function(){var t=localStorage.getItem('cd-theme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}());</script>
+    <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+        --grad-top: #1ae6a1;
+        --grad-bottom: #174ceb;
+        --brand-grad: linear-gradient(140deg, #1ae6a1, #174ceb);
+        --ink: #2d3748;
+        --ink-soft: #4a5568;
+        --rb: #ff5e7e, #ff9d3e, #ffd23e, #4ade80, #38bdf8, #8b8bff, #c97bf4, #ff5e7e;
+        --rb-conic: conic-gradient(from 0deg, var(--rb));
+        --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+        min-height: 100vh;
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.6;
+    }
+
+    /* ---------- NAVBAR (mirrors index.html) ---------- */
+    .navbar { position: sticky; top: 0; z-index: 1000; padding: 18px 22px; background: transparent; }
+    .nav-inner {
+        max-width: 1300px; margin: 0 auto; height: 64px; padding: 0 14px 0 24px;
+        display: flex; align-items: center; justify-content: space-between;
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: saturate(180%) blur(22px);
+        -webkit-backdrop-filter: saturate(180%) blur(22px);
+        border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 40px;
+        box-shadow: 0 12px 40px rgba(23, 76, 235, 0.12), 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+    .nav-logo { display: flex; align-items: center; gap: 12px; text-decoration: none; font-size: 1.18rem; font-weight: 700; letter-spacing: -0.02em; color: #1d1d1f; }
+    .logo-icon { position: relative; width: 34px; height: 34px; border-radius: 9px; isolation: isolate; flex: none; }
+    .logo-icon .ring { position: absolute; inset: 0; border-radius: 9px; z-index: 1; background: var(--rb-conic); animation: logoSpin 5.5s linear infinite; }
+    .logo-icon::after { content: ""; position: absolute; inset: -3px; border-radius: 11px; z-index: 0; background: var(--rb-conic); filter: blur(7px); opacity: 0.35; animation: logoSpin 5.5s linear infinite; }
+    .logo-icon .core { position: absolute; inset: 2px; border-radius: 7px; z-index: 4; background: #14141c; display: flex; align-items: center; justify-content: center; color: #fff; }
+    .logo-icon .core svg { width: 76%; height: 76%; }
+    @keyframes logoSpin { to { transform: rotate(360deg); } }
+
+    .nav-right { display: flex; align-items: center; gap: 22px; }
+    .nav-item { text-decoration: none; color: #6e6e7a; font-weight: 500; font-size: 0.95rem; transition: color 0.2s; }
+    .nav-item:hover { color: #1d1d1f; }
+    .nav-toggle { width: 56px; height: 30px; border-radius: 16px; border: 1px solid rgba(0,0,0,0.12); background: rgba(0,0,0,0.04); cursor: pointer; position: relative; padding: 0; }
+    .nav-toggle .ts-thumb { position: absolute; top: 50%; left: 3px; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center; color: #f5a623; transition: transform 0.3s var(--ease-out); }
+    .nav-toggle .ts-thumb .fa-moon { display: none; }
+    .nav-download { text-decoration: none; padding: 9px 18px; border-radius: 22px; background: var(--brand-grad); color: #fff; font-weight: 600; font-size: 0.92rem; }
+
+    /* ---------- LAYOUT ---------- */
+    .doc-wrap { max-width: 1180px; margin: 0 auto; padding: 30px 24px 90px; display: grid; grid-template-columns: 240px 1fr; gap: 48px; align-items: start; }
+    .toc { position: sticky; top: 110px; font-size: 0.9rem; }
+    .toc h4 { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; color: #9a9aa5; margin-bottom: 10px; }
+    .toc a { display: block; text-decoration: none; color: var(--ink-soft); padding: 5px 0; transition: color 0.15s; }
+    .toc a:hover { color: var(--grad-bottom); }
+
+    .doc-main { min-width: 0; }
+    .doc-hero { margin-bottom: 14px; }
+    .doc-hero .eyebrow { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--grad-bottom); }
+    .doc-hero h1 { font-size: 2.6rem; font-weight: 800; letter-spacing: -0.03em; margin: 6px 0 10px; }
+    .doc-hero h1 .grad { background: var(--brand-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+    .doc-hero p.lede { font-size: 1.1rem; color: var(--ink-soft); max-width: 60ch; }
+
+    section.block { margin-top: 56px; scroll-margin-top: 100px; }
+    section.block > h2 { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+    section.block > h2 .ic { width: 30px; height: 30px; border-radius: 8px; background: var(--brand-grad); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.9rem; }
+    section.block > p.intro { color: var(--ink-soft); margin-bottom: 22px; max-width: 70ch; }
+
+    /* Mode cards */
+    .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .mode { background: rgba(255,255,255,0.7); border: 1px solid rgba(255,255,255,0.8); border-radius: 18px; padding: 24px; box-shadow: 0 8px 30px rgba(23,76,235,0.07); }
+    .mode .tag { display: inline-flex; align-items: center; gap: 7px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 11px; border-radius: 20px; color: #fff; }
+    .mode.draft .tag { background: var(--brand-grad); }
+    .mode.project .tag { background: linear-gradient(140deg, #8b8bff, #c97bf4); }
+    .mode h3 { font-size: 1.15rem; margin: 12px 0 8px; }
+    .mode p { color: var(--ink-soft); font-size: 0.96rem; }
+    .mode .note { margin-top: 12px; font-size: 0.86rem; color: #7a7a85; border-top: 1px solid rgba(0,0,0,0.06); padding-top: 10px; }
+
+    /* Feature rows */
+    .feat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .feat { background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.75); border-radius: 14px; padding: 16px 18px; transition: transform 0.2s var(--ease-out), box-shadow 0.2s; }
+    .feat:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(23,76,235,0.10); }
+    .feat h3 { font-size: 1rem; font-weight: 650; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+    .feat h3 i { color: var(--grad-bottom); width: 18px; text-align: center; }
+    .feat p { font-size: 0.92rem; color: var(--ink-soft); }
+
+    .callout { background: rgba(26,230,161,0.10); border: 1px solid rgba(26,230,161,0.35); border-radius: 12px; padding: 14px 18px; font-size: 0.92rem; color: var(--ink-soft); margin-top: 18px; }
+    .callout strong { color: var(--ink); }
+
+    footer { text-align: center; padding: 40px 20px; color: #9a9aa5; font-size: 0.88rem; }
+    footer a { color: var(--grad-bottom); text-decoration: none; }
+
+    /* ---------- DARK THEME ---------- */
+    :root[data-theme="dark"] { --ink: #f5f5f7; --ink-soft: #a8a8b3; }
+    [data-theme="dark"] body { background: #0e0e14; }
+    [data-theme="dark"] .nav-inner { background: rgba(28,28,36,0.86); border-color: rgba(255,255,255,0.08); box-shadow: 0 12px 40px rgba(0,0,0,0.4); }
+    [data-theme="dark"] .nav-logo { color: #f5f5f7; }
+    [data-theme="dark"] .nav-item { color: #8a8a95; }
+    [data-theme="dark"] .nav-item:hover { color: #f5f5f7; }
+    [data-theme="dark"] .nav-toggle { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.15); }
+    [data-theme="dark"] .nav-toggle .ts-thumb { transform: translate(26px,-50%); background: #2a2a38; color: #c97bf4; }
+    [data-theme="dark"] .nav-toggle .ts-thumb .ts-sun { display: none; }
+    [data-theme="dark"] .nav-toggle .ts-thumb .fa-moon { display: inline; }
+    [data-theme="dark"] .mode { background: rgba(28,28,36,0.7); border-color: rgba(255,255,255,0.08); }
+    [data-theme="dark"] .mode .note { border-top-color: rgba(255,255,255,0.08); color: #8a8a95; }
+    [data-theme="dark"] .feat { background: rgba(28,28,36,0.6); border-color: rgba(255,255,255,0.07); }
+    [data-theme="dark"] .feat h3 i { color: #4ade80; }
+    [data-theme="dark"] .feat:hover { box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    [data-theme="dark"] .toc a { color: #8a8a95; }
+    [data-theme="dark"] .callout { background: rgba(26,230,161,0.08); border-color: rgba(26,230,161,0.25); }
+
+    @media (max-width: 880px) {
+        .doc-wrap { grid-template-columns: 1fr; gap: 20px; }
+        .toc { display: none; }
+        .modes, .feat-grid { grid-template-columns: 1fr; }
+        .doc-hero h1 { font-size: 2rem; }
+    }
+    </style>
+</head>
+<body>
+
+    <!-- NAVBAR -->
+    <nav class="navbar">
+        <div class="nav-inner">
+            <a class="nav-logo" href="index.html">
+                <span class="logo-icon" aria-hidden="true">
+                    <span class="ring"></span>
+                    <span class="core">
+                        <svg viewBox="0 0 100 100" fill="none">
+                            <path d="M44 33 A 19 19 0 1 0 44 67" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+                            <rect x="58" y="32" width="8" height="8" rx="2.4" fill="currentColor"/>
+                            <rect x="74" y="32" width="8" height="8" rx="2.4" fill="currentColor"/>
+                            <rect x="58" y="46" width="8" height="8" rx="2.4" fill="currentColor"/>
+                            <rect x="74" y="46" width="8" height="8" rx="2.4" fill="currentColor"/>
+                            <rect x="58" y="60" width="8" height="8" rx="2.4" fill="currentColor"/>
+                            <rect x="74" y="60" width="8" height="8" rx="2.4" fill="currentColor"/>
+                        </svg>
+                    </span>
+                </span>
+                CodeDraft
+            </a>
+            <div class="nav-right">
+                <a class="nav-item" href="index.html#motion">Features</a>
+                <a class="nav-item" href="index.html#themes">Themes</a>
+                <button class="nav-toggle" aria-label="Toggle appearance"><span class="ts-thumb"><i class="fa-solid fa-sun ts-sun"></i><i class="fa-solid fa-moon"></i></span></button>
+                <a class="nav-download" href="index.html#download"><i class="fa-brands fa-apple"></i> Download</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="doc-wrap">
+
+        <!-- TABLE OF CONTENTS -->
+        <aside class="toc">
+            <h4>On this page</h4>
+            <a href="#modes">Two modes</a>
+            <a href="#drafts">Draft features</a>
+            <a href="#editing">Writing &amp; editing</a>
+            <a href="#ai">AI assistant</a>
+            <a href="#open">Open, run &amp; convert</a>
+            <a href="#workspace">Workspace &amp; looks</a>
+        </aside>
+
+        <main class="doc-main">
+
+            <div class="doc-hero">
+                <div class="eyebrow">Documentation</div>
+                <h1>How <span class="grad">CodeDraft</span> works</h1>
+                <p class="lede">CodeDraft is a fast, dark macOS text editor built around drafts. This page explains its two modes and walks through every feature in plain language.</p>
+            </div>
+
+            <!-- TWO MODES -->
+            <section class="block" id="modes">
+                <h2><span class="ic"><i class="fa-solid fa-table-columns"></i></span> Two modes</h2>
+                <p class="intro">CodeDraft works in one of two modes. It picks the right one for you automatically based on what you open.</p>
+                <div class="modes">
+                    <div class="mode draft">
+                        <span class="tag"><i class="fa-solid fa-file-lines"></i> Draft mode</span>
+                        <h3>One clean page</h3>
+                        <p>You get a single page to write on. This is the normal mode for quick notes, snippets, and scratch code. Every draft feature below is on.</p>
+                        <p class="note">All draft tools — auto-save, naming, tags, and search — work here.</p>
+                    </div>
+                    <div class="mode project">
+                        <span class="tag"><i class="fa-solid fa-folder-tree"></i> Project mode</span>
+                        <h3>A full file tree</h3>
+                        <p>When you unzip an archive, unpack an <code>.app</code>, or open a folder, CodeDraft shows the whole file tree in the right column so you can jump between files.</p>
+                        <p class="note">You enter project mode automatically. Here the draft features are turned off, because you are editing real files on disk — not scratch notes.</p>
+                    </div>
+                </div>
+                <div class="callout"><strong>The short version:</strong> open the app and start typing → draft mode. Open an archive, app, or folder → project mode.</div>
+            </section>
+
+            <!-- DRAFT FEATURES -->
+            <section class="block" id="drafts">
+                <h2><span class="ic"><i class="fa-solid fa-file-lines"></i></span> Draft features</h2>
+                <p class="intro">Drafts are CodeDraft's heart. In draft mode the app saves, names, tags, and finds your notes for you — so you never have to think about files or folders.</p>
+                <div class="feat-grid">
+                    <div class="feat"><h3><i class="fa-solid fa-floppy-disk"></i> Auto-save to drafts</h3><p>Whatever you type saves itself to your drafts folder as you go. You never get asked to save, and you never lose work.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-signature"></i> Smart naming</h3><p>A new draft is named from its first line and given the right file ending for its language, all on its own.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-tags"></i> Auto-tags &amp; classify</h3><p>The app reads each draft on your Mac and adds tags by itself, so your notes sort into groups without any effort.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-magnifying-glass"></i> Typo-proof search</h3><p>Type a few rough, even misspelled words and CodeDraft still finds the right draft. The search runs fully offline.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-door-closed"></i> Silent close</h3><p>Close a draft and it is already saved to your folder. No "Save changes?" pop-up ever appears.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-clipboard"></i> Paste &amp; run</h3><p>Paste a snippet and the app spots its language right away, names it, and saves it — ready to run in one click.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-i-cursor"></i> Title-bar rename</h3><p>Rename a draft from the title bar and the file on disk follows. The title, Recents, and editor all update together.</p></div>
+                </div>
+            </section>
+
+            <!-- WRITING & EDITING -->
+            <section class="block" id="editing">
+                <h2><span class="ic"><i class="fa-solid fa-pen"></i></span> Writing &amp; editing</h2>
+                <p class="intro">The tools you use while you type.</p>
+                <div class="feat-grid">
+                    <div class="feat"><h3><i class="fa-solid fa-arrow-pointer"></i> Multi-cursor</h3><p>Drop a cursor on each line, then type once to edit every line at the same time.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-magnifying-glass"></i> Find &amp; replace</h3><p>A live match count, regex support, and replace that keeps your capital letters. Find All opens a clickable list of every match with its line number — click to jump, arrows to walk through them.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-code"></i> Syntax highlighting</h3><p>Fast, accurate color for 16 languages, built in with nothing to install. It even colors config and dotfiles like .bashrc, .zshrc, and nginx settings.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-wand-magic-sparkles"></i> Reformat code</h3><p>Press Ctrl+Opt+F to unfold a squished, minified blob into clean, readable lines. One undo puts it back.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-map"></i> Minimap</h3><p>A tiny scaled picture of the whole file sits on the right edge and keeps pace as you scroll.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-border-all"></i> Editor grid</h3><p>An optional graph-paper grid of square cells, colored to match your theme.</p></div>
+                </div>
+            </section>
+
+            <!-- AI ASSISTANT -->
+            <section class="block" id="ai">
+                <h2><span class="ic"><i class="fa-solid fa-robot"></i></span> AI assistant</h2>
+                <p class="intro">Chat with Claude right beside your text.</p>
+                <div class="feat-grid">
+                    <div class="feat"><h3><i class="fa-solid fa-comments"></i> AI code generation</h3><p>Chat with Claude on the right and the code it writes drops straight into the editor on the left.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-pen-ruler"></i> Agentic editor</h3><p>Watch Claude edit your text live. Colored bars in the margin mark each change, you can click one to undo it, and the whole edit is a single undo.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-keyboard"></i> Keyboard-first chat</h3><p>Enter sends, Shift+Enter adds a line, Up/Down recall past prompts, and Esc cancels. Each chat keeps its own draft.</p></div>
+                </div>
+            </section>
+
+            <!-- OPEN, RUN & CONVERT -->
+            <section class="block" id="open">
+                <h2><span class="ic"><i class="fa-solid fa-box-open"></i></span> Open, run &amp; convert</h2>
+                <p class="intro">CodeDraft opens far more than plain text — and can run or unpack it too.</p>
+                <div class="feat-grid">
+                    <div class="feat"><h3><i class="fa-solid fa-play"></i> One-button run</h3><p>One button runs your script with the right interpreter found for you, or reopens an office doc in its own app — always saving first.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-hand-pointer"></i> Open anything</h3><p>Drag and drop any archive, Office file, or binary and it opens in a second — then you can run it.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-file-zipper"></i> Unpack &amp; repack</h3><p>Many modern files are really just ZIP archives. CodeDraft unzips them, lets you edit inside, then zips them back up.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-file-word"></i> Office docs to text</h3><p>Word, Excel, PowerPoint, and PDF turn into plain text and CSV you can read, search, and edit.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-microchip"></i> Peek inside any binary</h3><p>Open a database, image, or program and CodeDraft shows it as a hex and text dump, with its magic bytes and structure laid out.</p></div>
+                </div>
+            </section>
+
+            <!-- WORKSPACE & LOOKS -->
+            <section class="block" id="workspace">
+                <h2><span class="ic"><i class="fa-solid fa-palette"></i></span> Workspace &amp; looks</h2>
+                <p class="intro">How the app feels around your text.</p>
+                <div class="feat-grid">
+                    <div class="feat"><h3><i class="fa-solid fa-moon"></i> Twelve dark themes</h3><p>Twelve calm dark looks, and the whole window tints to the color of the theme you pick.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-thumbtack"></i> Pin on top</h3><p>Float a small editor above any other app — handy to paste a command, copy a value, or fix small things in a loop.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-star"></i> Menu-bar favorites</h3><p>A menu-bar icon opens files fast — drop one onto it to open, pin your favorites, and browse recent files.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-gauge-high"></i> Stays fluid on huge files</h3><p>Even a 1 GB file loads right away and scrolls smoothly, with search and replace built for that much text.</p></div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <footer>
+        CodeDraft — a personal fork of <a href="https://github.com/coteditor/CotEditor">CotEditor</a>. · <a href="index.html">Back to home</a> · <a href="FEATURES.md">Feature reference</a>
+    </footer>
+
+    <script>
+        (function () {
+            var STORAGE_KEY = 'cd-theme';
+            var root = document.documentElement;
+            function applyTheme(dark) {
+                if (dark) { root.setAttribute('data-theme', 'dark'); }
+                else { root.removeAttribute('data-theme'); }
+                localStorage.setItem(STORAGE_KEY, dark ? 'dark' : 'light');
+            }
+            applyTheme(localStorage.getItem(STORAGE_KEY) === 'dark');
+            document.querySelector('.nav-toggle').addEventListener('click', function () {
+                applyTheme(root.getAttribute('data-theme') !== 'dark');
+            });
+        }());
+    </script>
+
+</body>
+</html>
