@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "com.codedraft.plugin.echo",
+  "name": "Echo",
+  "version": "1.0.0",
+  "author": "CodeDraft",
+  "description": "Echoes a message back to the editor UI — the minimal round-trip demo.",
+  "entry": {
+    "type": "process",
+    "interpreter": "python3",
+    "args": ["main.py"]
+  },
+  "contributes": {
+    "commands": [
+      { "id": "echo.say", "title": "Echo: Say", "category": "Echo" }
+    ]
+  },
+  "activationEvents": ["onCommand:echo.say"],
+  "capabilities": {}
+}

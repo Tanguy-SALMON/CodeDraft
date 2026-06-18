@@ -103,6 +103,8 @@ extension Logger {
     private var cachedDraftHistory: [DraftManager.DraftFile] = []
 
     private lazy var settingsWindowController = SettingsWindowController<SettingsPane>()
+    /// Out-of-process plugin host (PRP 32). Discovers plugins on launch; spawns lazily.
+    private lazy var pluginManager = PluginManager()
     private weak var aboutPanel: NSPanel?
     private weak var exportSettingsPanel: NSPanel?
 
@@ -179,6 +181,7 @@ extension Logger {
         self.registerLoginItem()
         KeyBindingManager.shared.applyShortcutsToMainMenu()
         RunnerConfig.seedStarterRunnersIfNeeded()
+        self.pluginManager.discover()
 
         // Flush every open draft to disk the moment the machine is about to suspend — sleep, lid
         // close, hibernation, or a battery-critical sleep — so nothing newer than the last 60s
@@ -246,6 +249,9 @@ extension Logger {
 
         // Last chance to persist any unsaved draft before the process exits.
         self.flushAllDrafts()
+
+        // Terminate any running plugin processes so none are orphaned.
+        self.pluginManager.reapAll()
 
         if self.needsRelaunch {
             NSApp.relaunch()
@@ -718,6 +724,29 @@ extension Logger {
         menu.addItem(addItem)
         // ── End Favorites section ──────────────────────────────────────────
 
+        // ── Plugins section (PRP 32) ───────────────────────────────────────
+        let pluginCommands = self.pluginManager.menuCommands()
+        if !pluginCommands.isEmpty {
+            menu.addItem(.separator())
+            let pluginsHeader = NSMenuItem(title: String(localized: "Plugins", defaultValue: "Plugins"),
+                                           action: nil, keyEquivalent: "")
+            if let puzzle = NSImage(systemSymbolName: "puzzlepiece.extension", accessibilityDescription: nil) {
+                pluginsHeader.image = puzzle
+            }
+            let submenu = NSMenu()
+            for command in pluginCommands {
+                let item = submenu.addItem(withTitle: command.title,
+                                           action: #selector(self.runPluginCommand(_:)),
+                                           keyEquivalent: "")
+                item.target = self
+                item.representedObject = command.commandID
+                item.toolTip = command.pluginName
+            }
+            pluginsHeader.submenu = submenu
+            menu.addItem(pluginsHeader)
+        }
+        // ── End Plugins section ─────────────────────────────────────────────
+
         menu.addItem(.separator())
         let header = NSMenuItem(title: String(localized: "Previous Files", table: "MainMenu"),
                                 action: nil, keyEquivalent: "")
@@ -831,6 +860,15 @@ extension Logger {
                 NSApp.presentError(error)
             }
         }
+    }
+
+
+    /// Invokes a plugin-contributed command from the status menu (PRP 32).
+    @objc func runPluginCommand(_ sender: NSMenuItem) {
+
+        guard let commandID = sender.representedObject as? String else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        self.pluginManager.invoke(commandID: commandID)
     }
 
 

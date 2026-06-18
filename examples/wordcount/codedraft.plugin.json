@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "com.codedraft.plugin.wordcount",
+  "name": "Word Count",
+  "version": "1.0.0",
+  "author": "CodeDraft",
+  "description": "Counts words, characters, and lines in the active document.",
+  "entry": {
+    "type": "process",
+    "interpreter": "python3",
+    "args": ["main.py"]
+  },
+  "contributes": {
+    "commands": [
+      { "id": "wordcount.count", "title": "Word Count: Count Document", "category": "Word Count" }
+    ]
+  },
+  "activationEvents": ["onCommand:wordcount.count"],
+  "capabilities": {
+    "readBuffer": true
+  }
+}
