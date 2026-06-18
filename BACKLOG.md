@@ -13,15 +13,6 @@ The coarse direction; the detailed, actionable items live below.
 - **Pack into an executable** — bundle a script + its runtime straight into a standalone executable, no external setup.
 - **Better static checkers per language** — built-in linting / static analysis that adapts to the file's language.
 
-## Persistent menu-bar icon — keep the top-bar icon after the last window closes
-When the last document window is closed, the app currently quits, so the menu-bar (status-bar) icon disappears with it. Keep the **top-bar icon persistent**: let the app keep running in the background with no windows, its status item still in the menu bar, so you can open files / drafts / favorites straight from it. Needs `applicationShouldTerminateAfterLastWindowClosed` → false (and/or a setting), the status item to stay installed app-wide rather than per-window, and a clean way to actually quit (⌘Q / a menu-item).
-
-## Menu-bar icon — match the latest main app icon
-The top-bar (menu-bar / status-bar) icon is out of date with the redesigned main app icon (halo: round-C glyph + 2-3-2 dots + rainbow glow). Update the status-item icon so it matches the **current** app icon design. Note a menu-bar template image is monochrome (tints to the system), so adapt the glyph rather than copying the colored icon 1:1.
-
-## Restore cursor/scroll position on reopen — open at the line you left
-When you reopen a file (from history/Recents or normally), it opens at the top instead of where you were. Remember the **last cursor position and scroll offset** per file and restore them on open, so you land on the exact line you closed at. Persist per-file (path-keyed, e.g. a small store or xattr), restore after the document loads, and fall back gracefully if the file changed/shrank.
-
 ## AI Chat — make chat history selectable & copyable (PRP #20 follow-up)
 Right now you **can't select or copy anything from the AI chat transcript** — not a line, not a code block, not a snippet of a past reply. This is very annoying: you ask Claude for code or a command and then can't lift it out. Make the message history selectable text: drag-select across messages, ⌘C to copy, and a per-message / per-code-block **Copy** button (hover affordance) for one-click grab. Should cover both the user's prompts and Claude's replies, preserving code formatting on copy.
 

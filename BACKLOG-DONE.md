@@ -1,5 +1,16 @@
 # Done
 
+## Reopen at the line you left — cursor + scroll restore (PRP #35)
+Reopening a file now returns to the **caret/selection and scroll position** you left, not the top. Persisted per-file as a `com.codedraft.LastPosition` extended attribute (`{location, length, scrollFraction, modDate}`), restored in `applyContentToWindow()` under a **modDate guard** so an externally-changed/shrunk file falls back to top (never an out-of-range selection). Written on **save**, on **canClose** (⌘W), and for every open doc in **applicationShouldTerminate** (covering the ⌘Q `window.close()` path that bypasses `canClose`). Untitled scratch / drafts are skipped. Default-on with a toggle in Window settings. Verified end-to-end (persist + restore + quit path). Files: `Document+LastPosition.swift`, `Document.swift`, `AppDelegate.swift`, `ExtendedFileAttributes.swift`, `WindowSettingsView.swift`, defaults.
+> commit: `286e5a5`
+
+## Menu-bar icon — match the latest app icon (PRP #34)
+Re-rendered the status-bar template glyph to match the **halo app icon** (round-capped C + 2-3-2 dot matrix with the small accent dot), replacing the stale chunky-C + 6-dot-grid mark. Rendered from `PRP/assets/StatusBarLogo.svg` at 26×18 / 52×36 / 78×54, transparent bg, solid-black template fill (system-tinted).
+> commit: `ae6c263`
+
+## Persistent menu-bar icon — already shipped
+The app already keeps its status item installed app-wide and **stays alive after the last window closes** (`applicationShouldTerminate` returns `.terminateCancel` on ⌘Q, closing windows but keeping the menu-bar icon; real quit via the status-menu **Quit** → `forceQuit`; system logout/shutdown honored via `isSystemTermination`). No work needed — verified in `AppDelegate.swift`.
+
 ## Module / plugin system — out-of-process plugins (PRP #32)
 Shipped an **out-of-process plugin system**: plugins are separate programs the editor drives over **JSON-RPC 2.0** (Content-Length framed) on stdio — **any language, Python first-class**. Crash-isolated and notarization-free (spawns processes, loads no dylibs). Swift host under `CodeDraft/Sources/Plugins/` — `JSONRPC` (framing + messages), `PluginManifest`, `PluginProcess`/`PluginConnection` (handshake, id-correlation, timeouts), capability-gated `PluginHost` (buffer/editor/ui handlers, one-undo-group edits, stale-version guard), `PluginManager`, `PluginGrants`, animated consent sheet. Plus a Python SDK + echo/wordcount examples and an authoring guide (`MODULE.md`). v1 wires `command` contributions + the buffer/ui runtime API; `syntaxes`/`keybindings`/panels, a plugin store, and in-app Claude-authoring remain roadmap (see north-star). Verified end-to-end: 89 protocol + 31 SDK tests, live discovery, and a real Swift⟷Python round-trip.
 > commits: `b78b467` (system) · `7ae1a1d` `4ed5425` (MODULE.md docs)
