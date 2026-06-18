@@ -126,7 +126,8 @@ extension DefaultKeys {
     // Reformat Code (Beautify)
     static let formatIndentWidth = DefaultKey<Int>("formatIndentWidth")
     static let formatUseTabs = DefaultKey<Bool>("formatUseTabs")
-    static let formatHTMLPrintWidth = DefaultKey<Int>("formatHTMLPrintWidth")
+    static let formatPrintWidth = DefaultKey<Int>("formatPrintWidth")
+    static let formatPreferProjectConfig = DefaultKey<Bool>("formatPreferProjectConfig")
     static let formatCommandOverrides = DefaultKey<[String: String]>("formatCommandOverrides")
 
     // Favorites

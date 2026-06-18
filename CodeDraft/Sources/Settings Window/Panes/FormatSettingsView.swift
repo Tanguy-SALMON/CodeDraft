@@ -59,7 +59,8 @@ struct FormatSettingsView: View {
 
     @AppStorage(.formatIndentWidth) private var formatIndentWidth
     @AppStorage(.formatUseTabs) private var formatUseTabs
-    @AppStorage(.formatHTMLPrintWidth) private var formatHTMLPrintWidth
+    @AppStorage(.formatPrintWidth) private var formatPrintWidth
+    @AppStorage(.formatPreferProjectConfig) private var formatPreferProjectConfig
     
     private var syntaxManager: SyntaxManager = .shared
     
@@ -200,7 +201,8 @@ struct FormatSettingsView: View {
             BeautifySettingsSection(
                 formatIndentWidth: $formatIndentWidth,
                 formatUseTabs: $formatUseTabs,
-                formatHTMLPrintWidth: $formatHTMLPrintWidth
+                formatPrintWidth: $formatPrintWidth,
+                formatPreferProjectConfig: $formatPreferProjectConfig
             )
 
             HStack {
@@ -227,10 +229,15 @@ struct FormatSettingsView: View {
 private struct BeautifySettingsSection: View {
 
     @Namespace private var accessibility
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Binding var formatIndentWidth: Int
     @Binding var formatUseTabs: Bool
-    @Binding var formatHTMLPrintWidth: Int
+    @Binding var formatPrintWidth: Int
+    @Binding var formatPreferProjectConfig: Bool
+
+    /// Resolved availability per tool name (a missing key means "still resolving").
+    @State private var availability: [String: Bool] = [:]
 
 
     var body: some View {
@@ -267,24 +274,170 @@ private struct BeautifySettingsSection: View {
                        isOn: $formatUseTabs)
 
                 HStack(alignment: .firstTextBaseline) {
-                    Text(String(localized: "BeautifySection.htmlPrintWidth.label",
-                                defaultValue: "HTML line width:",
+                    Text(String(localized: "BeautifySection.printWidth.label",
+                                defaultValue: "Print width:",
                                 table: "FormatSettings"))
-                        .accessibilityLabeledPair(role: .label, id: "formatHTMLPrintWidth", in: self.accessibility)
-                    StepperNumberField(value: $formatHTMLPrintWidth,
-                                       default: UserDefaults.standard[initial: .formatHTMLPrintWidth],
+                        .accessibilityLabeledPair(role: .label, id: "formatPrintWidth", in: self.accessibility)
+                    StepperNumberField(value: $formatPrintWidth,
+                                       default: UserDefaults.standard[initial: .formatPrintWidth],
                                        in: 40...200)
-                        .accessibilityLabeledPair(role: .content, id: "formatHTMLPrintWidth", in: self.accessibility)
+                        .accessibilityLabeledPair(role: .content, id: "formatPrintWidth", in: self.accessibility)
                 }
 
-                Text(String(localized: "BeautifySection.htmlPrintWidth.caption",
-                            defaultValue: "Wrap long HTML/JS/CSS lines at this column.",
+                Text(String(localized: "BeautifySection.printWidth.caption",
+                            defaultValue: "Wrap long lines at this column — used by the prettier languages (JS, TS, CSS, HTML, Markdown, YAML…).",
                             table: "FormatSettings"))
                     .foregroundStyle(.secondary)
                     .controlSize(.small)
                     .fixedSize(horizontal: false, vertical: true)
+
+                Toggle(isOn: $formatPreferProjectConfig) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "BeautifySection.preferProjectConfig.label",
+                                    defaultValue: "Prefer project config files",
+                                    table: "FormatSettings"))
+                        Text(String(localized: "BeautifySection.preferProjectConfig.caption",
+                                    defaultValue: "Honor .prettierrc, .clang-format, .editorconfig, etc. when present.",
+                                    table: "FormatSettings"))
+                            .foregroundStyle(.secondary)
+                            .controlSize(.small)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.top, 2)
+
+                FormatterStatusPanel(availability: self.availability)
+                    .padding(.top, 4)
             }
             .accessibilityLabeledPair(role: .content, id: "reformat", in: self.accessibility)
+        }
+        .task { await self.resolveAvailability() }
+    }
+
+
+    /// Concurrently resolves each external tool's availability; native formatters are always available.
+    private func resolveAvailability() async {
+
+        let tools = Set(CodeFormatter.allFormatters.lazy.filter { !$0.isNative }.map(\.tool))
+        await withTaskGroup(of: (String, Bool).self) { group in
+            for tool in tools {
+                group.addTask { (tool, await FormatterTool.isInstalled(tool)) }
+            }
+            for await (tool, installed) in group {
+                self.availability[tool] = installed
+            }
+        }
+    }
+}
+
+
+// MARK: - Formatter Status Panel
+
+/// A collapsible list of every supported language and whether its formatter is installed.
+private struct FormatterStatusPanel: View {
+
+    /// Tool name → installed; a missing key means "still resolving".
+    let availability: [String: Bool]
+
+
+    var body: some View {
+
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(CodeFormatter.allFormatters) { listing in
+                    FormatterStatusRow(
+                        listing: listing,
+                        isInstalled: listing.isNative ? true : self.availability[listing.tool]
+                    )
+                }
+            }
+            .padding(.top, 7)
+        } label: {
+            Text(String(localized: "FormatterStatus.title",
+                        defaultValue: "Installed formatters",
+                        table: "FormatSettings"))
+                .font(.callout.weight(.medium))
+        }
+        .frame(maxWidth: 360, alignment: .leading)
+    }
+}
+
+
+/// One language row: a live availability badge, the language name, and its tool.
+private struct FormatterStatusRow: View {
+
+    let listing: CodeFormatter.FormatterListing
+    let isInstalled: Bool?   // nil = still resolving
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+
+    var body: some View {
+
+        HStack(spacing: 9) {
+            self.badge
+                .frame(width: 15)
+            Text(self.listing.syntaxName)
+            Spacer(minLength: 10)
+            Text(self.listing.isNative
+                 ? String(localized: "FormatterStatus.builtIn", defaultValue: "built-in", table: "FormatSettings")
+                 : self.listing.tool)
+                .foregroundStyle(.secondary)
+                .monospaced()
+        }
+        .font(.callout)
+        .help(self.helpText)
+    }
+
+
+    @ViewBuilder private var badge: some View {
+
+        if let installed = self.isInstalled {
+            Image(systemName: installed ? "checkmark.circle.fill" : "circle.dashed")
+                .foregroundStyle(installed ? Color.green : Color.secondary)
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                .id(installed)
+                .animation(self.reduceMotion ? nil : .spring(duration: 0.28), value: installed)
+        } else {
+            ProgressView()
+                .controlSize(.mini)
+        }
+    }
+
+
+    private var helpText: String {
+
+        if self.listing.isNative {
+            return String(localized: "FormatterStatus.builtInHelp",
+                          defaultValue: "Built in — no install needed.", table: "FormatSettings")
+        }
+        switch self.isInstalled {
+            case true?:
+                return String(localized: "FormatterStatus.foundHelp",
+                              defaultValue: "Found on your PATH.", table: "FormatSettings")
+            case false?:
+                return Self.installHint(for: self.listing.tool)
+            case nil:
+                return String(localized: "FormatterStatus.checkingHelp",
+                              defaultValue: "Checking…", table: "FormatSettings")
+        }
+    }
+
+
+    /// Brief, Homebrew-free install hints for the status tooltips.
+    private static func installHint(for tool: String) -> String {
+
+        switch tool {
+            case "prettier":     return "Install: npm i -g prettier (or have Node so npx can run it)"
+            case "clang-format": return "Part of LLVM / the Xcode command-line tools"
+            case "gofmt":        return "Comes with the Go toolchain"
+            case "rustfmt":      return "Install: rustup component add rustfmt"
+            case "black":        return "Install: pipx install black"
+            case "php-cs-fixer": return "Install: composer global require friendsofphp/php-cs-fixer"
+            case "swift-format": return "Bundled with recent Swift toolchains, or install swiftformat"
+            case "shfmt":        return "Install: go install mvdan.cc/sh/v3/cmd/shfmt@latest"
+            case "taplo":        return "Install: cargo install taplo-cli"
+            default:             return "Install \(tool) and ensure it is on your PATH"
         }
     }
 }

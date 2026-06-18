@@ -31,18 +31,21 @@ import Foundation
 struct FormatConfig: Equatable, Sendable {
     var indentWidth: Int
     var useTabs: Bool
-    var htmlPrintWidth: Int
+    var printWidth: Int
+    var preferProjectConfig: Bool
     var commandOverrides: [String: String]   // tool name -> user-provided command/path override
 
     init(
         indentWidth: Int = 2,
         useTabs: Bool = false,
-        htmlPrintWidth: Int = 100,
+        printWidth: Int = 100,
+        preferProjectConfig: Bool = true,
         commandOverrides: [String: String] = [:]
     ) {
         self.indentWidth = indentWidth
         self.useTabs = useTabs
-        self.htmlPrintWidth = htmlPrintWidth
+        self.printWidth = printWidth
+        self.preferProjectConfig = preferProjectConfig
         self.commandOverrides = commandOverrides
     }
 }
@@ -162,10 +165,69 @@ enum CodeFormatter {
             case "Python":
                 return .tool(FormatterSpec(tool: "black", fallbackTools: [], language: "python", fileExtension: "py", mode: .stdin))
 
+            // swift-format (Apple) — fallback to swiftformat (Nick Lockwood)
+            case "Swift":
+                return .tool(FormatterSpec(tool: "swift-format", fallbackTools: ["swiftformat"], language: "swift", fileExtension: "swift", mode: .stdin))
+
+            // shfmt — POSIX/bash shell scripts
+            case "Shell Script", "Shell":
+                return .tool(FormatterSpec(tool: "shfmt", fallbackTools: [], language: "shell", fileExtension: "sh", mode: .stdin))
+
+            // taplo — TOML
+            case "TOML":
+                return .tool(FormatterSpec(tool: "taplo", fallbackTools: [], language: "toml", fileExtension: "toml", mode: .stdin))
+
             default:
                 return .unsupported(language: syntaxName)
         }
     }
+
+
+    // MARK: - Status listing (for Settings)
+
+    /// One row per supported language, describing which tool formats it.
+    /// Used by the Settings status panel to show install state at a glance.
+    struct FormatterListing: Identifiable, Sendable {
+        var id: String { syntaxName }
+        let syntaxName: String   // the syntax/display name CodeDraft routes on, e.g. "JavaScript"
+        let language: String     // logical id, e.g. "js" (or "xml"/"json" for native)
+        let tool: String         // the primary tool name, e.g. "prettier"; "native" for built-ins
+        let isNative: Bool       // true for the Foundation-only XML/JSON formatters
+    }
+
+    /// The full, ordered catalogue of supported languages and their formatters.
+    /// Mirrors `strategy(forSyntax:)`; keep the two in sync when adding a formatter.
+    static let allFormatters: [FormatterListing] = [
+        // Native (Foundation-only)
+        FormatterListing(syntaxName: "JSON", language: "json", tool: "native", isNative: true),
+        FormatterListing(syntaxName: "XML", language: "xml", tool: "native", isNative: true),
+
+        // prettier (web languages)
+        FormatterListing(syntaxName: "HTML", language: "html", tool: "prettier", isNative: false),
+        FormatterListing(syntaxName: "Vue", language: "vue", tool: "prettier", isNative: false),
+        FormatterListing(syntaxName: "JavaScript", language: "js", tool: "prettier", isNative: false),
+        FormatterListing(syntaxName: "TypeScript", language: "ts", tool: "prettier", isNative: false),
+        FormatterListing(syntaxName: "CSS", language: "css", tool: "prettier", isNative: false),
+        FormatterListing(syntaxName: "Markdown", language: "markdown", tool: "prettier", isNative: false),
+        FormatterListing(syntaxName: "YAML", language: "yaml", tool: "prettier", isNative: false),
+
+        // php-cs-fixer
+        FormatterListing(syntaxName: "PHP", language: "php", tool: "php-cs-fixer", isNative: false),
+
+        // clang-format (C family + Java)
+        FormatterListing(syntaxName: "C", language: "c", tool: "clang-format", isNative: false),
+        FormatterListing(syntaxName: "C++", language: "cpp", tool: "clang-format", isNative: false),
+        FormatterListing(syntaxName: "Objective-C", language: "objc", tool: "clang-format", isNative: false),
+        FormatterListing(syntaxName: "Java", language: "java", tool: "clang-format", isNative: false),
+
+        // single-tool languages
+        FormatterListing(syntaxName: "Go", language: "go", tool: "gofmt", isNative: false),
+        FormatterListing(syntaxName: "Rust", language: "rust", tool: "rustfmt", isNative: false),
+        FormatterListing(syntaxName: "Python", language: "python", tool: "black", isNative: false),
+        FormatterListing(syntaxName: "Swift", language: "swift", tool: "swift-format", isNative: false),
+        FormatterListing(syntaxName: "Shell Script", language: "shell", tool: "shfmt", isNative: false),
+        FormatterListing(syntaxName: "TOML", language: "toml", tool: "taplo", isNative: false),
+    ]
 }
 
 // MARK: - Native Formatters

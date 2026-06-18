@@ -101,7 +101,8 @@ enum ProcessRunner {
         executable: String,
         arguments: [String],
         stdin: String? = nil,
-        environment: [String: String]? = nil
+        environment: [String: String]? = nil,
+        currentDirectory: URL? = nil
     ) async -> RunResult {
 
         await withCheckedContinuation { continuation in
@@ -112,6 +113,12 @@ enum ProcessRunner {
 
                 if let environment {
                     process.environment = environment
+                }
+
+                // Project-config discovery: tools resolve .prettierrc / .clang-format /
+                // pyproject.toml … relative to the working directory.
+                if let currentDirectory {
+                    process.currentDirectoryURL = currentDirectory
                 }
 
                 let stdoutPipe = Pipe()

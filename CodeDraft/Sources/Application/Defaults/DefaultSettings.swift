@@ -124,7 +124,8 @@ struct DefaultSettings {
             // Reformat Code (Beautify)
             .formatIndentWidth: 2,
             .formatUseTabs: false,
-            .formatHTMLPrintWidth: 100,
+            .formatPrintWidth: 100,
+            .formatPreferProjectConfig: true,
             .formatCommandOverrides: [String: String](),
 
             // Favorites
