@@ -107,6 +107,8 @@ Examples:
 - `feat/3-editor-grid`
 - `feat/5-performance`
 
+**Daily flow.** At the start of each working session/day: **merge the previous (finished) branch into `main`** (fast-forward when possible), then **create a fresh branch off `main`** for that day's work or the new ongoing PRP. One day's / one PRP's work per branch — don't keep piling unrelated work onto yesterday's branch. Local merge only; never push unless asked.
+
 ### Parallel agents
 
 - **One worktree + branch per agent.** Don't run multiple agents in the same folder — they share one working tree and index, so edits comingle into one dirty pile.
