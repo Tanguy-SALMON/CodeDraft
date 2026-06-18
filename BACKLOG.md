@@ -34,15 +34,6 @@ CodeDraft already opens any binary as a **read-only hex + ASCII dump** (PRP #11 
 
 Goal: open any binary, understand it, change "stuff inside", and save it back — safely.
 
-## AI Chat — auto-resume on quota reset (PRP #20 follow-up)
-When the Claude Code CLI hits its **usage/quota limit**, its error/alert states the **time the quota resets**. Instead of leaving the coding task dead until the user notices:
-1. **Parse the reset time** from the quota-limit message the CLI returns (the AI chat panel already streams CLI events — see the `switch event` in `DocumentInspectorView.swift`).
-2. **Show a countdown** ("minuteur") in the chat panel: surface the reset time and a live timer counting down to it, so the user knows exactly when work can continue.
-3. **Auto-relaunch at reset** — when the timer fires, automatically re-send the pending prompt / resume the interrupted coding task (with the same context/working directory), so the session picks back up unattended.
-4. **Safe & cancellable** — let the user cancel the scheduled resume; don't fire if the app/document closed; one retry, then surface a clear failure rather than looping.
-
-Goal: a quota limit becomes a self-healing pause — the chat shows when it'll resume and relaunches the task itself the moment the quota is back.
-
 ## AI Chat — full Claude Code command surface + smart autocompletion (PRP #20 follow-up)
 The chat box should expose the **full Claude Code feature set**, not just plain prompts — every slash command the CLI supports (`/context`, `/cost`, `/clear`, `/compact`, `/model`, `/resume`, `/help`, etc.) should work from the panel and render its output natively.
 1. **All slash commands** — enumerate what the installed CLI supports (ideally query it dynamically rather than hard-coding) and route `/…` input through to the CLI, displaying results inline (e.g. `/context` shows the usage breakdown, `/cost` the spend).
@@ -51,16 +42,6 @@ The chat box should expose the **full Claude Code feature set**, not just plain 
 4. **Keep in sync** — derive the command list from the CLI version actually installed, so new commands appear automatically after a CLI update.
 
 Goal: the chat box becomes a first-class Claude Code terminal — every command available, with fast autocompletion so they're effortless to reach.
-
-## Unify history across builds — single on-disk history file (KISS)
-Every fresh compile/build starts with an **empty history** — it doesn't inherit the previous build's (whatever is stored per-app-container, e.g. UserDefaults, is effectively reset between local builds). Annoying when iterating: each rebuild forgets what you typed last time.
-
-**The idea (KISS):** keep history in **one plain file at a fixed path in `$HOME`**, outside the app container, so every build reads/writes the same file and shares one continuous history.
-1. **Fixed location** — e.g. `~/.local/share/codedraft/history` (or `~/.local/codedraft/.history`), created on first use; never tied to the build/container.
-2. **Simple append-only format** — mirror zsh's `.zhistory`: one entry per line, append on add, read on launch. No DB, no migration logic.
-3. **Drop-in** — back the existing history (command bar / prompt / search input — whichever loses state) with this file instead of UserDefaults; trivial load-on-start, append-on-submit, cap to last N lines.
-
-Goal: history survives every rebuild because it lives in a single user-level file, not the app's per-build storage. Small, easy change.
 
 ## Premium icons + muted animations in Settings
 Replace the settings tab icons with more distinctive/weird premium icons. Add muted hover animations and an idle animation. The Settings window should feel premium.
@@ -72,10 +53,7 @@ Go through every settings pane and rate usefulness. Remove or hide low-value opt
 Investigate faster linker (e.g. `lld`), incremental build improvements, or other xcodebuild flags to reduce compile time.
 
 ## Tree-sitter: review arrangement + update to latest
-Check if the current tree-sitter integration is optimal (parser list, grammar versions). Update to the latest available version of every component. (Partly done: PRP #22 trimmed 6 unused grammars; 6 dead grammar source dirs still linger under `Packages/Grammars/` and can be deleted.)
-
-## PRP #24 — Reformat / beautify code
-Beautify minified or poorly-formatted files, routed by language: native for XML/JSON, `prettier` for web, `php-cs-fixer`, `clang-format`, etc. One-step undo. (Planned; see CLAUDE.md PRP index.)
+Check if the current tree-sitter integration is optimal (parser list, grammar versions). Update to the latest available version of every component. (Dead grammar dirs are now removed — `Packages/Grammars/` holds only the 16 kept grammars; the version-update review is what remains.)
 
 ## Project-wide line-ending default (folder/project scope)
 The inconsistent-line-ending alert now lets the user pick the target style per document (Unix/macOS/Linux LF, Windows CRLF, Classic Mac CR — see `Document.showInconsistentLineEndingAlert`). Follow-up: let that choice apply to a whole folder/project.
@@ -105,14 +83,6 @@ Open the app up so **anyone can build a module/extension**, not just people who 
 
 Goal: a real extension story — author by prompt, pack in one step, install without compiling, and let Claude create modules in-app. **Architecture is undecided; revisit and design before building.**
 
-
-In the AI chat bot, please add a timer to start again when the seesion get out of token quota
-
-## Pin on top — keep a window floating above all others
-A toggle that makes the current document window **always-on-top** (floats over other apps), for keeping a scratch/notes window visible while working elsewhere.
-- **Mechanism:** set the window's `level` to `.floating` (or a custom level above normal) when enabled; restore `.normal` when off. Per-window state.
-- **UX:** a menu item (View menu) + keyboard shortcut, and/or a small pin button in the title bar. Show a clear "pinned" affordance so it's obvious the window is floating.
-- **Considerations:** decide whether the state is per-window (likely) or app-wide; whether it persists across relaunch; behavior across Spaces/full-screen; and that it should not steal key focus.
 
 ## Open on hot corner — trigger the app like macOS Quick Note
 Hitting a configurable **screen corner** opens (or summons) CodeDraft — the way macOS Notes' **Quick Note** appears from the bottom-right hot corner.

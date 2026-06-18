@@ -1,5 +1,20 @@
 # Done
 
+## AI Chat — auto-resume on quota reset (PRP #20 follow-up)
+When the Claude CLI hits its **usage/quota limit**, the chat now pauses and resumes itself instead of dying silently. `ClaudeService` emits a new `.quotaExceeded(resetAt:)` event — it classifies usage-limit errors and parses the reset time (`…usage limit reached|<unix-ts>`, with an epoch fallback). `ChatSession` carries `quotaResetAt` + `pendingResumePrompt` + a bounded `quotaRetries`. A `QuotaBanner` shows a live `m:ss` **countdown** to the reset clock time with **Resume now** / Cancel (reduce-motion + VoiceOver friendly). A cancellable scheduled task re-sends the pending prompt at reset — 5-min fallback when no time is parsed, clamped to a **6 h max wait**, with **capped retries** so a persistent limit fails cleanly instead of looping; cancelled by Stop, a manual send, or closing the tab. Files: `ClaudeService.swift`, `DocumentInspectorView.swift`.
+> commit: `8aec64a`
+
+## PRP #24 — Reformat / beautify code
+The **Reformat** action (`EditorTextView.reformatCode`) beautifies the buffer, routed by language: native for XML/JSON, `prettier` (html/vue/js/ts/css/markdown/yaml), `clang-format` (C/C++/ObjC/Java), and other CLI beautifiers resolved on the user's PATH (`mode: .stdin`). One-step undo; a frosted HUD covers success / "nothing to reformat" / "already formatted" / "no formatter for <lang>" / tool-not-found with an install hint. Files: `CodeFormatter.swift`, `FormatterTool.swift`, `EditorTextView+Formatting.swift`, `FormatSettingsView.swift`.
+
+## Pin on top — window floats above all others (PRP #31)
+Title-bar **Keep on Top** pin button (mirrors the Window-menu item, always visible for discoverability), toggling the window `level` to floating and reflecting the pinned state on the button. `DocumentWindow.swift` (`installKeepOnTopButton` / `updateKeepOnTopButton`).
+> commit: `60c130f`
+
+## Unify history across builds — single on-disk file
+Chat prompt history persists to one plain file at `~/.local/CodeDraft/chat-history` (zsh-`.zhistory` style: one prompt per line, append-only, capped to the last 500), shared by every build and relaunch — so ↑/↓ recall survives local rebuilds instead of resetting per app-container. `ChatHistoryStore.swift`.
+> commit: `60c130f`
+
 ## AI Chat — live context-window status line (PRP #20 follow-up)
 A small, muted status line under the chat input shows the live session state — **context-window fill** (`ctx 48k / 200k · 24%`) with a mini gauge, plus the **accumulated session cost** — refreshed at the end of each turn, with a spinner + dimmed gauge-pulse while a turn is in flight.
 - **Real data, not estimates** — `ClaudeService` parses the CLI's terminal `result` event: `usage` (input + cache-creation + cache-read + output tokens ≈ current context fill, since the session is resumed each turn), `total_cost_usd`, and the model id from `modelUsage`. Surfaced as a new `.usage(ClaudeUsage)` stream event.
