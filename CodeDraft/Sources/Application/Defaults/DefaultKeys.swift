@@ -51,6 +51,7 @@ extension DefaultKeys {
     static let windowFrameColor = DefaultKey<Data?>("windowFrameColor")
     static let showsEditorGrid = DefaultKey<Bool>("showsEditorGrid")
     static let editorGridEveryColumns = DefaultKey<Int>("editorGridEveryColumns")
+    static let restoreLastPosition = DefaultKey<Bool>("restoreLastPosition")
     static let showsChangeMarkers = DefaultKey<Bool>("showsChangeMarkers")
     static let highlightsManualEdits = DefaultKey<Bool>("highlightsManualEdits")
     static let peeksChangedLines = DefaultKey<Bool>("peeksChangedLines")

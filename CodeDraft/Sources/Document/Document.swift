@@ -148,8 +148,11 @@ private let largeDocumentThreshold = 4_000_000
     private var draftArchiveURL: URL?
     /// Content hash at the last successful draft autosave, to skip no-op writes.
     private var lastDraftSavedHash: Int?
-    
-    
+    /// The caret/scroll position last written to (or restored from) the position xattr this
+    /// session — used to skip no-op rewrites (PRP 35). Internal so `Document+LastPosition` can use it.
+    var lastWrittenPosition: LastPosition?
+
+
     // MARK: Lifecycle
     
     override init() {
@@ -751,6 +754,13 @@ private let largeDocumentThreshold = 4_000_000
             if !saveOperation.isAutosave {
                 NotificationCenter.default.post(name: Self.didUpdateChangeBaselineNotification, object: self)
             }
+
+            // persist the caret/scroll position alongside the saved file so it survives reopen.
+            // -> Only when the on-disk file was actually updated, so the stored modDate matches
+            //    the file's new modification date (the restore guard compares the two).
+            if saveOperation.updatesDocumentFile {
+                self.persistLastPositionIfNeeded()
+            }
         }
     }
     
@@ -811,7 +821,12 @@ private let largeDocumentThreshold = 4_000_000
     
     
     override func canClose(withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?) {
-        
+
+        // persist the caret/scroll position before closing, so a navigate-then-close (no edit)
+        // still restores on reopen (PRP 35). The text view is still alive at this point; the
+        // helper no-ops for untitled scratch / drafts and writes the xattr directly to disk.
+        self.persistLastPositionIfNeeded()
+
         // suppress save dialog if the content is empty and not saved explicitly
         suppression: if self.isDraft || self.fileURL == nil, self.textStorage.string.isEmpty {
             // delete autosaved file if exists
@@ -1437,6 +1452,11 @@ private let largeDocumentThreshold = 4_000_000
     private func applyContentToWindow() {
         
         guard self.viewController != nil else { return }
+
+        // restore the last caret/selection + scroll offset for this file (PRP 35).
+        // -> The durable per-file xattr is authoritative for a freshly-opened doc, so it runs
+        //    here and wins over the NSUserActivity selection restore.
+        self.restoreLastPositionIfNeeded()
 
         // show alert if line endings are inconsistent
         if !self.lineEndingScanner.inconsistentLineEndings.isEmpty, !self.isBrowsingVersions {

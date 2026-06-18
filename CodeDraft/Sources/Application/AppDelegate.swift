@@ -225,6 +225,14 @@ extension Logger {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
 
+        // persist each open document's caret/scroll position before any window closes — the
+        // Cmd+Q path below closes windows directly (`window.close()`), bypassing the document's
+        // `canClose` review where the per-document persist normally fires; do it here so quitting
+        // with files still open also restores them on reopen (PRP 35).
+        for case let document as Document in NSDocumentController.shared.documents {
+            document.persistLastPositionIfNeeded()
+        }
+
         guard self.allowTermination || self.isSystemTermination else {
             // Cmd+Q → close windows, stay alive with the status bar icon
             NSApp.windows.forEach { $0.close() }

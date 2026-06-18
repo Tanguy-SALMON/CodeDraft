@@ -51,6 +51,7 @@ struct WindowSettingsView: View {
     @AppStorage(.showsMinimap) private var showsMinimap
     @AppStorage(.minimapWidth) private var minimapWidth
     @AppStorage(.highlightCurrentLine) private var highlightCurrentLine
+    @AppStorage(.restoreLastPosition) private var restoreLastPosition
     
     @AppStorage(.wrapLines) private var wrapLines
     @AppStorage(.enablesHangingIndent) private var enablesHangingIndent
@@ -190,13 +191,22 @@ struct WindowSettingsView: View {
             GridRow {
                 Text("Current line:", tableName: "WindowSettings")
                     .gridColumnAlignment(.trailing)
-                
+
                 Toggle(String(localized: "Change background color", table: "WindowSettings"), isOn: $highlightCurrentLine)
             }
-            
+
+            GridRow {
+                Text("On reopening:", tableName: "WindowSettings")
+                    .gridColumnAlignment(.trailing)
+
+                Toggle(String(localized: "Restore last cursor and scroll position", table: "WindowSettings",
+                              comment: "when on, reopening a file returns to the caret and scroll position you left"),
+                       isOn: $restoreLastPosition)
+            }
+
             Divider()
                 .padding(.vertical, 6)
-            
+
             GridRow {
                 Text("Line wrapping:", tableName: "WindowSettings")
                     .gridColumnAlignment(.trailing)

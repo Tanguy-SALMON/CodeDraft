@@ -55,6 +55,7 @@ struct DefaultSettings {
             .windowFrameColor: nil,
             .showsEditorGrid: false,
             .editorGridEveryColumns: 10,
+            .restoreLastPosition: true,
             .showsChangeMarkers: true,
             .highlightsManualEdits: false,
             .peeksChangedLines: false,
