@@ -132,7 +132,17 @@ extension DefaultKeys {
 
     // Favorites
     static let favoriteFiles = DefaultKey<[Data]>("favoriteFiles")
-    
+
+    // Quick Draft (hot key + hot corner) — PRP 33
+    static let quickDraftHotKeyEnabled = DefaultKey<Bool>("quickDraftHotKeyEnabled")
+    /// Carbon virtual key code (UInt32 stored as Int for UserDefaults compatibility).
+    static let quickDraftHotKeyKeyCode = DefaultKey<Int>("quickDraftHotKeyKeyCode")
+    /// Cocoa `NSEvent.ModifierFlags.rawValue` (UInt stored as Int for UserDefaults compatibility).
+    static let quickDraftHotKeyModifiers = DefaultKey<Int>("quickDraftHotKeyModifiers")
+    static let hotCornerEnabled = DefaultKey<Bool>("hotCornerEnabled")
+    /// Raw value of `ScreenCorner`.
+    static let hotCornerSide = DefaultKey<Int>("hotCornerSide")
+
     // find panel
     static let findHistory = DefaultKey<[String]>("findHistory")
     static let replaceHistory = DefaultKey<[String]>("replaceHistory")

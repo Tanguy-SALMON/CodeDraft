@@ -178,6 +178,15 @@ struct DefaultSettings {
             // hidden settings
             .largeFileAlertThreshold: 200 * pow(1024, 2),  // 200 MB
             .maximumRecentSyntaxCount: 6,
+
+            // Quick Draft (PRP 33)
+            .quickDraftHotKeyEnabled: true,
+            // kVK_ANSI_N = 0x2D = 45
+            .quickDraftHotKeyKeyCode: 45,
+            // NSEvent.ModifierFlags: .option (524288) | .command (1048576) = 1572864  →  ⌥⌘N
+            .quickDraftHotKeyModifiers: 1572864,
+            .hotCornerEnabled: false,
+            .hotCornerSide: ScreenCorner.bottomRight.rawValue,
         ]
     }
 

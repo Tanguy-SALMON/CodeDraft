@@ -94,6 +94,10 @@ extension Logger {
     private var allowTermination = false
     private var isSettingsImporterPresented = false
 
+    // MARK: Quick Draft (PRP 33)
+    private let globalHotKey = GlobalHotKey()
+    private var hotKeyObservers: [Task<Void, Never>] = []
+
     private var statusItem: NSStatusItem?
     private var statusMenu: NSMenu?
     private var menuUpdateObservers: [Task<Void, Never>] = []
@@ -182,6 +186,7 @@ extension Logger {
         KeyBindingManager.shared.applyShortcutsToMainMenu()
         RunnerConfig.seedStarterRunnersIfNeeded()
         self.pluginManager.discover()
+        self.setupQuickDraft()
 
         // Flush every open draft to disk the moment the machine is about to suspend — sleep, lid
         // close, hibernation, or a battery-critical sleep — so nothing newer than the last 60s
@@ -252,6 +257,11 @@ extension Logger {
 
         // Terminate any running plugin processes so none are orphaned.
         self.pluginManager.reapAll()
+
+        // Tear down the Quick Draft hot-key + hot-corner watcher (PRP 33).
+        self.globalHotKey.unregister()
+        HotCornerWatcher.shared.stop()
+        self.hotKeyObservers.forEach { $0.cancel() }
 
         if self.needsRelaunch {
             NSApp.relaunch()
@@ -607,6 +617,82 @@ extension Logger {
 
 
     // MARK: Private Methods
+
+    // MARK: - Quick Draft (PRP 33)
+
+    /// Registers the global hot key and hot-corner watcher, and observes defaults
+    /// so the registration updates live when the user changes the setting.
+    private func setupQuickDraft() {
+
+        self.applyHotKeySettings()
+        self.applyHotCornerSettings()
+
+        // Re-apply whenever a relevant default changes (each block watches one value).
+        self.hotKeyObservers = [
+            Task { [weak self] in
+                for await _ in Observations({ UserDefaults.standard[.quickDraftHotKeyEnabled] }) {
+                    self?.applyHotKeySettings()
+                }
+            },
+            Task { [weak self] in
+                for await _ in Observations({ UserDefaults.standard[.quickDraftHotKeyKeyCode] }) {
+                    self?.applyHotKeySettings()
+                }
+            },
+            Task { [weak self] in
+                for await _ in Observations({ UserDefaults.standard[.quickDraftHotKeyModifiers] }) {
+                    self?.applyHotKeySettings()
+                }
+            },
+            Task { [weak self] in
+                for await _ in Observations({ UserDefaults.standard[.hotCornerEnabled] }) {
+                    self?.applyHotCornerSettings()
+                }
+            },
+            Task { [weak self] in
+                for await _ in Observations({ UserDefaults.standard[.hotCornerSide] }) {
+                    self?.applyHotCornerSettings()
+                }
+            },
+        ]
+    }
+
+
+    private func applyHotKeySettings() {
+
+        guard UserDefaults.standard[.quickDraftHotKeyEnabled] else {
+            self.globalHotKey.unregister()
+            return
+        }
+
+        let keyCode = UInt32(max(0, UserDefaults.standard[.quickDraftHotKeyKeyCode]))
+        let modifierRaw = UInt(bitPattern: UserDefaults.standard[.quickDraftHotKeyModifiers])
+        let modifiers = NSEvent.ModifierFlags(rawValue: modifierRaw)
+
+        guard keyCode > 0, !modifiers.isEmpty else {
+            self.globalHotKey.unregister()
+            return
+        }
+
+        self.globalHotKey.register(keyCode: keyCode, modifiers: modifiers) { [weak self] in
+            self?.newDocumentActivatingApplication(nil)
+        }
+    }
+
+
+    private func applyHotCornerSettings() {
+
+        guard UserDefaults.standard[.hotCornerEnabled] else {
+            HotCornerWatcher.shared.stop()
+            return
+        }
+
+        let corner = ScreenCorner(rawValue: UserDefaults.standard[.hotCornerSide]) ?? .bottomRight
+        HotCornerWatcher.shared.start(corner: corner) { [weak self] in
+            self?.newDocumentActivatingApplication(nil)
+        }
+    }
+
 
     private func setupStatusItem() {
 

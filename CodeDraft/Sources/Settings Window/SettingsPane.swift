@@ -37,7 +37,8 @@ enum SettingsPane: String, ControlUI.SettingsPane {
     case snippets
     case keyBindings
     case runner
-    
+    case quickDraft
+
     
     static let width: Double = 580
     
@@ -82,6 +83,10 @@ enum SettingsPane: String, ControlUI.SettingsPane {
                 String(localized: "SettingsPane.runner.label",
                        defaultValue: "Runner",
                        table: "Settings")
+            case .quickDraft:
+                String(localized: "SettingsPane.quickDraft.label",
+                       defaultValue: "Quick Draft",
+                       table: "Settings")
         }
     }
     
@@ -99,6 +104,7 @@ enum SettingsPane: String, ControlUI.SettingsPane {
             case .snippets: "curlybraces.square"
             case .keyBindings: "command.square.fill"
             case .runner: "play.circle.fill"
+            case .quickDraft: "bolt.circle.fill"
         }
     }
     
@@ -124,6 +130,7 @@ enum SettingsPane: String, ControlUI.SettingsPane {
             case .snippets: SnippetsSettingsView()
             case .keyBindings: KeyBindingsSettingsView()
             case .runner: RunnerSettingsView()
+            case .quickDraft: QuickDraftSettingsView()
         }
     }
 }
