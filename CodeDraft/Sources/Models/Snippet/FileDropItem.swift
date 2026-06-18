@@ -129,12 +129,8 @@ extension FileDropItem {
         case fileContent = "FILECONTENT"
         case imageWidth = "IMAGEWIDTH"
         case imageHeight = "IMAGEHEIGHT"
-        
-        static let pathTokens: [Self] = [.absolutePath, .relativePath, .filename, .filenameWithoutExtension, .fileExtension, .fileExtensionLowercase, .fileExtensionUppercase, .directory]
-        static let textTokens: [Self] = [.fileContent]
-        static let imageTokens: [Self] = [.imageWidth, .imageHeight]
-        
-        
+
+
         var localizedDescription: String {
             
             switch self {
