@@ -24,16 +24,30 @@
 //
 
 import AppKit.NSTextStorage
+import OSLog
 import StringUtils
 import ValueRange
 
+private extension Logger {
+    // Same subsystem as Document.swift so both appear under the "document" category in Console.
+    static let urlDetector = Logger(subsystem: "com.coteditor.CotEditor", category: "document")
+}
+
+/// UTF-16 length above which the **full-document** URL scan is skipped.
+/// Matches `largeDocumentThreshold` in Document.swift (4 000 000 chars ≈ 8 MB UTF-16).
+/// Edited-range scans (already line-bounded) are always allowed through.
+private let urlDetectorMaxScanLength = 4_000_000
+
 @MainActor final class URLDetector {
-    
+
     // MARK: Private Properties
 
     private let textStorage: NSTextStorage
     private var editedRanges: EditedRangeSet
     private let delay: Duration = .seconds(0.5)
+    /// UTF-16 length above which a full-document scan is suppressed (passed in so callers can
+    /// override; defaults to the module constant matching `largeDocumentThreshold`).
+    private let maxScanLength: Int
 
     private var textEditingObserver: (any NSObjectProtocol)?
     private var task: Task<Void, any Error>?
@@ -47,9 +61,10 @@ import ValueRange
 
     // MARK: Lifecycle
 
-    init(textStorage: NSTextStorage) {
+    init(textStorage: NSTextStorage, maxScanLength: Int = urlDetectorMaxScanLength) {
 
         self.textStorage = textStorage
+        self.maxScanLength = maxScanLength
 
         self.editedRanges = EditedRangeSet(range: textStorage.range)
         self.textEditingObserver = self.observeTextStorage(textStorage)
@@ -144,16 +159,28 @@ import ValueRange
     
     /// Updates URLs around the edited ranges.
     private func detectInvalidRanges() async throws {
-        
+
         guard let invalidRange = self.editedRanges.range else { return }
-        
+
         let string = self.textStorage.string as NSString
         let lowerBound = max(invalidRange.lowerBound - 1, 0)
         let upperBound = min(invalidRange.upperBound + 1, string.length)
         let parseRange = string.lineRange(for: NSRange(lowerBound..<upperBound))
-        
+
+        // Layer B: large-file guard — skip whole-document scans on oversized files.
+        // Edited-range scans are line-bounded and are always a small fraction of the full document;
+        // we only block when parseRange covers the entire text storage (initial scan seeded from
+        // init, or any edit that dirtied the full range).
+        // The threshold matches largeDocumentThreshold in Document.swift (UTF-16 length, not bytes).
+        let docLength = self.textStorage.length
+        if docLength > self.maxScanLength, parseRange.length >= docLength {
+            Logger.urlDetector.notice("URL detection skipped: document \(docLength, privacy: .public) chars exceeds maxScanLength \(self.maxScanLength, privacy: .public)")
+            self.editedRanges.clear()
+            return
+        }
+
         try await self.textStorage.linkURLs(in: parseRange)
-        
+
         self.editedRanges.clear()
     }
 }

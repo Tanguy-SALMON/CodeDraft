@@ -180,7 +180,15 @@ private let largeDocumentThreshold = 4_000_000
                 .removeDuplicates()
                 .sink { [unowned self] enabled in
                     self.urlDetector?.cancel()
-                    self.urlDetector = enabled ? URLDetector(textStorage: self.textStorage) : nil
+                    // Layer A: large-file creation gate — don't create the detector at all when
+                    // the document is already over the threshold (mirrors the syntax-highlight
+                    // skip at ~:595). Documents that grow past the limit after creation are
+                    // handled by Layer B inside URLDetector.detectInvalidRanges().
+                    let underLimit = self.textStorage.length <= largeDocumentThreshold
+                    if enabled && !underLimit {
+                        Logger.document.notice("URL detection not started: document \(self.textStorage.length, privacy: .public) chars exceeds largeDocumentThreshold \(largeDocumentThreshold, privacy: .public)")
+                    }
+                    self.urlDetector = (enabled && underLimit) ? URLDetector(textStorage: self.textStorage) : nil
                 },
             UserDefaults.standard.publisher(for: .modes, initial: true)
                 .sink { [weak self] _ in self?.invalidateMode() },
