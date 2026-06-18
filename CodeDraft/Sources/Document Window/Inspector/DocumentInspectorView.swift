@@ -74,7 +74,7 @@ private struct ChatSession: Identifiable {
     /// Best-effort usage snapshot for this session (context fill + accumulated cost), updated
     /// at the end of each turn. `nil` until the first turn completes. (`= nil` keeps it out of
     /// the synthesized memberwise init, so existing `ChatSession(index:messages:)` calls compile.)
-    var usage: ClaudeUsage? = nil
+    var usage: ClaudeUsage?
     /// The unsent draft, kept per-tab so switching chats never loses a half-written message.
     var draft: String = ""
     /// Previously-sent prompts, newest last — drives ↑/↓ shell-style history recall in the input.
@@ -83,9 +83,9 @@ private struct ChatSession: Identifiable {
     var isWaiting: Bool = false
     /// When the CLI reported a usage/quota limit, the time it resets — drives the countdown banner
     /// and the scheduled auto-resume. `nil` whenever the session is clear.
-    var quotaResetAt: Date? = nil
+    var quotaResetAt: Date?
     /// The prompt to automatically re-send once the quota resets.
-    var pendingResumePrompt: String? = nil
+    var pendingResumePrompt: String?
     /// Consecutive auto-resumes that hit the limit again — bounds retries so a persistent
     /// limit can't loop forever. Reset to 0 on any successful turn or manual action.
     var quotaRetries: Int = 0
@@ -860,15 +860,22 @@ private struct MessageRow: View {
     var isWaiting: Bool = false
 
     @State private var isHovered = false
+    /// Momentarily true after a successful copy — swaps button icon to checkmark (~1.2 s).
+    @State private var justCopiedMessage = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 
     var body: some View {
 
         switch self.message.role {
             case .user:
-                Text(self.message.text)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.primary)
+                VStack(alignment: .leading, spacing: 0) {
+                    MessageContentView(
+                        text: self.message.text,
+                        font: .system(size: 13),
+                        foregroundStyle: AnyShapeStyle(.primary)
+                    )
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 9)
@@ -876,8 +883,36 @@ private struct MessageRow: View {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Color.primary.opacity(0.06))
                     )
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
+
+                    // Hover copy affordance for user messages — keeps the action bar
+                    // in its own HStack below the bubble so it never overlays the text,
+                    // preserving drag-select through the entire message body.
+                    if self.isHovered || self.justCopiedMessage {
+                        HStack(spacing: 10) {
+                            Spacer()
+                            Button {
+                                self.copyMessage()
+                            } label: {
+                                Image(systemName: self.justCopiedMessage ? "checkmark" : "doc.on.doc")
+                            }
+                            .help("Copy message")
+                            .accessibilityLabel("Copy message")
+                        }
+                        .buttonStyle(.plain)
+                        .imageScale(.small)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 10)
+                        .padding(.top, 4)
+                        .transition(.opacity)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3)
+                .animation(.easeInOut(duration: 0.12), value: self.isHovered)
+                .onHover { self.isHovered = $0 }
+                // Key local @State to message.id so LazyVStack row reuse never leaks
+                // hover/justCopied state from one message into another.
+                .id(self.message.id)
 
             case .thinking:
                 HStack(spacing: 5) {
@@ -885,6 +920,7 @@ private struct MessageRow: View {
                         .imageScale(.small)
                     Text(self.message.text)
                         .font(.system(size: 12))
+                        .textSelection(.enabled)
                 }
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, 10)
@@ -903,19 +939,30 @@ private struct MessageRow: View {
                         .padding(.top, 10)
                         .padding(.bottom, 6)
                     } else {
-                        Text(self.message.text)
-                            .font(.system(size: 13))
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10)
-                            .padding(.top, 10)
-                            .padding(.bottom, 6)
+                        // Action bar kept in its own HStack BELOW the content — not as an overlay —
+                        // so drag-select works through the entire message body unobstructed.
+                        MessageContentView(
+                            text: self.message.text,
+                            font: .system(size: 13),
+                            foregroundStyle: AnyShapeStyle(.primary)
+                        )
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.top, 10)
+                        .padding(.bottom, 6)
                     }
 
                     if self.isLast || self.isHovered {
                         HStack(spacing: 10) {
                             Spacer()
-                            Button {} label: { Image(systemName: "doc.text") }
+                            // Copy whole message — wired stub (was empty body)
+                            Button {
+                                self.copyMessage()
+                            } label: {
+                                Image(systemName: self.justCopiedMessage ? "checkmark" : "doc.on.doc")
+                            }
+                            .help("Copy message")
+                            .accessibilityLabel("Copy message")
                             Button {} label: { Image(systemName: "arrow.turn.up.right") }
                             Button {} label: { Image(systemName: "arrow.up") }
                         }
@@ -929,6 +976,8 @@ private struct MessageRow: View {
                 }
                 .animation(.easeInOut(duration: 0.15), value: self.isHovered)  // drives the action-bar fade
                 .onHover { self.isHovered = $0 }
+                // Key local @State to message.id so LazyVStack row reuse never leaks state.
+                .id(self.message.id)
 
             case .tool:
                 ToolActivityRow(message: self.message)
@@ -942,9 +991,33 @@ private struct MessageRow: View {
                         .font(.system(size: 12))
                         .foregroundStyle(.red.opacity(0.8))
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
+        }
+    }
+
+
+    /// Copies the raw message string to the system pasteboard and briefly shows
+    /// a checkmark on the copy button. Newlines and indentation are preserved
+    /// because we copy the String directly (not re-extracted from a rendered Text).
+    private func copyMessage() {
+
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(self.message.text, forType: .string)
+
+        withAnimation(self.reduceMotion ? nil : .easeInOut(duration: 0.12)) {
+            self.justCopiedMessage = true
+        }
+
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            await MainActor.run {
+                withAnimation(self.reduceMotion ? nil : .easeInOut(duration: 0.12)) {
+                    self.justCopiedMessage = false
+                }
+            }
         }
     }
 }
@@ -1065,13 +1138,13 @@ private struct InputArea: View {
     let onSend: () -> Void
     var onStop: () -> Void = {}
     var isWaiting: Bool = false
-    var usage: ClaudeUsage? = nil
+    var usage: ClaudeUsage?
 
     @State private var isFocused = false
     @State private var isExpanded = false
     @State private var isExpandHovered = false
     /// Where ↑/↓ history recall currently sits (`nil` = editing the live draft, not in history).
-    @State private var historyCursor: Int? = nil
+    @State private var historyCursor: Int?
     /// The live draft stashed when history recall begins, restored on ↓ past the newest entry.
     @State private var stashedDraft: String = ""
     @State private var inputHeight: CGFloat = 0
