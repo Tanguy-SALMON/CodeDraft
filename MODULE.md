@@ -20,6 +20,84 @@ This page shows the model, then walks through real plugins. See
 
 ---
 
+## Limitations — what plugins can and can't do
+
+Read this before you plan a plugin. It will save you from designing something the
+system can't express.
+
+### The one rule
+
+> **Plugins operate on document *content*, out of process. They cannot touch the
+> app's UI, chrome, state, or lifecycle.**
+
+A plugin is a separate program. It can read and rewrite the **text of a
+document**, read the **selection**, list **open documents**, and pop a **toast**.
+That's the whole surface. It has **no handle on any view, window, panel, menu
+(beyond its own commands), the AI chat, Favorites, Settings, tabs, the status
+bar, the theme, or the cursor's on-screen position.** This boundary is on
+purpose — it's what makes a plugin unable to crash or hijack the editor.
+
+### Two different kinds of "can't"
+
+1. **By design — will never be a plugin.** Anything that touches native app
+   chrome/UI/state/lifecycle. The process boundary forbids it; no future API will
+   open it up (that's the safety guarantee).
+2. **Not yet — roadmap.** Contribution points that are *defined* but not wired:
+   `syntaxes`, `keybindings`, `runners`, `panels`, completion/autocomplete,
+   diagnostics, and event-driven/background plugins. These will become possible;
+   they just aren't today.
+
+### Hard limits today
+
+- **No UI rendering.** Your only output surfaces are a **toast** (`ui.showMessage`)
+  and your **menu commands**. No custom views, sidebars, gutters, overlays, or dialogs.
+- **Command-triggered only.** A plugin starts when the user runs one of its
+  commands, and lives until the app quits. It **cannot run code at launch**, and it
+  **does not yet receive editor events** (`didChangeText`, etc. are in the protocol
+  but the host doesn't broadcast them yet 🚧). So no passive watchers / linters-on-type.
+- **No app-control host methods.** There is no call to open/close/create a
+  document, switch tabs, move the cursor, set the selection, change the theme, open
+  settings, or activate a window. The host API is exactly: `buffer.getText`,
+  `buffer.applyEdit`, `editor.getSelection`, `ui.showMessage`, `host.getDocumentList`.
+- **One document at a time.** You act on the active (or a named) document's text.
+- **No shared plugin store/state API.** A plugin may use its own files only with the
+  `filesystem` capability.
+
+### Good ✅ vs bad ❌ — the same idea, plugin-able or not
+
+| You want to… | Plugin? | Why |
+|---|---|---|
+| Reformat / sort / transform the current file | ✅ | pure buffer transform (`getText` → `applyEdit`) |
+| Find bugs and **report them in a toast** | ✅ | read buffer + `ui.showMessage` |
+| Insert a license header / UUID / snippet | ✅ | buffer edit at a position |
+| Run `prettier`/`black` on the buffer and apply the result | ✅ | `process` capability + `applyEdit` |
+| **Underline** those bugs in the gutter | ❌ 🚧 | needs a diagnostics/gutter UI — not wired |
+| Make the **AI chat** transcript selectable & copyable | ❌ by design | the chat is a native view; plugins have no view access |
+| **Favorite a folder** in the menu-bar popover | ❌ by design | Favorites store + window lifecycle — no host API |
+| **Global hot-key / hot-corner** to summon the app | ❌ by design | no background lifecycle, no global event tap, no "new window" method |
+| Add a **Settings pane** or change the theme | ❌ by design | no settings/UI/theme access |
+| Add a **status-bar widget** (e.g. live word count) | ❌ by design | no status-bar access (a *command* that toasts the count is the ✅ version) |
+| Ship a **syntax highlighter** | ❌ 🚧 | `contributes.syntaxes` defined but host doesn't register it yet |
+| Install a **custom keymap** (e.g. IntelliJ) | ❌ 🚧 | `contributes.keybindings` defined but not consumed yet |
+| Lint **as you type** | ❌ 🚧 | needs event broadcasting + background plugins |
+
+### Worked good-vs-bad pairs
+
+- ✅ *"Sort the imports in this file."* — read text, reorder, `applyEdit`.
+  ❌ *"Sort the files in the project sidebar."* — no sidebar access.
+- ✅ *"Count words and show me the total."* — buffer + toast.
+  ❌ *"Put a live word count in the status bar."* — no status-bar surface.
+- ✅ *"Reformat this buffer with my formatter."* — `process` + `applyEdit`.
+  ❌ *"Add a Formatter settings tab to Preferences."* — no settings UI.
+- ✅ *"Scan for `TODO`s and list them in a toast."* — read + report.
+  ❌ *"Add a TODO panel to the inspector."* — panels are 🚧, and arbitrary views are by-design out.
+
+**Rule of thumb:** if the feature is about the *text in the document*, it's probably
+a plugin. If it's about the *editor itself* — its windows, panels, menus, settings,
+or how it's triggered — it's native (or waiting on a roadmap contribution point).
+
+---
+
 ## 1. Anatomy of a plugin
 
 A plugin is a folder with a manifest and an entry script:
