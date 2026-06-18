@@ -1,5 +1,11 @@
 # Done
 
+## Root cleanup + inverted .gitignore
+Tidied the repo root and flipped `.gitignore` to an **allowlist** so it stays clean.
+- **Removed scratch** — `error.txt`/`error_2`/`error_3` (logs) and the experiment files `ICON-from-website.html`, `icon-design.html`, `error.h`, `error copy.h`.
+- **Removed obsolete icon tooling** — `icon_bg.py`, `icon_build.py`, `icon_marks.py`, `icon_marks_d1.py`, `icon_random_gradient.py`, `icon_svg.py` (the Icon-Composer pipeline was retired when the icon moved to a static glow-halo appiconset; build_app.sh referenced them only in disabled comments). Recoverable from git history if ever needed; `tools/` keeps the active `wallpaper_*.py`.
+- **Inverted `.gitignore`** — ignore the repo root by default (`/*`) and re-include only the tracked dirs/files. New scratch dropped at the root (logs, exports, one-off scripts) is now ignored automatically; files inside re-included folders (e.g. new `CodeDraft/Sources/*.swift`) still track normally. Verified with `git check-ignore` that every real path stays tracked and scratch is caught.
+
 ## AI Chat — auto-resume on quota reset (PRP #20 follow-up)
 When the Claude CLI hits its **usage/quota limit**, the chat now pauses and resumes itself instead of dying silently. `ClaudeService` emits a new `.quotaExceeded(resetAt:)` event — it classifies usage-limit errors and parses the reset time (`…usage limit reached|<unix-ts>`, with an epoch fallback). `ChatSession` carries `quotaResetAt` + `pendingResumePrompt` + a bounded `quotaRetries`. A `QuotaBanner` shows a live `m:ss` **countdown** to the reset clock time with **Resume now** / Cancel (reduce-motion + VoiceOver friendly). A cancellable scheduled task re-sends the pending prompt at reset — 5-min fallback when no time is parsed, clamped to a **6 h max wait**, with **capped retries** so a persistent limit fails cleanly instead of looping; cancelled by Stop, a manual send, or closing the tab. Files: `ClaudeService.swift`, `DocumentInspectorView.swift`.
 > commit: `8aec64a`

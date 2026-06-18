@@ -1,29 +1,55 @@
-# macOS
+# ── Inverted .gitignore ───────────────────────────────────────────────
+# Ignore everything in the repo ROOT by default, then re-include only what
+# we actually track. Scratch dropped at the root (logs, experiments, one-off
+# scripts, exports) is ignored automatically — add a "!" line below if a new
+# top-level entry is real. Files inside re-included folders track normally.
+
+/*
+
+# Tracked top-level directories
+!/.github/
+!/CodeDraft/
+!/CodeDraft.xcodeproj/
+!/Configurations/
+!/PRP/
+!/Packages/
+!/Scripts/
+!/Test Files/
+!/Tests/
+!/UI Tests/
+!/html/
+!/icon-backup/
+!/tools/
+
+# Tracked top-level dotfiles
+!/.editorconfig
+!/.gitattributes
+!/.gitignore
+!/.swiftlint.yml
+
+# Tracked top-level docs (all markdown) + license/notice
+!/*.md
+!/LICENSE
+!/NOTICE
+
+# Tracked top-level scripts, web & brand assets
+!/build_app.sh
+!/install-fonts.sh
+!/release.sh
+!/index.html
+!/DRAFT-concepts.html
+!/brand-gradient.css
+!/brand-gradient.json
+!/app-icon.png
+!/screenshot.png
+
+# ── Still ignore build artifacts & cruft INSIDE the re-included folders ──
 .DS_Store
-
-# Xcode
-[Bb]uild
-xcuserdata/
-*.xccheckout
-*.xcscmblueprint
-default.profraw
-
-# Swift Package Manager
-.build
-.swiftpm
+**/xcuserdata/
+**/*.xccheckout
+**/*.xcscmblueprint
+**/default.profraw
+**/.build/
+**/.swiftpm/
 Packages/*/Package.resolved
-
-# Local build output (from build_app.sh)
-/CodeDraft.app
-
-# Claude Code local state
-.claude/
-
-# Icon tooling scratch (regenerate with icon_svg.py / icon_build.py)
-__pycache__/
-.icon_orig.json
-.icon_bg_backup.json
-/icon_previews/
-
-# Generated wallpapers (regenerate with tools/wallpaper_gen.py / wallpaper_sibling.py)
-/wallpapers/
+**/__pycache__/

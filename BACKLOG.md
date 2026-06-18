@@ -92,9 +92,3 @@ Hitting a configurable **screen corner** opens (or summons) CodeDraft — the wa
   3. **Menu-bar quick-draft** — clicking the status-item (already present) opens an instant scratch, approximating the "always one gesture away" feel without a corner.
 - **UX:** pick the corner + what it opens (new untitled draft vs. last window), with an easy on/off. Avoid clashing with the system's own hot-corner assignments.
 - **Open question:** is a true hot corner worth the Accessibility-permission + background-watcher cost, or is a global hot-key the better 90% solution? Decide before building.
-
-
-invert the gitignore
-
-Remove all py file in root folder
-Clean the root folder
