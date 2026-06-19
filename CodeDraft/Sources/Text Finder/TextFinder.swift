@@ -500,8 +500,8 @@ struct FindMatchesCache {
         let findString = self.findString(for: client)
         let string = client.string.immutable
         let mode = self.settings.mode
-        let inSelection = self.settings.inSelection
         let selectedRanges = client.selectedRanges.map(\.rangeValue)
+        let inSelection = self.effectiveInSelection(for: client)
 
         let textFind: TextFind
         do {
@@ -515,16 +515,29 @@ struct FindMatchesCache {
 
         return (textFind, client)
     }
-    
-    
+
+
+    /// The effective "find in selection" state for the given client.
+    ///
+    /// Honors the user's `findInSelection` preference, but only when there is an actual
+    /// (non-empty) selection. With a bare caret it falls back to whole-document search instead
+    /// of silently failing: `TextFind` throws `.emptyInSelectionSearch` for an in-selection
+    /// search with no selection, which (on the beep-suppressed incremental path) would leave
+    /// search, highlighting, and replace doing nothing at all with no feedback.
+    private func effectiveInSelection(for client: NSTextView) -> Bool {
+
+        self.settings.inSelection && !client.selectedRanges.map(\.rangeValue).allSatisfy(\.isEmpty)
+    }
+
+
     /// Returns the current find options for the given text view.
     ///
     /// - Parameter client: The text view to evaluate.
     /// - Returns: The find options representing the current settings and text state.
     private func currentFindOptions(for client: NSTextView) -> FindMatchesCache.FindOptions {
-        
-        let inSelection = self.settings.inSelection
-        
+
+        let inSelection = self.effectiveInSelection(for: client)
+
         return FindMatchesCache.FindOptions(textVersion: self.textVersion,
                                             findString: self.findString(for: client),
                                             mode: self.settings.mode,
