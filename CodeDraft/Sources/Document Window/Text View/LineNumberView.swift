@@ -541,7 +541,12 @@ extension LineNumberView {
     
     /// Selects lines while dragging event.
     override func mouseDragged(with event: NSEvent) {
-        
+
+        // only extend a selection that actually began on this view with `mouseDown`;
+        // stray drags forwarded from other gestures (e.g. magnify on resize) arrive
+        // with no active dragging session and must be ignored, not treated as a fault
+        guard self.draggingInfo != nil else { return }
+
         self.selectLines(with: event)
     }
     
