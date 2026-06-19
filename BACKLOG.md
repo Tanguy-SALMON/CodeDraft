@@ -13,6 +13,9 @@ The coarse direction; the detailed, actionable items live below.
 - **Pack into an executable** — bundle a script + its runtime straight into a standalone executable, no external setup.
 - **Better static checkers per language** — built-in linting / static analysis that adapts to the file's language.
 
+## Draft Search — live preview while arrowing through results (PRP #2/#26 follow-up)
+In the ⌘K Draft Search panel, arrowing through the results should **preview the highlighted draft live** so you can skim them without committing. Today moving the selection (↓/↑) opens the draft in a **new window per result**, which piles up windows as you browse. Instead: keep a **single reusable preview window** (or an in-panel preview pane) that swaps its content to the currently-highlighted draft as you arrow down/up — no new window per step. Open-for-real (Return / double-click) promotes the preview to a normal editor window; dismissing the panel (Esc) closes the throwaway preview. Decide preview surface: (a) one reused floating preview window, or (b) a Quick-Look-style pane inside the panel (lighter, no window churn — likely better).
+
 ## AI Chat — make chat history selectable & copyable (PRP #20 follow-up)
 Right now you **can't select or copy anything from the AI chat transcript** — not a line, not a code block, not a snippet of a past reply. This is very annoying: you ask Claude for code or a command and then can't lift it out. Make the message history selectable text: drag-select across messages, ⌘C to copy, and a per-message / per-code-block **Copy** button (hover affordance) for one-click grab. Should cover both the user's prompts and Claude's replies, preserving code formatting on copy.
 
