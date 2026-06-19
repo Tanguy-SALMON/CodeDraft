@@ -79,6 +79,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     private var documentObservers: [NotificationCenter.ObservationToken] = []
     
     private var documentSyntaxObserver: Task<Void, Never>?
+    private var markdownPreviewObserver: Task<Void, Never>?
     private var syntaxNamesObserver: Task<Void, Never>?
     private var syntaxDefaultsObserver: AnyCancellable?
     private weak var syntaxPopUpButton: NSPopUpButton?
@@ -369,15 +370,39 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
         
         // observe document's syntax change for toolbar
         self.documentSyntaxObserver?.cancel()
+        self.markdownPreviewObserver?.cancel()
         if let document = document as? Document {
             self.syntaxPopUpButton?.isEnabled = true
             self.documentSyntaxObserver = Task { [weak self] in
                 for await syntaxName in Observations({ document.syntaxName }) {
                     self?.selectSyntaxPopUpItem(with: syntaxName)
+                    self?.updateMarkdownToggleItem(syntaxName: syntaxName, showsPreview: document.showsMarkdownPreview)
+                }
+            }
+            self.markdownPreviewObserver = Task { [weak self] in
+                for await showsPreview in Observations({ document.showsMarkdownPreview }) {
+                    self?.updateMarkdownToggleItem(syntaxName: document.syntaxName, showsPreview: showsPreview)
                 }
             }
         } else {
             self.syntaxPopUpButton?.isEnabled = false
+            self.updateMarkdownToggleItem(syntaxName: nil, showsPreview: false)
+        }
+    }
+
+
+    /// Updates the Markdown reading-mode toolbar item: enabled only for Markdown documents,
+    /// its on/off state mirroring whether the document is currently in reading mode.
+    private func updateMarkdownToggleItem(syntaxName: String?, showsPreview: Bool) {
+
+        guard let toolbar = self.window?.toolbar else { return }
+
+        let isMarkdown = (syntaxName == SyntaxName.markdown)
+        for item in toolbar.items where item.itemIdentifier == .markdownToggle {
+            item.isEnabled = isMarkdown
+            if let statable = item as? StatableToolbarItem {
+                statable.state = showsPreview ? .on : .off
+            }
         }
     }
     
@@ -564,6 +589,7 @@ private extension NSToolbarItem.Identifier {
     
     static let keepOnTop = Self(Self.prefix + "keepOnTop")
     static let editable = Self(Self.prefix + "editable")
+    static let markdownToggle = Self(Self.prefix + "markdownToggle")
     static let emojiAndSymbols = Self(Self.prefix + "emojiAndSymbols")
     static let fonts = Self(Self.prefix + "fonts")
     static let find = Self(Self.prefix + "find")
@@ -602,6 +628,7 @@ extension DocumentWindowController: NSToolbarDelegate {
         return directoryIdentifiers + [
             .syntax,
             .runner,
+            .markdownToggle,
             .draftSearch,
             .inspectorTrackingSeparator,
             .flexibleSpace,
@@ -626,6 +653,7 @@ extension DocumentWindowController: NSToolbarDelegate {
             .indentGuides,
             .keepOnTop,
             .editable,
+            .markdownToggle,
             .emojiAndSymbols,
             .fonts,
             .find,
@@ -975,6 +1003,22 @@ extension DocumentWindowController: NSToolbarDelegate {
                 draftButton?.accessibilityDescription = item.label
                 item.image = draftButton
                 item.action = #selector(AppDelegate.showDraftSearch)
+                item.autovalidates = true
+                return item
+
+            case .markdownToggle:
+                let item = StatableToolbarItem(itemIdentifier: itemIdentifier)
+                item.isBordered = true
+                item.label = String(localized: "Toolbar.markdownToggle.label",
+                                    defaultValue: "Reading View", table: "Document")
+                item.toolTip = String(localized: "Toolbar.markdownToggle.tooltip.off",
+                                      defaultValue: "Render the Markdown as a reading view", table: "Document")
+                item.stateImages[.off] = NSImage(systemSymbolName: "chevron.left.forwardslash.chevron.right",
+                                                  accessibilityDescription: item.label)
+                item.stateImages[.on] = NSImage(systemSymbolName: "book",
+                                                 accessibilityDescription: item.label)
+                item.action = #selector(Document.toggleMarkdownPreview)
+                item.menuFormRepresentation = NSMenuItem(title: item.label, action: item.action, keyEquivalent: "")
                 item.autovalidates = true
                 return item
 

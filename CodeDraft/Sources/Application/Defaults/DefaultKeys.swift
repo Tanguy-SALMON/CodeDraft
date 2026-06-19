@@ -131,6 +131,9 @@ extension DefaultKeys {
     static let formatPreferProjectConfig = DefaultKey<Bool>("formatPreferProjectConfig")
     static let formatCommandOverrides = DefaultKey<[String: String]>("formatCommandOverrides")
 
+    // Markdown Preview
+    static let markdownOpensInReadingMode = DefaultKey<Bool>("markdownOpensInReadingMode")
+
     // Favorites
     static let favoriteFiles = DefaultKey<[Data]>("favoriteFiles")
 

@@ -91,6 +91,7 @@ private let largeDocumentThreshold = 4_000_000
         static let syntax = "syntax"
         static let originalContentString = "originalContentString"
         static let encoding = "encoding"
+        static let showsMarkdownPreview = "showsMarkdownPreview"
     }
     
     
@@ -98,6 +99,9 @@ private let largeDocumentThreshold = 4_000_000
     
     @objc var isEditable = true  { didSet { self.invalidateRestorableState() } }
     var isTransient = false  // untitled & empty document that was created automatically
+
+    /// Whether a Markdown document is shown in rendered reading mode instead of editable code mode.
+    private(set) var showsMarkdownPreview = false  { didSet { self.invalidateRestorableState() } }
 
 
     // MARK: Notifications
@@ -205,7 +209,8 @@ private let largeDocumentThreshold = 4_000_000
         coder.encode(self.isTransient, forKey: SerializationKey.isTransient)
         coder.encode(self.suppressesInconsistentLineEndingAlert, forKey: SerializationKey.suppressesInconsistentLineEndingAlert)
         coder.encode(self.syntaxName, forKey: SerializationKey.syntax)
-        
+        coder.encode(self.showsMarkdownPreview, forKey: SerializationKey.showsMarkdownPreview)
+
         // store unencoded string but only when incompatible
         if !self.canBeConverted() {
             coder.encode(self.textStorage.string, forKey: SerializationKey.originalContentString)
@@ -240,6 +245,10 @@ private let largeDocumentThreshold = 4_000_000
         if coder.containsValue(forKey: SerializationKey.encoding) {
             let rawValue = coder.decodeInteger(forKey: SerializationKey.encoding)
             self.fileEncoding = FileEncoding(encoding: String.Encoding(rawValue: UInt(rawValue)))
+        }
+        // Restored after `setSyntax(name:)` above so the saved mode wins over the per-syntax seed.
+        if coder.containsValue(forKey: SerializationKey.showsMarkdownPreview) {
+            self.showsMarkdownPreview = coder.decodeBool(forKey: SerializationKey.showsMarkdownPreview)
         }
     }
     
@@ -1122,10 +1131,22 @@ private let largeDocumentThreshold = 4_000_000
                                  defaultValue: "Allow editing the document", table: "Document")
                     item.state = self.isEditable ? .off : .on
                 }
-                
+
+            case #selector(toggleMarkdownPreview):
+                let isMarkdown = (self.syntaxName == SyntaxName.markdown)
+                if let item = item as? StatableToolbarItem {
+                    item.toolTip = self.showsMarkdownPreview
+                        ? String(localized: "Toolbar.markdownToggle.tooltip.on",
+                                 defaultValue: "Switch back to the editable code view", table: "Document")
+                        : String(localized: "Toolbar.markdownToggle.tooltip.off",
+                                 defaultValue: "Render the Markdown as a reading view", table: "Document")
+                    item.state = self.showsMarkdownPreview ? .on : .off
+                }
+                return isMarkdown
+
             default: break
         }
-        
+
         return super.validateUserInterfaceItem(item)
     }
     
@@ -1315,7 +1336,17 @@ private let largeDocumentThreshold = 4_000_000
         self.syntaxController.update(syntax: syntax, name: name)
         self.syntaxName = name
         self.synchronizeFileType(syntax: syntax, documentName: documentName)
-        
+
+        // Seed reading mode when switching *into* Markdown with no prior preview state and the
+        // user prefers it; clear it when switching away so a later re-detection doesn't inherit it.
+        if name == SyntaxName.markdown {
+            if !self.showsMarkdownPreview, UserDefaults.standard[.markdownOpensInReadingMode] {
+                self.showsMarkdownPreview = true
+            }
+        } else if self.showsMarkdownPreview {
+            self.showsMarkdownPreview = false
+        }
+
         self.invalidateMode()
         self.invalidateRestorableState()
     }
@@ -1367,11 +1398,18 @@ private let largeDocumentThreshold = 4_000_000
     
     /// Toggles the state of the read-only mode.
     @IBAction func toggleEditable(_ sender: Any?) {
-        
+
         self.isEditable.toggle()
     }
-    
-    
+
+
+    /// Toggles between Markdown reading mode and editable code mode.
+    @IBAction func toggleMarkdownPreview(_ sender: Any?) {
+
+        self.showsMarkdownPreview.toggle()
+    }
+
+
     // MARK: Private Methods
     
     /// Updates `fileType` to follow the actual filename for saved documents, or the syntax for unsaved ones.

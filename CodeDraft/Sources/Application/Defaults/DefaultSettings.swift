@@ -129,6 +129,9 @@ struct DefaultSettings {
             .formatPreferProjectConfig: true,
             .formatCommandOverrides: [String: String](),
 
+            // Markdown Preview
+            .markdownOpensInReadingMode: false,
+
             // Favorites
             .favoriteFiles: [Data](),
 

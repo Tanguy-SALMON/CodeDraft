@@ -53,10 +53,15 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
     private var theme: Theme?  { self.focusedTextView?.theme }
     
     private var editableObserver: Task<Void, Never>?
+    private var markdownPreviewObserver: Task<Void, Never>?
     private var observers: Set<AnyCancellable> = []
     private var defaultsObservers: Set<AnyCancellable> = []
     private var focusObserver: NotificationCenter.ObservationToken?
     private var textSelectionObservers: [ObjectIdentifier: NotificationCenter.ObservationToken] = [:]
+
+    // The overlay hosting view used when Markdown reading mode is active.
+    // Kept as a strong reference; it is added/removed from the view hierarchy as needed.
+    private var markdownOverlayHosting: NSHostingView<MarkdownPreviewOverlay>?
     
     
     // MARK: Lifecycle
@@ -80,8 +85,9 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
     
     isolated deinit {
         NotificationCenter.default.removeObserver(self, name: NSTextStorage.didProcessEditingNotification, object: nil)
-        
+
         self.editableObserver?.cancel()
+        self.markdownPreviewObserver?.cancel()
     }
     
     
@@ -122,7 +128,14 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
                 self?.textViews.forEach { $0.isEditable = isEditable }
             }
         }
-        
+
+        // observe markdown preview mode change
+        self.markdownPreviewObserver = Task { [weak self, document] in
+            for await showsPreview in Observations({ document.showsMarkdownPreview }) {
+                self?.updateMarkdownPreviewMode(showsPreview)
+            }
+        }
+
         // observe focus change
         self.focusObserver = NotificationCenter.default.addObserver(for: EditorTextView.DidBecomeFirstResponderMessage.self) { [weak self] message in
             guard let child = self?.editorViewControllers.first(where: { $0.textView.map(ObjectIdentifier.init) == message.subjectIdentifier }) else { return }
@@ -679,5 +692,98 @@ final class DocumentViewController: NSSplitViewController, ThemeChanging, NSTool
         }
         
         self.invalidateRestorableState()
+
+        // Push theme update into the overlay when it is currently visible.
+        if let hosting = self.markdownOverlayHosting, hosting.superview != nil {
+            hosting.rootView = MarkdownPreviewOverlay(
+                text: self.document.textStorage.string,
+                theme: theme
+            )
+        }
+    }
+
+
+    // MARK: - Markdown Reading Mode
+
+
+    /// Shows or hides the Markdown reading overlay.
+    ///
+    /// The editor split-view is left in the hierarchy (it continues receiving
+    /// text-storage updates) but is visually covered by the overlay.
+    private func updateMarkdownPreviewMode(_ showsPreview: Bool) {
+
+        if showsPreview {
+            self.installMarkdownOverlay()
+        } else {
+            self.removeMarkdownOverlay()
+        }
+    }
+
+
+    /// Installs a full-coverage overlay view that renders the current Markdown.
+    private func installMarkdownOverlay() {
+
+        guard self.isViewLoaded else { return }
+
+        let theme = self.resolvedTheme()
+        let text = self.document.textStorage.string
+
+        let overlay = MarkdownPreviewOverlay(text: text, theme: theme)
+
+        let hostingView: NSHostingView<MarkdownPreviewOverlay>
+        if let existing = self.markdownOverlayHosting {
+            existing.rootView = overlay
+            hostingView = existing
+        } else {
+            let new = NSHostingView(rootView: overlay)
+            self.markdownOverlayHosting = new
+            hostingView = new
+        }
+
+        guard hostingView.superview == nil else { return }
+
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
+        self.view.addSubview(hostingView)
+
+        NSLayoutConstraint.activate([
+            hostingView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+            hostingView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+            hostingView.topAnchor.constraint(equalTo: self.view.topAnchor),
+            hostingView.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
+        ])
+
+        // Fade in.
+        hostingView.alphaValue = 0
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            hostingView.animator().alphaValue = 1
+        }
+    }
+
+
+    /// Removes the Markdown reading overlay, restoring the code editor.
+    private func removeMarkdownOverlay() {
+
+        guard let hostingView = self.markdownOverlayHosting, hostingView.superview != nil else { return }
+
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.15
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            hostingView.animator().alphaValue = 0
+        }, completionHandler: {
+            hostingView.removeFromSuperview()
+        })
+    }
+
+
+    /// Returns the currently resolved theme, falling back to a default if none is loaded yet.
+    private func resolvedTheme() -> Theme {
+
+        guard let themeName = self.themeName,
+              let theme = try? ThemeManager.shared.setting(name: themeName)
+        else { return Theme() }
+
+        return theme
     }
 }
