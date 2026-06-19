@@ -59,6 +59,14 @@ struct DraftSearchView: View {
 
         private(set) var isSearching = false
 
+        // MARK: Preview Properties
+
+        /// Full content of the currently previewed draft, or `nil` when nothing is selected.
+        private(set) var previewText: String?
+
+        /// Display-language name for the previewed draft (e.g. "Swift", "Python"), or `nil`.
+        private(set) var previewLanguage: String?
+
 
         // MARK: Private Properties
 
@@ -66,6 +74,16 @@ struct DraftSearchView: View {
         private static let recentsLimit = 50
 
         private var searchTask: Task<Void, Never>?
+
+        /// In-flight preview load — cancelled whenever the selection changes.
+        private var previewTask: Task<Void, Never>?
+
+        /// Monotonically increasing load token — guards against stale async results
+        /// landing after a newer selection has already started loading.
+        private var previewToken: Int = 0
+
+        /// Per-session content cache: URL → full text.  Cleared on `activate()`.
+        private var previewCache: [URL: String] = [:]
 
 
         // MARK: Methods
@@ -91,12 +109,24 @@ struct DraftSearchView: View {
         }
 
 
+        /// `true` when the preview pane should be visible (results exist and one is selected).
+        var showPreview: Bool {
+
+            !self.results.isEmpty && self.selection != nil
+        }
+
+
         /// Resets the panel to a fresh state and loads the recent drafts list.
         func activate() {
 
             self.input = ""
             self.results = []
             self.selection = nil
+            self.previewText = nil
+            self.previewLanguage = nil
+            self.previewCache = [:]
+            self.previewTask?.cancel()
+            self.previewToken &+= 1
             self.search()
         }
 
@@ -151,6 +181,48 @@ struct DraftSearchView: View {
             self.selection = next.id
             return true
         }
+
+
+        /// Loads the full content and language of the currently selected draft, debounced by 80 ms.
+        ///
+        /// Guards against out-of-order results: if the selection changes again before the
+        /// 80 ms fires, the stale load is cancelled and only the latest one lands.
+        func loadPreview() {
+
+            guard let file = self.selectedFile else {
+                self.previewText = nil
+                self.previewLanguage = nil
+                return
+            }
+
+            self.previewTask?.cancel()
+            self.previewToken &+= 1
+            let token = self.previewToken
+            let url = file.url
+
+            // If the content is already cached, update synchronously (no debounce needed).
+            if let cached = self.previewCache[url] {
+                self.previewText = cached
+                self.previewLanguage = DraftLanguageGuesser.guess(content: cached)
+                return
+            }
+
+            self.previewTask = Task { [weak self] in
+                // Debounce: skip the file read while the user is still arrowing.
+                try? await Task.sleep(for: .milliseconds(80))
+                guard !Task.isCancelled, let self, self.previewToken == token else { return }
+
+                let content: String = await Task.detached(priority: .userInitiated) {
+                    (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+                }.value
+
+                guard !Task.isCancelled, self.previewToken == token else { return }
+
+                self.previewCache[url] = content
+                self.previewText = content
+                self.previewLanguage = DraftLanguageGuesser.guess(content: content)
+            }
+        }
     }
 
 
@@ -165,55 +237,82 @@ struct DraftSearchView: View {
     @State private var position = ScrollPosition(edge: .top)
     @Namespace private var selectionHighlight
 
+    /// Width of the panel in its slim (no-preview) state.
+    private static let slimWidth: CGFloat = 500
+
+    /// Width of the panel when the preview pane is visible.
+    private static let wideWidth: CGFloat = 860
+
+    /// Width of the preview pane itself (panel width minus the results column).
+    private static let previewColumnWidth: CGFloat = wideWidth - slimWidth
+
 
     // MARK: Body
 
     var body: some View {
 
-        VStack(spacing: 0) {
-            self.searchField
+        HStack(spacing: 0) {
 
-            switch self.model.phase {
-                case .recents:
-                    self.resultList(header: String(localized: "Recents", table: "DraftSearch"))
-                case .results:
-                    self.resultList(header: nil)
-                case .searching:
-                    self.placeholderSection {
-                        DraftPlaceholderView(title: Text("Searching…", tableName: "DraftSearch")) {
-                            ProgressView()
-                                .controlSize(.small)
+            // ── Left column: search field + results list ──────────────────────
+            VStack(spacing: 0) {
+                self.searchField
+
+                switch self.model.phase {
+                    case .recents:
+                        self.resultList(header: String(localized: "Recents", table: "DraftSearch"))
+                    case .results:
+                        self.resultList(header: nil)
+                    case .searching:
+                        self.placeholderSection {
+                            DraftPlaceholderView(title: Text("Searching…", tableName: "DraftSearch")) {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
                         }
-                    }
-                case .noResults:
-                    self.placeholderSection {
-                        DraftPlaceholderView(
-                            title: Text("No Results", tableName: "DraftSearch"),
-                            caption: Text("No drafts match “\(self.model.input)”.", tableName: "DraftSearch")
-                        ) {
-                            Image(systemName: "magnifyingglass")
+                    case .noResults:
+                        self.placeholderSection {
+                            DraftPlaceholderView(
+                                title: Text("No Results", tableName: "DraftSearch"),
+                                caption: Text("No drafts match “\(self.model.input)”.", tableName: "DraftSearch")
+                            ) {
+                                Image(systemName: "magnifyingglass")
+                            }
                         }
-                    }
-                case .emptyArchive:
-                    self.placeholderSection {
-                        DraftPlaceholderView(
-                            title: Text("No Drafts Yet", tableName: "DraftSearch"),
-                            caption: Text("Documents are archived here automatically when you close them.",
-                                          tableName: "DraftSearch")
-                        ) {
-                            Image(systemName: "tray")
+                    case .emptyArchive:
+                        self.placeholderSection {
+                            DraftPlaceholderView(
+                                title: Text("No Drafts Yet", tableName: "DraftSearch"),
+                                caption: Text("Documents are archived here automatically when you close them.",
+                                              tableName: "DraftSearch")
+                            ) {
+                                Image(systemName: "tray")
+                            }
                         }
-                    }
+                }
+            }
+            .frame(width: Self.slimWidth)
+
+            // ── Right column: live preview pane ───────────────────────────────
+            if self.model.showPreview {
+                Divider()
+                    .transition(.opacity)
+
+                self.previewPane
+                    .frame(width: Self.previewColumnWidth)
+                    .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
         }
         // Panel height expands/collapses with a soft spring when the content area changes.
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: self.model.phase)
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: self.model.results)
+        // Preview pane slides in/out as results appear or disappear.
+        .animation(.spring(response: 0.36, dampingFraction: 0.84), value: self.model.showPreview)
         .onChange(of: self.model.input) {
             self.model.search()
         }
         .onChange(of: self.model.selection) { _, newValue in
             self.position.scrollTo(id: newValue)
+            self.model.loadPreview()
         }
         // Fallback arrow-key handling for when focus leaves the search field;
         // while the field is focused, its field editor forwards the same commands.
@@ -223,7 +322,6 @@ struct DraftSearchView: View {
         .onKeyPress(.downArrow) {
             self.model.moveSelection(down: true) ? .handled : .ignored
         }
-        .frame(width: 500)
         .glassEffect(in: .rect)
         .themeAccentTint()
     }
@@ -346,6 +444,77 @@ struct DraftSearchView: View {
         let theme = (try? ThemeManager.shared.setting(name: self.themeName)) ?? Theme()
 
         return Color(nsColor: theme.effectiveAccentColor)
+    }
+
+
+    /// The live preview pane shown on the right when a draft is selected.
+    ///
+    /// Shows a header (title, language chip, date) above the syntax-highlighted content.
+    /// The content fades in/out smoothly when the previewed draft changes.
+    @ViewBuilder private var previewPane: some View {
+
+        let resolvedTheme = (try? ThemeManager.shared.setting(name: self.themeName)) ?? Theme()
+
+        VStack(spacing: 0) {
+
+            // ── Header ────────────────────────────────────────────────────────
+            if let file = self.model.selectedFile {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(file.title)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+
+                    if let lang = self.model.previewLanguage {
+                        Text(lang)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(.quaternary, in: .capsule)
+                            .transition(.opacity.combined(with: .scale(scale: 0.88)))
+                            .animation(.spring(response: 0.22, dampingFraction: 0.8),
+                                       value: self.model.previewLanguage)
+                    }
+
+                    Spacer()
+
+                    Text(file.modifiedAt, format: .relative(presentation: .named, unitsStyle: .narrow))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.15), value: file.id)
+            }
+
+            Divider()
+
+            // ── Body ──────────────────────────────────────────────────────────
+            Group {
+                if let text = self.model.previewText, !text.isEmpty {
+                    DraftPreviewPane(
+                        content: text,
+                        languageName: self.model.previewLanguage,
+                        theme: resolvedTheme
+                    )
+                } else {
+                    // Loading or empty state: subtle placeholder.
+                    Color.clear
+                        .overlay {
+                            if self.model.previewText == nil {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .opacity(0.5)
+                            }
+                        }
+                }
+            }
+            .transition(.opacity)
+            .animation(.easeInOut(duration: 0.18), value: self.model.previewText)
+        }
+        .frame(maxHeight: .infinity)
     }
 
 

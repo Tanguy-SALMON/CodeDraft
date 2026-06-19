@@ -49,6 +49,10 @@ final class DraftSearchWindowController: NSWindowController {
         let hostingView = NSHostingView(rootView: DraftSearchView(model: self.model, parent: panel))
         hostingView.safeAreaRegions = []
 
+        // Allow the hosting view to resize the panel automatically as SwiftUI layout changes.
+        // This is what drives the slim → wide width transition when the preview pane appears.
+        hostingView.sizingOptions = .intrinsicContentSize
+
         panel.contentView = hostingView
         panel.title = String(localized: "Draft Pocket", table: "DraftSearch")  // for VoiceOver
         panel.animationBehavior = .utilityWindow
