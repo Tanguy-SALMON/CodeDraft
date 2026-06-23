@@ -25,8 +25,16 @@
 
 import SwiftUI
 import AppKit
-import LineEnding
 import SyntaxFormat
+
+
+/// A minimal `NSLayoutManager` that conforms to `ValidationIgnorable` so the syntax highlighter's
+/// `groupTemporaryAttributesUpdate` does not trap, without the editor `LayoutManager`'s
+/// editor-specific drawing/typesetting (which mis-lays-out a bare preview text view).
+private final class PreviewLayoutManager: NSLayoutManager, ValidationIgnorable {
+
+    var ignoresDisplayValidation = false
+}
 
 
 // MARK: - Preview Pane
@@ -123,17 +131,14 @@ struct DraftPreviewPane: NSViewRepresentable {
 
             let storage = NSTextStorage()
 
-            // Use CotEditor's `LayoutManager`, not a plain `NSLayoutManager`: the syntax
-            // highlighter applies temporary attributes through `groupTemporaryAttributesUpdate`,
-            // which asserts the layout manager conforms to `ValidationIgnorable`. A plain
-            // `NSLayoutManager` does not, so it traps (debug crash) the moment a draft is
-            // previewed while arrowing through results.
-            let lineEndingScanner = LineEndingScanner(textStorage: storage, lineEnding: .lf)
-            let layoutManager = LayoutManager(lineEndingScanner: lineEndingScanner)
-            // Use the project's `TextContainer` subclass (not a plain `NSTextContainer`): the
-            // `LayoutManager` queries `TextContainer`-specific overrides during layout, matching
-            // how `EditorTextView` builds its stack.
-            let container = TextContainer()
+            // The syntax highlighter applies temporary attributes via `groupTemporaryAttributesUpdate`,
+            // which asserts the layout manager conforms to `ValidationIgnorable`. Use a minimal
+            // conforming subclass — NOT the editor's full `LayoutManager`, whose invisible drawing
+            // and editor-tuned typesetting collapse line heights in a bare standalone text view
+            // (lines drawn on top of each other). A plain layout manager lays the preview out
+            // correctly while still satisfying the highlighter's contract.
+            let layoutManager = PreviewLayoutManager()
+            let container = NSTextContainer()
 
             container.widthTracksTextView = true
             layoutManager.addTextContainer(container)
