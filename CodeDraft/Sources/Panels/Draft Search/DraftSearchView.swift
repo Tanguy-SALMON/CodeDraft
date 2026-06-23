@@ -237,15 +237,18 @@ struct DraftSearchView: View {
     @State private var position = ScrollPosition(edge: .top)
     @Namespace private var selectionHighlight
 
-    /// Width of the panel in its slim (no-preview) state — also the results column width
-    /// once the preview pane is showing.
-    private static let slimWidth: CGFloat = 520
+    /// Width of the panel in its slim (search-only / no-preview) state.
+    private static let slimWidth: CGFloat = 560
+
+    /// Width of the results column once the preview pane is showing.
+    private static let listColumnWidth: CGFloat = 420
 
     /// Width of the preview pane itself.
-    private static let previewColumnWidth: CGFloat = 540
+    private static let previewColumnWidth: CGFloat = 620
 
-    /// Width of the panel when the preview pane is visible (results column + preview).
-    private static let wideWidth: CGFloat = slimWidth + previewColumnWidth
+    /// Fixed height of the panel while the preview pane is visible, so the list and the preview
+    /// both get comfortable room regardless of how many results there are.
+    private static let expandedHeight: CGFloat = 560
 
 
     // MARK: Body
@@ -291,7 +294,7 @@ struct DraftSearchView: View {
                         }
                 }
             }
-            .frame(width: Self.slimWidth)
+            .frame(width: self.model.showPreview ? Self.listColumnWidth : Self.slimWidth)
 
             // ── Right column: live preview pane ───────────────────────────────
             if self.model.showPreview {
@@ -303,6 +306,8 @@ struct DraftSearchView: View {
                     .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
         }
+        // Fixed, roomy height while previewing; otherwise hug the content.
+        .frame(height: self.model.showPreview ? Self.expandedHeight : nil)
         // Panel height expands/collapses with a soft spring when the content area changes.
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: self.model.phase)
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: self.model.results)
@@ -393,8 +398,10 @@ struct DraftSearchView: View {
         }
         .scrollPosition($position)
         .contentMargins(.vertical, 10, for: .scrollContent)
-        .frame(maxHeight: 460)
-        .fixedSize(horizontal: false, vertical: true)
+        // While previewing, fill the fixed panel height (list scrolls); otherwise hug the
+        // content up to a cap so the slim search panel stays compact.
+        .frame(maxHeight: self.model.showPreview ? .infinity : 460)
+        .fixedSize(horizontal: false, vertical: !self.model.showPreview)
         .transition(.opacity.combined(with: .move(edge: .top)))
 
         self.footer

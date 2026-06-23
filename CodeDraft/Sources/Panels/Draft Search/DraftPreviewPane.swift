@@ -84,13 +84,16 @@ struct DraftPreviewPane: NSViewRepresentable {
         textView.isIncrementalSearchingEnabled = false
         textView.textContainerInset = NSSize(width: 14, height: 12)
 
-        // Horizontal scrolling off — wrap at container width.
+        // Horizontal scrolling off — wrap at the view width. With `widthTracksTextView`, the
+        // container width must be 0 (tracked); a finite/huge width would disable wrapping and
+        // let long lines run off the right edge. Height is unbounded so it scrolls vertically.
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isHorizontallyResizable = false
         textView.isVerticallyResizable = true
         textView.autoresizingMask = [.width]
         textView.textContainer?.widthTracksTextView = true
-        textView.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
-                                                       height: CGFloat.greatestFiniteMagnitude)
+        textView.textContainer?.size = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
 
         scrollView.documentView = textView
 
