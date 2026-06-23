@@ -213,7 +213,10 @@ extension NSTextStorage {
         try Task.checkCancellation()
         
         guard self.string.length == string.length else {
-            return assertionFailure("textStorage was edited after starting URL detection")
+            // The text was edited while the detection task was running, so the ranges no longer
+            // line up with the current storage. Bail quietly — a fresh detection pass is already
+            // scheduled for the new content. (Trapping here crashes debug builds on fast typing.)
+            return
         }
         
         guard !links.isEmpty || self.hasAttribute(.link, in: range) else { return }

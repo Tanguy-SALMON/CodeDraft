@@ -130,7 +130,10 @@ struct DraftPreviewPane: NSViewRepresentable {
             // previewed while arrowing through results.
             let lineEndingScanner = LineEndingScanner(textStorage: storage, lineEnding: .lf)
             let layoutManager = LayoutManager(lineEndingScanner: lineEndingScanner)
-            let container = NSTextContainer()
+            // Use the project's `TextContainer` subclass (not a plain `NSTextContainer`): the
+            // `LayoutManager` queries `TextContainer`-specific overrides during layout, matching
+            // how `EditorTextView` builds its stack.
+            let container = TextContainer()
 
             container.widthTracksTextView = true
             layoutManager.addTextContainer(container)

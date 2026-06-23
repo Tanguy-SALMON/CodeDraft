@@ -278,7 +278,9 @@ extension MultiCursorEditing {
         
         let ranges = self.insertionRanges.map(block).map { NSRange(location: $0, length: 0) }
         
-        guard let set = self.prepareForSelectionUpdate(ranges) else { return assertionFailure() }
+        // No insertion points to move (e.g. the multi-cursor state was cleared while a key
+        // event was still in flight) — bail quietly instead of trapping.
+        guard let set = self.prepareForSelectionUpdate(ranges) else { return }
         
         // manually set ranges and insertionLocations separately to inform `affinity` to the receiver
         self.setSelectedRanges(set.selectedRanges, affinity: affinity, stillSelecting: false)
@@ -332,7 +334,9 @@ extension MultiCursorEditing {
             return NSRange(range)
         }
         
-        guard let set = self.prepareForSelectionUpdate(ranges) else { return assertionFailure() }
+        // No insertion points to move (e.g. the multi-cursor state was cleared while a key
+        // event was still in flight) — bail quietly instead of trapping.
+        guard let set = self.prepareForSelectionUpdate(ranges) else { return }
         
         // manually set ranges and insertionLocations separately to inform `affinity` to the receiver
         self.setSelectedRanges(set.selectedRanges, affinity: affinity, stillSelecting: false)

@@ -366,9 +366,12 @@ enum Framing {
             // Extract and parse the header block (bytes before the separator).
             let headerData = buffer[buffer.startIndex ..< sepRange.lowerBound]
             guard let headerString = String(data: headerData, encoding: .utf8),
-                  let bodyLength = parseContentLength(from: headerString)
+                  let bodyLength = parseContentLength(from: headerString),
+                  bodyLength >= 0
             else {
-                // Malformed header — skip past the separator and try the next frame.
+                // Malformed header (or a negative/garbage Content-Length from a misbehaving
+                // plugin) — skip past the separator and try the next frame rather than feeding
+                // a negative offset into `index(offsetBy:)`, which would trap.
                 buffer.removeSubrange(buffer.startIndex ..< sepRange.upperBound)
                 return next()
             }
