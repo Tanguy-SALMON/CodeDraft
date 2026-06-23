@@ -237,14 +237,15 @@ struct DraftSearchView: View {
     @State private var position = ScrollPosition(edge: .top)
     @Namespace private var selectionHighlight
 
-    /// Width of the panel in its slim (no-preview) state.
-    private static let slimWidth: CGFloat = 500
+    /// Width of the panel in its slim (no-preview) state — also the results column width
+    /// once the preview pane is showing.
+    private static let slimWidth: CGFloat = 520
 
-    /// Width of the panel when the preview pane is visible.
-    private static let wideWidth: CGFloat = 860
+    /// Width of the preview pane itself.
+    private static let previewColumnWidth: CGFloat = 540
 
-    /// Width of the preview pane itself (panel width minus the results column).
-    private static let previewColumnWidth: CGFloat = wideWidth - slimWidth
+    /// Width of the panel when the preview pane is visible (results column + preview).
+    private static let wideWidth: CGFloat = slimWidth + previewColumnWidth
 
 
     // MARK: Body
@@ -392,7 +393,7 @@ struct DraftSearchView: View {
         }
         .scrollPosition($position)
         .contentMargins(.vertical, 10, for: .scrollContent)
-        .frame(maxHeight: 340)
+        .frame(maxHeight: 460)
         .fixedSize(horizontal: false, vertical: true)
         .transition(.opacity.combined(with: .move(edge: .top)))
 

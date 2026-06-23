@@ -98,6 +98,33 @@ final class DraftSearchWindowController: NSWindowController {
 
 private final class DraftSearchPanel: NSPanel {
 
+    /// Keeps the panel's center fixed when its content size changes.
+    ///
+    /// The panel auto-resizes (via the hosting view's `intrinsicContentSize`) when the preview
+    /// pane appears or the result list grows. Without this, AppKit anchors the bottom-left and
+    /// the panel expands up-and-to-the-right — pushing the preview outside the visible panel and
+    /// potentially off-screen. Re-anchoring to the current center makes it grow symmetrically,
+    /// and clamping to the visible frame keeps it fully on screen.
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+
+        guard self.isVisible, frameRect.size != self.frame.size else {
+            return super.setFrame(frameRect, display: flag)
+        }
+
+        let center = NSPoint(x: self.frame.midX, y: self.frame.midY)
+        var newFrame = frameRect
+        newFrame.origin.x = center.x - newFrame.width / 2
+        newFrame.origin.y = center.y - newFrame.height / 2
+
+        if let visible = (self.screen ?? NSScreen.main)?.visibleFrame {
+            newFrame.origin.x = min(max(newFrame.origin.x, visible.minX), visible.maxX - newFrame.width)
+            newFrame.origin.y = min(max(newFrame.origin.y, visible.minY), visible.maxY - newFrame.height)
+        }
+
+        super.setFrame(newFrame, display: flag)
+    }
+
+
     override func cancelOperation(_ sender: Any?) {
 
         // Close manually because the panel has no close button.

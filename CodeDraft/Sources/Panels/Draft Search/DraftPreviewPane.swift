@@ -25,6 +25,7 @@
 
 import SwiftUI
 import AppKit
+import LineEnding
 import SyntaxFormat
 
 
@@ -121,7 +122,14 @@ struct DraftPreviewPane: NSViewRepresentable {
         override init() {
 
             let storage = NSTextStorage()
-            let layoutManager = NSLayoutManager()
+
+            // Use CotEditor's `LayoutManager`, not a plain `NSLayoutManager`: the syntax
+            // highlighter applies temporary attributes through `groupTemporaryAttributesUpdate`,
+            // which asserts the layout manager conforms to `ValidationIgnorable`. A plain
+            // `NSLayoutManager` does not, so it traps (debug crash) the moment a draft is
+            // previewed while arrowing through results.
+            let lineEndingScanner = LineEndingScanner(textStorage: storage, lineEnding: .lf)
+            let layoutManager = LayoutManager(lineEndingScanner: lineEndingScanner)
             let container = NSTextContainer()
 
             container.widthTracksTextView = true
