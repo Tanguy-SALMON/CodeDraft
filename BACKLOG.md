@@ -83,3 +83,7 @@ Decide A vs B vs C, then wire the wedge click (and/or a hover) to toggle the pee
 
 ## General "make app premium" pass
 Global code quality and UX review. Remove rough edges, tighten interactions, polish animations and transitions.
+
+
+When I compile, I still have some refernece to the forked  projet corEditor:
+CompileSwift normal arm64 (in target 'CotEditor' from project 'CodeDraft')

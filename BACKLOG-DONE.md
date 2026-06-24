@@ -1,5 +1,13 @@
 # Done
 
+## Autosave on focus loss
+Editing a file then clicking away now **writes it to disk immediately** instead of waiting up to the 5 s periodic `autosavingDelay`. `DocumentWindowController.windowDidResignKey` forces `document.autosave()` when there are unsaved changes (untitled scratch is skipped — covered by its own draft-archive timer). The **"— Edited"** title marker is intentionally kept (standard macOS Auto-Save behavior). Verified live: typing alone doesn't save; blur writes within 1.5 s and the edit lands on disk. Files: `DocumentWindowController.swift`.
+> commit: `8832ebc`
+
+## Minimap titles — Xcode-style symbol/section overlay
+The minimap now overlays **symbol/section labels** (functions, classes, headings, `// MARK:`) like Xcode, reusing the existing syntax **outline parser** (previously wired but unused — the fork has no nav bar). `SyntaxController` gains an observable `outlineItems` with a debounced (0.4 s) off-main parse driver; `EditorTextViewController` streams them to `MinimapView`, which draws **de-overlapped, theme-styled label pills** at each item's line (bold for containers/MARKs, tail-truncated to width, positions mapped via cached line-start offsets). Tracks edits live; gated by a new **Show titles in minimap** toggle (Window settings, default on). Files: `MinimapView.swift`, `SyntaxController.swift`, `EditorTextViewController.swift`, `WindowSettingsView.swift`, defaults.
+> commit: `8832ebc`
+
 ## Markdown reader — title-bar code ⇄ reading toggle (PRP #38)
 Markdown documents get a **title-bar toggle** (book / code SF Symbols) that swaps the editor between editable **code** mode and a themed, rendered **reading** view. The item is **syntax-gated** (enabled only when the syntax is Markdown) and its on/off state mirrors the mode. Mode is **per-document**, persisted via restorable state (the saved mode wins over the per-syntax seed); the global `markdownOpensInReadingMode` default (OFF) seeds first open. The reading view is a cross-fading `NSHostingView` overlaid on the **editor area only** (the AI inspector stays usable); the editor instance stays alive so caret/scroll/undo survive the toggle. `MarkdownPreviewView` renders full-block Markdown via `AttributedString` (headings, bold/italic, lists, quotes, links, inline + fenced code) styled from the active `Theme`, off the main actor. Files: `MarkdownPreviewView.swift` (new), `Document.swift`, `DocumentWindowController.swift`, `DocumentViewController.swift`, defaults.
 > commit: `ef83432`
