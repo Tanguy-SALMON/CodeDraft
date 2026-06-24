@@ -282,11 +282,30 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate {
     
     
     func windowDidMove(_ notification: Notification) {
-        
+
         self.saveWindowFrame()
     }
-    
-    
+
+
+    func windowDidResignKey(_ notification: Notification) {
+
+        // Editing a file then clicking away should flush it to disk *now*, instead of waiting up
+        // to `autosavingDelay` (5 s; set in `DocumentController`). This matches the user expectation
+        // that losing focus autosaves. The "— Edited" title marker stays until an explicit ⌘S — that
+        // is standard macOS Auto-Save behavior and is intentionally kept.
+        // Untitled scratch is covered separately by its own 60 s draft-archive timer, so we only
+        // force-save real documents that have pending changes.
+        guard
+            let document = self.fileDocument as? Document,
+            document.hasUnautosavedChanges
+        else { return }
+
+        Task {
+            try? await document.autosave(withImplicitCancellability: false)
+        }
+    }
+
+
     func windowWillMiniaturize(_ notification: Notification) {
         
         // Workaround issue `viewWillAppear()` and `viewDidAppear()` are not invoked

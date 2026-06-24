@@ -26,6 +26,7 @@
 import AppKit
 import Combine
 import OSLog
+import SyntaxParsers
 
 private extension Logger {
     /// Lifecycle breadcrumbs for the minimap. `.notice` so they persist in `log show`
@@ -52,6 +53,12 @@ private extension Logger {
     private static let minifiedMinLines: Int = 5               // C4: < 5 lines with large size
     private static let minifiedMinBytes: Int = 1 * 1_024 * 1_024  // C4: 1 MB threshold for tiny-line check
     private static let minEditorWidth: CGFloat = 400           // C5: remaining text width
+
+    // MARK: - Title-label appearance
+
+    private static let labelFontSize: CGFloat = 9
+    private static let labelHeight: CGFloat = 12
+    private static let labelInset: CGFloat = 3
 
     // MARK: - Per-line color run (used for block rendering)
 
@@ -89,6 +96,24 @@ private extension Logger {
         // Currently falls back to block rendering regardless of this flag.
     }
 
+    /// Master on/off gate for the Xcode-style title overlay (symbol/section labels).
+    var showsTitles: Bool = true {
+        didSet {
+            guard showsTitles != oldValue else { return }
+            recomputeLabelLayout()
+            needsDisplay = true
+        }
+    }
+
+    /// Parsed document outline (function / class / heading / MARK titles). Drawn as labels over
+    /// the overview, like Xcode's minimap. Fed from `SyntaxController.outlineItems`.
+    var outlineItems: [OutlineItem] = [] {
+        didSet {
+            recomputeLabelLayout()
+            needsDisplay = true
+        }
+    }
+
     // MARK: - Private Properties
 
     private weak var textView: EditorTextView?
@@ -112,6 +137,14 @@ private extension Logger {
     /// Cached line count, refreshed only when the overview is rebuilt, so `draw(_:)`
     /// (called on every scroll) never walks the whole document.
     private var cachedLineCount: Int = 1
+
+    /// UTF-16 start offset of each line, refreshed with the overview. Maps an outline item's
+    /// character location to a line index (binary search) without re-walking the document on draw.
+    private var lineStartOffsets: [Int] = []
+
+    /// Pre-laid-out title labels (rect + attributed string), recomputed only when the outline,
+    /// geometry, or line offsets change — `draw(_:)` just blits them on every scroll.
+    private var preparedLabels: [(rect: NSRect, text: NSAttributedString)] = []
 
     /// Debouncer for edit-triggered regeneration (~150 ms). Set up in `init` (not `lazy`)
     /// so `deinit` never triggers a first-time initialization that would try to form a
@@ -184,6 +217,9 @@ private extension Logger {
         super.setFrameSize(newSize)
         // Re-evaluate C5 immediately; debounce the full re-render.
         updateVisibility()
+        // Labels depend on width/height — relay them now so they track live resize snappily;
+        // the debounced overview rebuild refreshes line offsets afterwards.
+        recomputeLabelLayout()
         resizeDebouncer.schedule()
     }
 
@@ -227,6 +263,9 @@ private extension Logger {
 
         // --- Viewport overlay (cheap — redrawn on every scroll) ---
         drawViewportOverlay(theme: theme, in: bounds)
+
+        // --- Title labels (Xcode-style symbol/section overlay) ---
+        drawTitleLabels(theme: theme)
 
         // --- Hover band ---
         if let hy = hoveredY {
@@ -453,12 +492,16 @@ private extension Logger {
         image.unlockFocus()
 
         overviewImage = image
+
+        // line offsets & geometry are now current — re-lay the title labels against them
+        recomputeLabelLayout()
     }
 
     /// Extracts per-line color runs from textStorage. Called on main thread only.
     private func extractLineRuns(string: String, textStorage: NSTextStorage, theme: Theme) -> [LineRun] {
 
         var result: [LineRun] = []
+        var starts: [Int] = []
 
         let nsString = string as NSString
         let fullRange = NSRange(location: 0, length: nsString.length)
@@ -466,6 +509,7 @@ private extension Logger {
         var lineStart = 0
 
         while lineStart <= nsString.length {
+            starts.append(lineStart)
             var lineEnd = 0
             var contentsEnd = 0
             nsString.getLineStart(nil, end: &lineEnd, contentsEnd: &contentsEnd, for: NSRange(location: lineStart, length: 0))
@@ -506,6 +550,8 @@ private extension Logger {
             if lineEnd == lineStart { break }  // guard against zero-length terminal newline loop
             lineStart = lineEnd
         }
+
+        self.lineStartOffsets = starts
 
         return result
     }
@@ -568,6 +614,100 @@ private extension Logger {
         let bg = theme.background.color
         let blend: NSColor = theme.isDarkTheme ? .white : .black
         return bg.blended(withFraction: 0.06, of: blend) ?? bg
+    }
+
+    // MARK: - Title Labels
+
+    /// Maps a UTF-16 character location to its 0-based line index via binary search over
+    /// `lineStartOffsets` (the largest line start that is ≤ `location`).
+    private func lineIndex(for location: Int) -> Int {
+        let offsets = self.lineStartOffsets
+        guard let first = offsets.first, location > first else { return 0 }
+
+        var low = 0
+        var high = offsets.count - 1
+        var result = 0
+        while low <= high {
+            let mid = (low + high) / 2
+            if offsets[mid] <= location {
+                result = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return result
+    }
+
+    /// Lays out the outline titles into drawable labels (rect + attributed string), de-overlapping
+    /// vertically so dense files stay readable. Recomputed only when the outline, geometry, or line
+    /// offsets change; `draw(_:)` then just blits the cached result on every scroll.
+    private func recomputeLabelLayout() {
+
+        self.preparedLabels = []
+
+        guard
+            self.showsTitles,
+            self.isEnabled,
+            !self.isHidden,
+            !self.outlineItems.isEmpty,
+            !self.lineStartOffsets.isEmpty,
+            let theme = self.textView?.theme
+        else { return }
+
+        let viewBounds = self.bounds
+        let maxWidth = viewBounds.width - Self.labelInset * 2
+        guard maxWidth > 8, viewBounds.height > 0 else { return }
+
+        let rowHeight = self.effectiveRowHeight(viewHeight: viewBounds.height)
+        let minSpacing = Self.labelHeight + 1
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+
+        let textColor = theme.text.color.withAlphaComponent(0.92)
+
+        var lastCenterFromTop = -CGFloat.greatestFiniteMagnitude
+
+        for item in self.outlineItems.sorted(by: { $0.range.location < $1.range.location }) {
+            guard !item.isSeparator else { continue }
+            let title = item.title.trimmingCharacters(in: .whitespaces)
+            guard !title.isEmpty else { continue }
+
+            let line = self.lineIndex(for: item.range.location)
+            let centerFromTop = (CGFloat(line) + 0.5) * rowHeight
+            guard centerFromTop - lastCenterFromTop >= minSpacing else { continue }  // de-overlap
+            lastCenterFromTop = centerFromTop
+
+            let weight: NSFont.Weight = item.style.contains(.bold) ? .semibold : .regular
+            let attributed = NSAttributedString(string: title, attributes: [
+                .font: NSFont.systemFont(ofSize: Self.labelFontSize, weight: weight),
+                .foregroundColor: textColor,
+                .paragraphStyle: paragraph,
+            ])
+
+            // The view is non-flipped (y grows upward); the overview is line-0-at-top. Convert the
+            // line's center distance-from-top into a bottom-anchored rect.
+            let viewYCenter = viewBounds.height - centerFromTop
+            let rect = NSRect(x: Self.labelInset,
+                              y: viewYCenter - Self.labelHeight / 2,
+                              width: maxWidth,
+                              height: Self.labelHeight)
+            self.preparedLabels.append((rect: rect, text: attributed))
+        }
+    }
+
+    /// Draws the cached title labels: a translucent pill for legibility, then the (truncated) text.
+    private func drawTitleLabels(theme: Theme) {
+
+        guard self.showsTitles, !self.preparedLabels.isEmpty else { return }
+
+        let pill = self.minimapBackground(for: theme).withAlphaComponent(0.78)
+        for label in self.preparedLabels {
+            pill.setFill()
+            NSBezierPath(roundedRect: label.rect.insetBy(dx: -2, dy: -0.5), xRadius: 2.5, yRadius: 2.5).fill()
+            label.text.draw(in: label.rect)
+        }
     }
 
     // MARK: - Scroll Conversion

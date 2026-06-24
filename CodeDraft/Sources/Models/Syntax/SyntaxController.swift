@@ -49,6 +49,10 @@ extension NSAttributedString.Key {
     /// Whether the document is large enough that syntax highlighting is suppressed for performance.
     private(set) var isLargeDocument = false
 
+    /// The parsed document outline (symbol/section titles). Drives the minimap title overlay.
+    /// Empty when the syntax has no outline parser or the document is too large.
+    private(set) var outlineItems: [OutlineItem] = []
+
 
     // MARK: Private Properties
 
@@ -61,6 +65,7 @@ extension NSAttributedString.Key {
     private var outlineParser: (any OutlineParsing)?
     
     private var highlightParseTask: Task<Void, any Error>?
+    private var outlineParseTask: Task<Void, Never>?
     private var invalidRanges: EditedRangeSet = .init()
     private var isReady = false
     
@@ -101,6 +106,7 @@ extension NSAttributedString.Key {
             self.outlineParser = nil
             self.isReady = true
             self.invalidRanges.clear()
+            self.parseOutlineIfNeeded()  // clears stale items (no parser → empty outline)
             return
         }
 
@@ -123,15 +129,19 @@ extension NSAttributedString.Key {
                 await parser.update(content: content)
             }
             self?.performInitialHighlight()
+            // Parse the outline once the incremental parser (if any) is seeded.
+            self?.parseOutlineIfNeeded()
         }
     }
-    
-    
+
+
     /// Cancels all remaining parsing tasks.
     func cancel() {
-        
+
         self.highlightParseTask?.cancel()
         self.highlightParseTask = nil
+        self.outlineParseTask?.cancel()
+        self.outlineParseTask = nil
     }
     
     
@@ -148,12 +158,15 @@ extension NSAttributedString.Key {
         self.syntaxName = name
         
         guard self.isReady else { return }
-        
+
         // clear current highlight
         if self.highlightParser != nil {
             self.textStorage.apply(highlights: [], theme: nil, in: self.textStorage.range)
         }
-        
+
+        // drop outline titles from the old syntax immediately; setupParser reparses with the new one
+        self.outlineItems = []
+
         self.setupParser()
     }
     
@@ -192,26 +205,57 @@ extension NSAttributedString.Key {
     ///
     /// Applies a short debounce before parsing to allow the text system to settle.
     func parseIfNeeded() {
-        
+
         assert(self.isReady)
-        
+
         self.highlightIfNeeded(withDelay: true)
+        self.parseOutlineIfNeeded()
     }
-    
-    
+
+
     /// Re-parses the entire document immediately.
     func parseAll() {
-        
+
         assert(self.isReady)
-        
+
         self.invalidRanges.update(editedRange: self.textStorage.range)
-        
+
         self.highlightIfNeeded(withDelay: false)
+        self.parseOutlineIfNeeded()
     }
     
     
     // MARK: Private Methods
-    
+
+    /// Re-parses the document outline (titles + ranges) used by the minimap overlay, debounced.
+    ///
+    /// Runs off the highlight path so typing isn't blocked. No-ops to an empty outline when the
+    /// syntax provides no outline parser (plain text) or the document is too large to parse.
+    private func parseOutlineIfNeeded() {
+
+        self.outlineParseTask?.cancel()
+
+        guard let parser = self.outlineParser else {
+            self.outlineItems = []
+            return
+        }
+
+        let string = self.textStorage.string.immutable
+
+        // SyntaxController is @MainActor, so this Task runs on the main actor; only the
+        // `parseOutline` call hops to the parser actor, and the result is applied back on main.
+        self.outlineParseTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.4))  // debounce bursts of edits
+            guard !Task.isCancelled else { return }
+
+            let items = (try? await parser.parseOutline(in: string)) ?? []
+            guard !Task.isCancelled else { return }
+
+            self?.outlineItems = items
+        }
+    }
+
+
     /// Returns the parser instance that supports incremental edit updates.
     private var incrementalParser: (any IncrementalParsing)? {
         

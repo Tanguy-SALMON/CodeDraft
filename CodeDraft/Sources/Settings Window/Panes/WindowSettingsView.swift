@@ -50,6 +50,7 @@ struct WindowSettingsView: View {
     @AppStorage(.pageGuideColumn) private var pageGuideColumn
     @AppStorage(.showsMinimap) private var showsMinimap
     @AppStorage(.minimapWidth) private var minimapWidth
+    @AppStorage(.minimapShowsTitles) private var minimapShowsTitles
     @AppStorage(.highlightCurrentLine) private var highlightCurrentLine
     @AppStorage(.restoreLastPosition) private var restoreLastPosition
     
@@ -185,6 +186,10 @@ struct WindowSettingsView: View {
                             .accessibilityLabel(String(localized: "Minimap width", table: "WindowSettings"))
                             .disabled(!self.showsMinimap)
                     }
+                    Toggle(String(localized: "Show titles in minimap", table: "WindowSettings"), isOn: $minimapShowsTitles)
+                        .controlSize(.small)
+                        .padding(.leading, 20)
+                        .disabled(!self.showsMinimap)
                 }
             }
 

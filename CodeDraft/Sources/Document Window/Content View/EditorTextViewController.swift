@@ -34,6 +34,7 @@ import Invisible
 import LineEnding
 import StringUtils
 import SyntaxFormat
+import SyntaxParsers
 import TextClipping
 import TextEditing
 import TextFind
@@ -177,6 +178,8 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 .assign(to: \.minimapWidth, on: self.minimapView),
             defaults.publisher(for: .minimapRendersText, initial: true)
                 .assign(to: \.rendersText, on: self.minimapView),
+            defaults.publisher(for: .minimapShowsTitles, initial: true)
+                .assign(to: \.showsTitles, on: self.minimapView),
 
             defaults.publisher(for: .overscrollRate, initial: true)
                 .assign(to: \.overscrollRate, on: self.textView),
@@ -272,6 +275,12 @@ final class EditorTextViewController: NSViewController, NSServicesMenuRequestor,
                 for await modeName in Observations({ document.mode }) {
                     let mode = ModeManager.shared.setting(for: modeName)
                     textView.applyMode(mode)
+                }
+            },
+            // feed parsed outline titles to the minimap's Xcode-style label overlay
+            Task { [minimapView, document] in
+                for await items in Observations({ document.syntaxController.outlineItems }) {
+                    minimapView.outlineItems = items
                 }
             },
         ]
