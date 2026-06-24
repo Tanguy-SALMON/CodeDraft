@@ -237,18 +237,9 @@ struct DraftSearchView: View {
     @State private var position = ScrollPosition(edge: .top)
     @Namespace private var selectionHighlight
 
-    /// Width of the panel in its slim (search-only / no-preview) state.
-    private static let slimWidth: CGFloat = 560
-
-    /// Width of the results column once the preview pane is showing.
-    private static let listColumnWidth: CGFloat = 420
-
-    /// Width of the preview pane itself.
-    private static let previewColumnWidth: CGFloat = 620
-
-    /// Fixed height of the panel while the preview pane is visible, so the list and the preview
-    /// both get comfortable room regardless of how many results there are.
-    private static let expandedHeight: CGFloat = 560
+    /// Fixed width of the results column once the preview pane is showing (the preview pane fills
+    /// the remaining window width). The window size itself is owned by `DraftSearchWindowController`.
+    private static let listColumnWidth: CGFloat = 460
 
 
     // MARK: Body
@@ -258,59 +249,26 @@ struct DraftSearchView: View {
         HStack(spacing: 0) {
 
             // ── Left column: search field + results list ──────────────────────
-            VStack(spacing: 0) {
-                self.searchField
-
-                switch self.model.phase {
-                    case .recents:
-                        self.resultList(header: String(localized: "Recents", table: "DraftSearch"))
-                    case .results:
-                        self.resultList(header: nil)
-                    case .searching:
-                        self.placeholderSection {
-                            DraftPlaceholderView(title: Text("Searching…", tableName: "DraftSearch")) {
-                                ProgressView()
-                                    .controlSize(.small)
-                            }
-                        }
-                    case .noResults:
-                        self.placeholderSection {
-                            DraftPlaceholderView(
-                                title: Text("No Results", tableName: "DraftSearch"),
-                                caption: Text("No drafts match “\(self.model.input)”.", tableName: "DraftSearch")
-                            ) {
-                                Image(systemName: "magnifyingglass")
-                            }
-                        }
-                    case .emptyArchive:
-                        self.placeholderSection {
-                            DraftPlaceholderView(
-                                title: Text("No Drafts Yet", tableName: "DraftSearch"),
-                                caption: Text("Documents are archived here automatically when you close them.",
-                                              tableName: "DraftSearch")
-                            ) {
-                                Image(systemName: "tray")
-                            }
-                        }
-                }
-            }
-            .frame(width: self.model.showPreview ? Self.listColumnWidth : Self.slimWidth)
-
-            // ── Right column: live preview pane ───────────────────────────────
+            // Fixed width beside the preview; fills the whole window when there's no preview.
             if self.model.showPreview {
-                Divider()
-                    .transition(.opacity)
+                self.searchColumn
+                    .frame(width: Self.listColumnWidth)
+                    .frame(maxHeight: .infinity)
 
+                Divider()
+
+                // ── Right column: live preview pane (fills the rest of the window) ──
                 self.previewPane
-                    .frame(width: Self.previewColumnWidth)
-                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+            } else {
+                self.searchColumn
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        // Fixed, roomy height while previewing; otherwise hug the content.
-        .frame(height: self.model.showPreview ? Self.expandedHeight : nil)
-        // Panel height expands/collapses with a soft spring when the content area changes.
-        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: self.model.phase)
-        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: self.model.results)
+        // The SwiftUI content fills the window; the window size is driven explicitly by the
+        // window controller (compact when search-only, large while previewing).
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Preview pane slides in/out as results appear or disappear.
         .animation(.spring(response: 0.36, dampingFraction: 0.84), value: self.model.showPreview)
         .onChange(of: self.model.input) {
@@ -334,6 +292,48 @@ struct DraftSearchView: View {
 
 
     // MARK: Subviews
+
+    /// The left column: the search field above the results list / placeholder for the current phase.
+    @ViewBuilder private var searchColumn: some View {
+
+        VStack(spacing: 0) {
+            self.searchField
+
+            switch self.model.phase {
+                case .recents:
+                    self.resultList(header: String(localized: "Recents", table: "DraftSearch"))
+                case .results:
+                    self.resultList(header: nil)
+                case .searching:
+                    self.placeholderSection {
+                        DraftPlaceholderView(title: Text("Searching…", tableName: "DraftSearch")) {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
+                case .noResults:
+                    self.placeholderSection {
+                        DraftPlaceholderView(
+                            title: Text("No Results", tableName: "DraftSearch"),
+                            caption: Text("No drafts match “\(self.model.input)”.", tableName: "DraftSearch")
+                        ) {
+                            Image(systemName: "magnifyingglass")
+                        }
+                    }
+                case .emptyArchive:
+                    self.placeholderSection {
+                        DraftPlaceholderView(
+                            title: Text("No Drafts Yet", tableName: "DraftSearch"),
+                            caption: Text("Documents are archived here automatically when you close them.",
+                                          tableName: "DraftSearch")
+                        ) {
+                            Image(systemName: "tray")
+                        }
+                    }
+            }
+        }
+    }
+
 
     /// The Spotlight-style query field row.
     private var searchField: some View {
@@ -398,10 +398,8 @@ struct DraftSearchView: View {
         }
         .scrollPosition($position)
         .contentMargins(.vertical, 10, for: .scrollContent)
-        // While previewing, fill the fixed panel height (list scrolls); otherwise hug the
-        // content up to a cap so the slim search panel stays compact.
-        .frame(maxHeight: self.model.showPreview ? .infinity : 460)
-        .fixedSize(horizontal: false, vertical: !self.model.showPreview)
+        // Fill the column height (the list scrolls); the window size is fixed by the controller.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .transition(.opacity.combined(with: .move(edge: .top)))
 
         self.footer

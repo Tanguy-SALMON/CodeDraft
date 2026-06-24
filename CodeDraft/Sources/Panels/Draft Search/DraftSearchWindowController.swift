@@ -40,6 +40,13 @@ final class DraftSearchWindowController: NSWindowController {
 
     private let model = DraftSearchView.Model()
 
+    /// Panel size when only the search box + results list are shown (no preview).
+    private static let compactSize = NSSize(width: 680, height: 460)
+
+    /// Panel size once a draft is being previewed — large enough to read the list and the
+    /// preview comfortably. Clamped to the visible screen at apply time.
+    private static let previewSize = NSSize(width: 1320, height: 880)
+
 
     // MARK: Lifecycle
 
@@ -48,10 +55,6 @@ final class DraftSearchWindowController: NSWindowController {
         let panel = DraftSearchPanel(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         let hostingView = NSHostingView(rootView: DraftSearchView(model: self.model, parent: panel))
         hostingView.safeAreaRegions = []
-
-        // Allow the hosting view to resize the panel automatically as SwiftUI layout changes.
-        // This is what drives the slim → wide width transition when the preview pane appears.
-        hostingView.sizingOptions = .intrinsicContentSize
 
         panel.contentView = hostingView
         panel.title = String(localized: "Draft Pocket", table: "DraftSearch")  // for VoiceOver
@@ -68,10 +71,12 @@ final class DraftSearchWindowController: NSWindowController {
         // Clear background to expose the glass effect
         panel.backgroundColor = .clear
 
-        panel.setContentSize(hostingView.intrinsicContentSize)
+        panel.setContentSize(Self.compactSize)
         panel.center()
 
         super.init(window: panel)
+
+        self.observePreviewState()
     }
 
 
@@ -87,9 +92,54 @@ final class DraftSearchWindowController: NSWindowController {
         // so the panel always opens fresh and immediately useful.
         if self.window?.isVisible != true {
             self.model.activate()
+            self.applyPanelSize(animated: false)
         }
 
         super.showWindow(sender)
+    }
+
+
+    // MARK: Private Methods
+
+    /// Re-arms an observation that resizes the panel whenever the preview appears or disappears.
+    private func observePreviewState() {
+
+        withObservationTracking {
+            _ = self.model.showPreview
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.applyPanelSize(animated: true)
+                self.observePreviewState()
+            }
+        }
+    }
+
+
+    /// Sizes the panel to compact (search only) or preview (large) state, clamped to the visible
+    /// screen and re-centered on its current center so it grows/shrinks symmetrically.
+    @MainActor private func applyPanelSize(animated: Bool) {
+
+        guard let panel = self.window else { return }
+
+        var size = self.model.showPreview ? Self.previewSize : Self.compactSize
+        if let visible = (panel.screen ?? NSScreen.main)?.visibleFrame {
+            size.width = min(size.width, visible.width * 0.94)
+            size.height = min(size.height, visible.height * 0.94)
+        }
+
+        let contentRect = NSRect(origin: .zero, size: size)
+        var newFrame = panel.frameRect(forContentRect: contentRect)
+        let center = NSPoint(x: panel.frame.midX, y: panel.frame.midY)
+        newFrame.origin = NSPoint(x: center.x - newFrame.width / 2, y: center.y - newFrame.height / 2)
+
+        // Keep fully on screen.
+        if let visible = (panel.screen ?? NSScreen.main)?.visibleFrame {
+            newFrame.origin.x = min(max(newFrame.origin.x, visible.minX), visible.maxX - newFrame.width)
+            newFrame.origin.y = min(max(newFrame.origin.y, visible.minY), visible.maxY - newFrame.height)
+        }
+
+        panel.setFrame(newFrame, display: true, animate: animated)
     }
 }
 
@@ -97,33 +147,6 @@ final class DraftSearchWindowController: NSWindowController {
 // MARK: - Private Panel Subclass
 
 private final class DraftSearchPanel: NSPanel {
-
-    /// Keeps the panel's center fixed when its content size changes.
-    ///
-    /// The panel auto-resizes (via the hosting view's `intrinsicContentSize`) when the preview
-    /// pane appears or the result list grows. Without this, AppKit anchors the bottom-left and
-    /// the panel expands up-and-to-the-right — pushing the preview outside the visible panel and
-    /// potentially off-screen. Re-anchoring to the current center makes it grow symmetrically,
-    /// and clamping to the visible frame keeps it fully on screen.
-    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-
-        guard self.isVisible, frameRect.size != self.frame.size else {
-            return super.setFrame(frameRect, display: flag)
-        }
-
-        let center = NSPoint(x: self.frame.midX, y: self.frame.midY)
-        var newFrame = frameRect
-        newFrame.origin.x = center.x - newFrame.width / 2
-        newFrame.origin.y = center.y - newFrame.height / 2
-
-        if let visible = (self.screen ?? NSScreen.main)?.visibleFrame {
-            newFrame.origin.x = min(max(newFrame.origin.x, visible.minX), visible.maxX - newFrame.width)
-            newFrame.origin.y = min(max(newFrame.origin.y, visible.minY), visible.maxY - newFrame.height)
-        }
-
-        super.setFrame(newFrame, display: flag)
-    }
-
 
     override func cancelOperation(_ sender: Any?) {
 
