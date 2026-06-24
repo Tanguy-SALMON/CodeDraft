@@ -285,14 +285,9 @@ struct DraftSearchView: View {
             self.position.scrollTo(id: newValue)
             self.model.loadPreview()
         }
-        // Fallback arrow-key handling for when focus leaves the search field;
-        // while the field is focused, its field editor forwards the same commands.
-        .onKeyPress(.upArrow) {
-            self.model.moveSelection(down: false) ? .handled : .ignored
-        }
-        .onKeyPress(.downArrow) {
-            self.model.moveSelection(down: true) ? .handled : .ignored
-        }
+        // ↑/↓ list navigation is handled by DraftSearchWindowController's local key monitor,
+        // which works regardless of which view holds first-responder (the field editor's
+        // doCommandBy bridge did not reliably forward moveUp:/moveDown: for this panel).
         .glassEffect(in: .rect)
         .themeAccentTint()
     }
@@ -353,8 +348,6 @@ struct DraftSearchView: View {
                 text: $model.input
             )
             .onSubmit(self.open)
-            .onMoveUp { self.model.moveSelection(down: false) }
-            .onMoveDown { self.model.moveSelection(down: true) }
             .fontWeight(.light)
             .textFieldStyle(.plain)
             .accessibilityAddTraits(.isSearchField)

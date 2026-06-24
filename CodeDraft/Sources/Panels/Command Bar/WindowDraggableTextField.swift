@@ -109,6 +109,8 @@ struct WindowDraggableTextField: NSViewRepresentable {
 
             // Forward navigation commands from the field editor (which owns key events
             // while the field is focused) so list selection can react to arrow keys.
+            // NOTE: ↑/↓ are handled more reliably by DraftSearchWindowController's key monitor;
+            // this remains for Return (submit) and any host that focuses the field directly.
             switch commandSelector {
                 case #selector(NSTextView.insertNewline):
                     self.onSubmit()

@@ -40,6 +40,9 @@ final class DraftSearchWindowController: NSWindowController {
 
     private let model = DraftSearchView.Model()
 
+    /// Local key monitor that drives ↑/↓ list navigation while the panel is key.
+    private var keyNavigationMonitor: Any?
+
     /// Panel size when only the search box + results list are shown (no preview).
     private static let compactSize = NSSize(width: 680, height: 460)
 
@@ -77,6 +80,7 @@ final class DraftSearchWindowController: NSWindowController {
         super.init(window: panel)
 
         self.observePreviewState()
+        self.installKeyNavigationMonitor()
     }
 
 
@@ -109,6 +113,31 @@ final class DraftSearchWindowController: NSWindowController {
 
 
     // MARK: Private Methods
+
+    /// Installs a process-local key monitor so **↑/↓ navigate the result list** whenever the panel
+    /// is key — independent of which view holds first responder. The earlier approach relied on the
+    /// search field's field-editor forwarding `moveUp:`/`moveDown:` through
+    /// `control(_:textView:doCommandBy:)`, which did not fire reliably for this custom field editor,
+    /// so arrow keys appeared dead. A local monitor sees the key event before the responder chain and
+    /// is the standard pattern for Spotlight-style panels.
+    private func installKeyNavigationMonitor() {
+
+        self.keyNavigationMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, let panel = self.window, panel.isKeyWindow, event.window === panel else { return event }
+
+            switch event.keyCode {
+                case 125:  // ↓
+                    _ = self.model.moveSelection(down: true)
+                    return nil
+                case 126:  // ↑
+                    _ = self.model.moveSelection(down: false)
+                    return nil
+                default:
+                    return event
+            }
+        }
+    }
+
 
     /// Re-arms an observation that resizes the panel whenever the preview appears or disappears.
     private func observePreviewState() {
