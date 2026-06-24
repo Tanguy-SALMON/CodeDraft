@@ -173,12 +173,19 @@ struct DraftSearchView: View {
         /// - Returns: Whether the move was performed.
         func moveSelection(down: Bool) -> Bool {
 
-            guard
-                let index = self.results.firstIndex(where: { $0.id == self.selection }),
-                let next = self.results[safe: index + (down ? 1 : -1)]
-            else { return false }
+            let count = self.results.count
+            guard count > 0 else { return false }
 
-            self.selection = next.id
+            // No current selection yet (e.g. the very first arrow press): start at the top
+            // when going down, the bottom when going up.
+            guard let index = self.results.firstIndex(where: { $0.id == self.selection }) else {
+                self.selection = down ? self.results.first?.id : self.results.last?.id
+                return true
+            }
+
+            // Wrap around the ends so you can cycle through every draft with one key.
+            let next = ((index + (down ? 1 : -1)) % count + count) % count
+            self.selection = self.results[next].id
             return true
         }
 

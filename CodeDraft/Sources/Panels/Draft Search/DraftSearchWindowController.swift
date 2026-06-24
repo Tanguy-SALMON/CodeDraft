@@ -96,6 +96,15 @@ final class DraftSearchWindowController: NSWindowController {
         }
 
         super.showWindow(sender)
+
+        // Make the search field the first responder so typing and — crucially — arrow-key
+        // navigation work the instant the panel appears. The field forwards ↑/↓/↩ to the list
+        // via its field editor, so it must own the keyboard. Hop one runloop so the SwiftUI
+        // hosting view has built its text field.
+        DispatchQueue.main.async { [weak self] in
+            guard let panel = self?.window, let field = panel.contentView?.firstDescendantTextField else { return }
+            panel.makeFirstResponder(field)
+        }
     }
 
 
@@ -160,5 +169,22 @@ private final class DraftSearchPanel: NSPanel {
         super.resignKey()
 
         self.close()
+    }
+}
+
+
+// MARK: -
+
+private extension NSView {
+
+    /// The first `NSTextField` found in the receiver's subtree, depth-first.
+    var firstDescendantTextField: NSTextField? {
+
+        if let field = self as? NSTextField { return field }
+
+        for subview in self.subviews {
+            if let field = subview.firstDescendantTextField { return field }
+        }
+        return nil
     }
 }
