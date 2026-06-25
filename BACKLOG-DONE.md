@@ -1,5 +1,8 @@
 # Done
 
+## Always-on menu-bar icon (PRP #36)
+The status-bar icon now stays even after you quit, and CodeDraft runs as a quiet menu-bar agent. A `keepInMenuBar` setting (default ON, **General** settings) drives both staying-after-close and **launch at login** (`SMAppService.mainApp` register/unregister). The status menu splits quit into **Close CodeDraft** (closes windows, keeps the icon) vs **Quit CodeDraft Completely**; ⌘Q keeps the icon when on, quits for real when off. When the last window closes, the app switches to `.accessory` (Dock icon drops, true menu-bar utility) and back to `.regular` when a window opens — so drag-and-drop open + one-click history/Favorites are always reachable. Quiet login is covered by the existing **"When nothing else is open: Do Nothing"** option. Files: `AppDelegate.swift` (quit flow, `syncLoginItem`, `updateActivationPolicy`, two-tier quit menu), `GeneralSettingsView.swift`, defaults. Path A (main app as agent) — a separate LSUIElement helper was weighed and deferred (idle-memory only). ON path runtime-verified (stays alive window-less, accessory flip, reopen).
+
 ## Autosave on focus loss
 Editing a file then clicking away now **writes it to disk immediately** instead of waiting up to the 5 s periodic `autosavingDelay`. `DocumentWindowController.windowDidResignKey` forces `document.autosave()` when there are unsaved changes (untitled scratch is skipped — covered by its own draft-archive timer). The **"— Edited"** title marker is intentionally kept (standard macOS Auto-Save behavior). Verified live: typing alone doesn't save; blur writes within 1.5 s and the edit lands on disk. Files: `DocumentWindowController.swift`.
 > commit: `8832ebc`
