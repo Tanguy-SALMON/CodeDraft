@@ -1,5 +1,8 @@
 # Done
 
+## Favorite folders/projects (PRP #12 follow-up)
+Favorites can now pin **folders/projects**, not just single files. An **Add Folder…** item in the status-menu Favorites section opens a directory picker (multi-select); pinned folders open in **project mode** — `openFavorite` already routes through `NSDocumentController.openDocument`, which opens a directory as a `DirectoryDocument`. Favorites show a **folder.fill vs doc.fill** icon (`FavoriteFile.isDirectory` / `symbolName`). Storage is unchanged — `FavoritesManager` bookmarks any URL. Files: `AppDelegate.swift` (`addFolderToFavorites`, menu item + icon), `FavoritesManager.swift`.
+
 ## Always-on menu-bar icon (PRP #36)
 The status-bar icon now stays even after you quit, and CodeDraft runs as a quiet menu-bar agent. A `keepInMenuBar` setting (default ON, **General** settings) drives both staying-after-close and **launch at login** (`SMAppService.mainApp` register/unregister). The status menu splits quit into **Close CodeDraft** (closes windows, keeps the icon) vs **Quit CodeDraft Completely**; ⌘Q keeps the icon when on, quits for real when off. When the last window closes, the app switches to `.accessory` (Dock icon drops, true menu-bar utility) and back to `.regular` when a window opens — so drag-and-drop open + one-click history/Favorites are always reachable. Quiet login is covered by the existing **"When nothing else is open: Do Nothing"** option. Files: `AppDelegate.swift` (quit flow, `syncLoginItem`, `updateActivationPolicy`, two-tier quit menu), `GeneralSettingsView.swift`, defaults. Path A (main app as agent) — a separate LSUIElement helper was weighed and deferred (idle-memory only). ON path runtime-verified (stays alive window-less, accessory flip, reopen).
 

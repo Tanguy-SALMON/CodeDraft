@@ -16,9 +16,6 @@ The coarse direction; the detailed, actionable items live below.
 ## AI Chat — make chat history selectable & copyable (PRP #20 follow-up)
 Right now you **can't select or copy anything from the AI chat transcript** — not a line, not a code block, not a snippet of a past reply. This is very annoying: you ask Claude for code or a command and then can't lift it out. Make the message history selectable text: drag-select across messages, ⌘C to copy, and a per-message / per-code-block **Copy** button (hover affordance) for one-click grab. Should cover both the user's prompts and Claude's replies, preserving code formatting on copy.
 
-## Favorite a project — pin folders/projects, not just files (PRP #12 follow-up)
-Favorites (PRP #12, ⌘⇧B menu-bar popover) currently only pins **single files** — there's no way to favorite a **project** (a folder, or an unpacked archive/`.app` opened in project mode). Add it: let the user pin a folder/project to the menu-bar Favorites so one click reopens the whole tree in project mode. Needs a way to distinguish file vs project favorites in the popover (icon/section), persist the folder path, and reopen it as a `DirectoryDocument`.
-
 ## Draft Smart Search — live weight-tuning debug overlay (PRP #26 follow-up)
 PRP #26's ranking is a **weighted ensemble**: a handful of magic numbers decide how results are ordered — the signal weights (exact 1.0 / prefix 0.9 / stem 0.8 / trigram 0.7), the **trigram gate** (0.5 — below it a trigram hit doesn't count), the **score floor** (0.45 — below it a draft is dropped as "no match"), the **title boost** (×1.15) and the **exact-phrase bonus** (+0.2). Good defaults are shipped, but the *right* values only reveal themselves against a real archive, and re-building the app to try each number is far too slow a loop.
 
@@ -87,3 +84,11 @@ Global code quality and UX review. Remove rough edges, tighten interactions, pol
 
 When I compile, I still have some refernece to the forked  projet corEditor:
 CompileSwift normal arm64 (in target 'CotEditor' from project 'CodeDraft')
+
+
+Please add in home page:
+The need add the history:
+I neded 2 things:
+- Open what ever the file: There is aevry time a way to read a zip (just unzip it)m, a binay (just display the binary), r what ever the file. There is every time a way. Just drag oand drop the file in the top bar icon: It will be every me opened
+
+- Save what ever I write: A piece of code (Cherry on the cake, you can run it), credential, command line, email draft, comment, or what ever I write, I wanted a automatic way to save every thing, and a easy way to find them back (Very advanced search feature has been implemented)
