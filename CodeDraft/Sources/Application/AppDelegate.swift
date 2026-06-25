@@ -182,7 +182,7 @@ extension Logger {
         Metrics.logLaunch()
         self.setupStatusItem()
         self.refreshDraftHistory()
-        self.registerLoginItem()
+        self.syncLoginItem()
         KeyBindingManager.shared.applyShortcutsToMainMenu()
         RunnerConfig.seedStarterRunnersIfNeeded()
         self.pluginManager.discover()
@@ -210,6 +210,17 @@ extension Logger {
             }
         }
 
+        // Drop the Dock icon while running window-less as a menu-bar agent, and restore it when a
+        // real window appears (PRP 36). React to any window becoming main / closing.
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateActivationPolicy() }
+        }
+        center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
+            // settle on the next hop, once the closing window has actually left `NSApp.windows`.
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateActivationPolicy() } }
+        }
+
         NSTouchBar.isAutomaticCustomizeTouchBarMenuItemEnabled = true
 
         let lastVersion = UserDefaults.standard[.lastVersion].flatMap(Int.init)
@@ -220,6 +231,10 @@ extension Logger {
         if lastVersion == nil || Int(thisVersion)! > lastVersion! {
             UserDefaults.standard[.lastVersion] = thisVersion
         }
+
+        // Settle the Dock-icon visibility once the on-launch action has had a chance to open
+        // (or not, e.g. "Do Nothing") a window — a window-less launch becomes a quiet menu-bar agent.
+        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.updateActivationPolicy() } }
     }
 
 
@@ -233,9 +248,12 @@ extension Logger {
             document.persistLastPositionIfNeeded()
         }
 
-        guard self.allowTermination || self.isSystemTermination else {
-            // Cmd+Q → close windows, stay alive with the status bar icon
+        // Real quit only when explicitly requested ("Quit Completely" → `allowTermination`), on a
+        // system logout/shutdown, or when the always-on menu-bar mode is off. Otherwise ⌘Q just
+        // closes the windows and CodeDraft stays in the menu bar (PRP 36).
+        guard self.allowTermination || self.isSystemTermination || !UserDefaults.standard[.keepInMenuBar] else {
             NSApp.windows.forEach { $0.close() }
+            self.updateActivationPolicy()
             return .terminateCancel
         }
         return .terminateNow
@@ -277,11 +295,61 @@ extension Logger {
     }
 
 
-    /// Terminates the app for real (called only from the status bar "Quit" item).
+    /// Terminates the app for real (the status-bar "Quit Completely" item).
     @objc private func forceQuit() {
 
         self.allowTermination = true
         NSApp.terminate(nil)
+    }
+
+
+    /// The everyday quit (status-bar primary item): close the windows but keep CodeDraft in the
+    /// menu bar when the always-on mode is on; otherwise quit for real (PRP 36).
+    @objc private func requestQuit() {
+
+        if UserDefaults.standard[.keepInMenuBar] {
+            for case let document as Document in NSDocumentController.shared.documents {
+                document.persistLastPositionIfNeeded()
+            }
+            NSApp.windows.forEach { $0.close() }
+            self.updateActivationPolicy()
+        } else {
+            self.forceQuit()
+        }
+    }
+
+
+    /// Re-applies the always-on menu-bar choice — login-item registration + Dock-icon policy.
+    /// Call after the `keepInMenuBar` setting changes (PRP 36).
+    func applyMenuBarPreference() {
+
+        self.syncLoginItem()
+        self.updateActivationPolicy()
+    }
+
+
+    /// Drops the Dock icon when CodeDraft runs window-less as a menu-bar agent, and restores it
+    /// when a real window is on screen. Always `.regular` when the always-on mode is off (PRP 36).
+    private func updateActivationPolicy() {
+
+        let policy: NSApplication.ActivationPolicy =
+            (UserDefaults.standard[.keepInMenuBar] && !self.hasVisibleStandardWindow) ? .accessory : .regular
+
+        guard NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+
+        // Coming back from accessory needs an explicit activation to front the new window.
+        if policy == .regular {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+
+    /// Whether any ordinary on-screen window (document, settings, …) is visible. The status item's
+    /// transient menu, floating panels, and off-screen windows don't count.
+    private var hasVisibleStandardWindow: Bool {
+
+        NSApp.windows.contains { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }
     }
 
 
@@ -874,8 +942,23 @@ extension Logger {
                                         action: #selector(self.showSettingsWindow), keyEquivalent: "")
         settingsItem.target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: String(localized: "Quit CodeDraft", table: "MainMenu"),
-                     action: #selector(self.forceQuit), keyEquivalent: "")
+
+        // When the always-on menu-bar mode is on, the primary action just closes the editor and
+        // keeps the icon; a secondary item quits for real. Off → a single plain Quit (PRP 36).
+        if UserDefaults.standard[.keepInMenuBar] {
+            let closeItem = menu.addItem(withTitle: String(localized: "Close CodeDraft", table: "MainMenu"),
+                                         action: #selector(self.requestQuit), keyEquivalent: "")
+            closeItem.target = self
+            closeItem.toolTip = String(localized: "Close the windows but keep CodeDraft in the menu bar.",
+                                       table: "MainMenu")
+            let quitItem = menu.addItem(withTitle: String(localized: "Quit CodeDraft Completely", table: "MainMenu"),
+                                        action: #selector(self.forceQuit), keyEquivalent: "")
+            quitItem.target = self
+        } else {
+            let quitItem = menu.addItem(withTitle: String(localized: "Quit CodeDraft", table: "MainMenu"),
+                                        action: #selector(self.forceQuit), keyEquivalent: "")
+            quitItem.target = self
+        }
     }
 
 
@@ -985,14 +1068,20 @@ extension Logger {
     }
 
 
-    /// Registers the app as a login item on first launch (once).
-    private func registerLoginItem() {
+    /// Registers (or unregisters) the app as a login item to match the `keepInMenuBar` setting —
+    /// staying in the menu bar and relaunching at login are one user choice (PRP 36). Idempotent.
+    private func syncLoginItem() {
 
-        let key = "didRegisterLoginItem"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-
-        UserDefaults.standard.set(true, forKey: key)
-        try? SMAppService.mainApp.register()
+        do {
+            let isEnabled = SMAppService.mainApp.status == .enabled
+            if UserDefaults.standard[.keepInMenuBar] {
+                if !isEnabled { try SMAppService.mainApp.register() }
+            } else if isEnabled {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            Logger.app.error("login item sync failed: \(error.localizedDescription)")
+        }
     }
 
 

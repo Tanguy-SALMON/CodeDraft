@@ -35,6 +35,7 @@ struct GeneralSettingsView: View {
     
     @AppStorage(.quitAlwaysKeepsWindows) private var quitAlwaysKeepsWindows: Bool
     @AppStorage(.noDocumentOnLaunchOption) private var noDocumentOnLaunchOption: NoDocumentOnLaunchOption
+    @AppStorage(.keepInMenuBar) private var keepInMenuBar: Bool
     
     @AppStorage(.enablesAutosaveInPlace) private var enablesAutosaveInPlace: Bool
     @AppStorage(.documentConflictOption) private var documentConflictOption: DocumentConflictOption
@@ -88,6 +89,25 @@ struct GeneralSettingsView: View {
                 }
             }
             
+            GridRow {
+                Text("Menu bar:", tableName: "GeneralSettings")
+                    .gridColumnAlignment(.trailing)
+
+                VStack(alignment: .leading) {
+                    Toggle(String(localized: "Keep CodeDraft in the menu bar after closing", table: "GeneralSettings"), isOn: $keepInMenuBar)
+                        .onChange(of: self.keepInMenuBar) {
+                            (NSApp.delegate as? AppDelegate)?.applyMenuBarPreference()
+                        }
+
+                    Text("Stays in the menu bar and launches at login, so you can drop a file on the icon to open it and reach recent files and Favorites any time. Turn off to quit completely on ⌘Q.", tableName: "GeneralSettings")
+                        .foregroundStyle(.secondary)
+                        .controlSize(.small)
+                        .lineLimit(10)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 2)
+                }
+            }
+
             GridRow {
                 Text("Document save:", tableName: "GeneralSettings")
                     .gridColumnAlignment(.trailing)

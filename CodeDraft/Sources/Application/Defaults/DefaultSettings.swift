@@ -36,6 +36,7 @@ struct DefaultSettings {
             // General
             .quitAlwaysKeepsWindows: true,
             .noDocumentOnLaunchOption: NoDocumentOnLaunchOption.untitledDocument.rawValue,
+            .keepInMenuBar: true,
             .enablesAutosaveInPlace: true,
             .documentConflictOption: DocumentConflictOption.revert.rawValue,
             .suppressesInconsistentLineEndingAlert: false,
