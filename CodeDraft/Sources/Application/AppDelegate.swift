@@ -822,9 +822,9 @@ extension Logger {
                 item.target = self
                 item.representedObject = favorite.url
                 item.toolTip = favorite.url.path
-                if let docImage = NSImage(systemSymbolName: "doc.fill", accessibilityDescription: nil) {
+                if let symbol = NSImage(systemSymbolName: favorite.symbolName, accessibilityDescription: nil) {
                     let config = NSImage.SymbolConfiguration(paletteColors: [.tertiaryLabelColor])
-                    item.image = docImage.withSymbolConfiguration(config)
+                    item.image = symbol.withSymbolConfiguration(config)
                 }
                 menu.addItem(item)
             }
@@ -841,6 +841,13 @@ extension Logger {
         let hasFrontmostFileURL = (NSDocumentController.shared.currentDocument as? Document)?.fileURL != nil
         addItem.isEnabled = hasFrontmostFileURL
         menu.addItem(addItem)
+
+        let addFolderItem = menu.addItem(withTitle: String(localized: "Add Folder…", table: "MainMenu"),
+                                         action: #selector(self.addFolderToFavorites(_:)), keyEquivalent: "")
+        addFolderItem.target = self
+        if let folderImage = NSImage(systemSymbolName: "folder.badge.plus", accessibilityDescription: nil) {
+            addFolderItem.image = folderImage
+        }
         // ── End Favorites section ──────────────────────────────────────────
 
         // ── Plugins section (PRP 32) ───────────────────────────────────────
@@ -1013,6 +1020,27 @@ extension Logger {
               let fileURL = document.fileURL else { return }
 
         FavoritesManager.shared.add(url: fileURL)
+    }
+
+
+    /// Prompts for a folder (or folders) and pins it to favorites — one click reopens the whole
+    /// tree in project mode (a folder favorite opens as a `DirectoryDocument`).
+    @objc func addFolderToFavorites(_ sender: Any?) {
+
+        NSApp.activate(ignoringOtherApps: true)
+
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = String(localized: "Add", table: "MainMenu", comment: "button label to confirm adding folders to Favorites")
+        panel.message = String(localized: "Choose a folder to add to Favorites.", table: "MainMenu")
+
+        guard panel.runModal() == .OK else { return }
+
+        for url in panel.urls {
+            FavoritesManager.shared.add(url: url)
+        }
     }
 
 

@@ -34,6 +34,15 @@ struct FavoriteFile: Codable, Identifiable {
     var id: URL { self.url }
     let url: URL
     var displayName: String { self.url.lastPathComponent }
+
+    /// Whether the favorite is a folder/project (opens in project mode) rather than a single file.
+    var isDirectory: Bool {
+
+        (try? self.url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? self.url.hasDirectoryPath
+    }
+
+    /// SF Symbol used to represent the favorite in menus.
+    var symbolName: String { self.isDirectory ? "folder.fill" : "doc.fill" }
 }
 
 
