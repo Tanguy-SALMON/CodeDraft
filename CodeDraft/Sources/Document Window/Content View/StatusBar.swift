@@ -28,8 +28,6 @@ import Combine
 import ControlUI
 import Defaults
 import DocumentFile
-import FileEncoding
-import LineEnding
 
 struct StatusBar: View {
     
@@ -66,14 +64,8 @@ struct StatusBar: View {
             }
             
             Spacer()
-            
-            if let document = self.model.document {
-                FileSizeView(size: document.fileAttributes?.size)
-            }
-            
-            if let document = self.model.document as? Document {
-                DocumentStatusBar(document: document)
-            }
+
+            IndentationPicker()
         }
         .onAppear {
             if self.showsStatusBar {
@@ -168,80 +160,38 @@ private struct NotEditableBadge: View {
 }
 
 
-private struct FileSizeView: View {
-    
-    var size: Int64?
-    
-    
-    var body: some View {
-        
-        LabeledContent(String(localized: "File size", table: "Document"),
-                       optional: self.size?.formatted(.byteCount(style: .file, spellsOutZero: false)))
-        .monospacedDigit()
-        .labelsVisibility(.hidden)
-        .help(String(localized: "File size", table: "Document", comment: "tooltip"))
-        .fixedSize()
-    }
-}
+private struct IndentationPicker: View {
+
+    /// `autoExpandTab == true` means indents are made of spaces; `false` means real tabs.
+    @AppStorage(.autoExpandTab) private var usesSpaces: Bool
+    @AppStorage(.tabWidth) private var tabWidth: Int
+
+    private static let widths = [2, 4, 8]
 
 
-private struct DocumentStatusBar: View {
-    
-    private var document: Document
-    
-    @State private var lineEnding: LineEnding
-    @State private var fileEncoding: FileEncoding
-    @State private var encodingManager: EncodingManager = .shared
-    
-    
-    init(document: Document) {
-        
-        self.document = document
-        self.lineEnding = document.lineEnding
-        self.fileEncoding = document.fileEncoding
-    }
-    
-    
     var body: some View {
-        
-        HStack(spacing: 4) {
-            Divider()
-            
-            Picker(String(localized: "Text Encoding", table: "Document"), selection: $fileEncoding) {
-                Section(String(localized: "Text Encoding", table: "Document")) {
-                    if !self.encodingManager.fileEncodings.contains(self.fileEncoding) {
-                        Text(self.fileEncoding.localizedName).tag(self.fileEncoding)
-                        Divider()
-                    }
-                    ForEach(self.encodingManager.fileEncodings.enumerated(), id: \.offset) { _, fileEncoding in
-                        if let fileEncoding {
-                            Text(fileEncoding.localizedName).tag(fileEncoding)
-                        } else {
-                            Divider()
-                        }
-                    }
+
+        Menu {
+            Picker(String(localized: "Indent Using", table: "Document", comment: "label for the indent-style picker"), selection: $usesSpaces) {
+                Text("Spaces", tableName: "Document", comment: "indent style").tag(true)
+                Text("Tabs", tableName: "Document", comment: "indent style").tag(false)
+            }
+            .pickerStyle(.inline)
+
+            Picker(String(localized: "Indent Width", table: "Document", comment: "label for the indent-width picker"), selection: $tabWidth) {
+                ForEach(Self.widths, id: \.self) { width in
+                    Text(width.formatted()).tag(width)
                 }
             }
-            .onChange(of: self.fileEncoding) { _, newValue in
-                self.document.askChangingEncoding(to: newValue) {
-                    self.fileEncoding = self.document.fileEncoding
-                }
-            }
-            .help(String(localized: "Text Encoding", table: "Document"))
-            .labelsVisibility(.hidden)
-            
-            Divider()
-            
-            LineEndingPicker(String(localized: "Line Endings", table: "Document"), selection: $lineEnding) { lineEnding in
-                self.document.changeLineEnding(to: lineEnding)
-            }
-            .disabled(!self.document.isEditable)
-            .help(String(localized: "Line Endings", table: "Document"))
-            .accessibilityLabel(String(localized: "Line Endings", table: "Document"))
-            .frame(width: 48)
+            .pickerStyle(.inline)
+        } label: {
+            Text("\(self.usesSpaces ? String(localized: "Spaces", table: "Document", comment: "indent style") : String(localized: "Tabs", table: "Document", comment: "indent style")) \(self.tabWidth.formatted())")
+                .monospacedDigit()
         }
-        .onChange(of: self.document.lineEnding) { _, newValue in self.lineEnding = newValue }
-        .onChange(of: self.document.fileEncoding) { _, newValue in self.fileEncoding = newValue }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help(String(localized: "Indentation — choose tabs or spaces and the indent width.", table: "Document", comment: "tooltip"))
+        .accessibilityLabel(String(localized: "Indentation", table: "Document", comment: "accessibility label"))
     }
 }
 
@@ -285,87 +235,6 @@ private struct EditorCountView: View {
             case .location: self.showsLocation
             case .line: self.showsLine
             case .column: self.showsColumn
-        }
-    }
-}
-
-
-private struct LineEndingPicker: NSViewRepresentable {
-    
-    typealias NSViewType = NSPopUpButton
-    
-    var label: String
-    @Binding var selection: LineEnding
-    var onSelect: (LineEnding) -> Void
-    
-    
-    init(_ label: String, selection: Binding<LineEnding>, onSelect: @escaping (LineEnding) -> Void) {
-        
-        self.label = label
-        self._selection = selection
-        self.onSelect = onSelect
-    }
-    
-    
-    func makeNSView(context: Context) -> NSPopUpButton {
-        
-        let menu = OptionalMenu(title: self.label)
-        menu.autoenablesItems = false
-        menu.items = [.sectionHeader(title: self.label)]
-        menu.items += LineEnding.allCases.map { lineEnding in
-            let item = NSMenuItem()
-            item.title = lineEnding.label
-            item.toolTip = lineEnding.description
-            item.action = #selector(Coordinator.didSelectItem)
-            item.target = context.coordinator
-            item.representedObject = lineEnding
-            item.isHidden = !lineEnding.isBasic
-            item.keyEquivalentModifierMask = lineEnding.isBasic ? [] : [.option]
-            
-            return item
-        }
-        
-        let popUpButton = NSPopUpButton()
-        popUpButton.menu = menu
-        popUpButton.isBordered = false
-        popUpButton.controlSize = .small
-        popUpButton.font = .menuFont(ofSize: NSFont.smallSystemFontSize)
-        
-        return popUpButton
-    }
-    
-    
-    func updateNSView(_ nsView: NSPopUpButton, context: Context) {
-        
-        let index = nsView.indexOfItem(withRepresentedObject: self.selection)
-        nsView.selectItem(at: index)
-        context.coordinator.onSelect = self.onSelect
-    }
-    
-    
-    func makeCoordinator() -> Coordinator {
-        
-        Coordinator(selection: $selection, onSelect: self.onSelect)
-    }
-    
-    
-    final class Coordinator: NSObject {
-        
-        @Binding private var selection: LineEnding
-        var onSelect: (LineEnding) -> Void
-        
-        
-        init(selection: Binding<LineEnding>, onSelect: @escaping (LineEnding) -> Void) {
-            
-            self._selection = selection
-            self.onSelect = onSelect
-        }
-        
-        
-        @objc func didSelectItem(_ sender: NSMenuItem) {
-            
-            self.selection = sender.representedObject as! LineEnding
-            self.onSelect(self.selection)
         }
     }
 }
