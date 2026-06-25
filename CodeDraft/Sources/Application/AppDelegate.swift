@@ -210,17 +210,6 @@ extension Logger {
             }
         }
 
-        // Drop the Dock icon while running window-less as a menu-bar agent, and restore it when a
-        // real window appears (PRP 36). React to any window becoming main / closing.
-        let center = NotificationCenter.default
-        center.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateActivationPolicy() }
-        }
-        center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] _ in
-            // settle on the next hop, once the closing window has actually left `NSApp.windows`.
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateActivationPolicy() } }
-        }
-
         NSTouchBar.isAutomaticCustomizeTouchBarMenuItemEnabled = true
 
         let lastVersion = UserDefaults.standard[.lastVersion].flatMap(Int.init)
@@ -231,10 +220,6 @@ extension Logger {
         if lastVersion == nil || Int(thisVersion)! > lastVersion! {
             UserDefaults.standard[.lastVersion] = thisVersion
         }
-
-        // Settle the Dock-icon visibility once the on-launch action has had a chance to open
-        // (or not, e.g. "Do Nothing") a window — a window-less launch becomes a quiet menu-bar agent.
-        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.updateActivationPolicy() } }
     }
 
 
@@ -253,7 +238,6 @@ extension Logger {
         // closes the windows and CodeDraft stays in the menu bar (PRP 36).
         guard self.allowTermination || self.isSystemTermination || !UserDefaults.standard[.keepInMenuBar] else {
             NSApp.windows.forEach { $0.close() }
-            self.updateActivationPolicy()
             return .terminateCancel
         }
         return .terminateNow
@@ -312,44 +296,17 @@ extension Logger {
                 document.persistLastPositionIfNeeded()
             }
             NSApp.windows.forEach { $0.close() }
-            self.updateActivationPolicy()
         } else {
             self.forceQuit()
         }
     }
 
 
-    /// Re-applies the always-on menu-bar choice — login-item registration + Dock-icon policy.
+    /// Re-applies the always-on menu-bar choice — login-item registration.
     /// Call after the `keepInMenuBar` setting changes (PRP 36).
     func applyMenuBarPreference() {
 
         self.syncLoginItem()
-        self.updateActivationPolicy()
-    }
-
-
-    /// Drops the Dock icon when CodeDraft runs window-less as a menu-bar agent, and restores it
-    /// when a real window is on screen. Always `.regular` when the always-on mode is off (PRP 36).
-    private func updateActivationPolicy() {
-
-        let policy: NSApplication.ActivationPolicy =
-            (UserDefaults.standard[.keepInMenuBar] && !self.hasVisibleStandardWindow) ? .accessory : .regular
-
-        guard NSApp.activationPolicy() != policy else { return }
-        NSApp.setActivationPolicy(policy)
-
-        // Coming back from accessory needs an explicit activation to front the new window.
-        if policy == .regular {
-            NSApp.activate(ignoringOtherApps: true)
-        }
-    }
-
-
-    /// Whether any ordinary on-screen window (document, settings, …) is visible. The status item's
-    /// transient menu, floating panels, and off-screen windows don't count.
-    private var hasVisibleStandardWindow: Bool {
-
-        NSApp.windows.contains { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }
     }
 
 
