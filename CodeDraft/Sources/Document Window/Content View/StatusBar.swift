@@ -28,6 +28,7 @@ import Combine
 import ControlUI
 import Defaults
 import DocumentFile
+import TextEditing
 
 struct StatusBar: View {
     
@@ -65,7 +66,7 @@ struct StatusBar: View {
             
             Spacer()
 
-            IndentationPicker()
+            IndentationPicker(document: self.model.document as? Document)
         }
         .onAppear {
             if self.showsStatusBar {
@@ -162,6 +163,8 @@ private struct NotEditableBadge: View {
 
 private struct IndentationPicker: View {
 
+    var document: Document?
+
     /// `autoExpandTab == true` means indents are made of spaces; `false` means real tabs.
     @AppStorage(.autoExpandTab) private var usesSpaces: Bool
     @AppStorage(.tabWidth) private var tabWidth: Int
@@ -172,13 +175,13 @@ private struct IndentationPicker: View {
     var body: some View {
 
         Menu {
-            Picker(String(localized: "Indent Using", table: "Document", comment: "label for the indent-style picker"), selection: $usesSpaces) {
+            Picker(String(localized: "Indent Using", table: "Document", comment: "label for the indent-style picker"), selection: self.styleSelection) {
                 Text("Spaces", tableName: "Document", comment: "indent style").tag(true)
                 Text("Tabs", tableName: "Document", comment: "indent style").tag(false)
             }
             .pickerStyle(.inline)
 
-            Picker(String(localized: "Indent Width", table: "Document", comment: "label for the indent-width picker"), selection: $tabWidth) {
+            Picker(String(localized: "Indent Width", table: "Document", comment: "label for the indent-width picker"), selection: self.widthSelection) {
                 ForEach(Self.widths, id: \.self) { width in
                     Text(width.formatted()).tag(width)
                 }
@@ -190,8 +193,39 @@ private struct IndentationPicker: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help(String(localized: "Indentation — choose tabs or spaces and the indent width.", table: "Document", comment: "tooltip"))
+        .help(String(localized: "Indentation — choose tabs or spaces and the indent width; the document reflows to match.", table: "Document", comment: "tooltip"))
         .accessibilityLabel(String(localized: "Indentation", table: "Document", comment: "accessibility label"))
+    }
+
+
+    /// A binding that reflows the document before persisting a style change.
+    private var styleSelection: Binding<Bool> {
+
+        Binding(get: { self.usesSpaces },
+                set: { self.apply(usesSpaces: $0, width: self.tabWidth) })
+    }
+
+
+    /// A binding that reflows the document before persisting a width change.
+    private var widthSelection: Binding<Int> {
+
+        Binding(get: { self.tabWidth },
+                set: { self.apply(usesSpaces: self.usesSpaces, width: $0) })
+    }
+
+
+    /// Reflows the current document's indentation, then persists the new preference.
+    ///
+    /// The reflow must run *before* the defaults change, because the text view reads its
+    /// current `tabWidth` as the source unit to measure existing indentation levels.
+    @MainActor private func apply(usesSpaces: Bool, width: Int) {
+
+        if let textView = self.document?.textView as? EditorTextView {
+            textView.reindentWholeDocument(to: usesSpaces ? .space : .tab, width: width)
+        }
+
+        self.usesSpaces = usesSpaces
+        self.tabWidth = width
     }
 }
 

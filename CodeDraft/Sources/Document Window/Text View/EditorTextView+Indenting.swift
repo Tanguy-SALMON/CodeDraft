@@ -24,6 +24,7 @@
 //
 
 import AppKit
+import StringUtils
 import TextEditing
 
 extension EditorTextView: Indenting {
@@ -146,6 +147,28 @@ extension Indenting {
     }
     
     
+    /// Reflows the indentation of the whole document to the given style and width.
+    ///
+    /// Reads the current ``tabWidth`` as the source unit, so changing the width actually
+    /// re-emits existing space indentation (e.g. 4-space → 2-space). Call this *before*
+    /// updating the tab-width default so the source unit is still the old value.
+    ///
+    /// - Parameters:
+    ///   - style: The target indentation style.
+    ///   - width: The number of spaces per indentation level after reflowing.
+    func reindentWholeDocument(to style: IndentStyle, width: Int) {
+
+        guard
+            self.tabWidth > 0,
+            let newString = self.string.reindenting(to: style, width: width, currentWidth: self.tabWidth)
+        else { return }
+
+        let context = EditingContext(strings: [newString], ranges: [self.string.nsRange])
+
+        self.edit(with: context, actionName: String(localized: "Change Indentation", table: "MainMenu"))
+    }
+
+
     /// Standardizes indentation of given ranges in the selected ranges.
     ///
     /// - Parameter style: The indentation style to change.

@@ -164,6 +164,39 @@ public extension String {
         
         return EditingContext(strings: replacementStrings, ranges: replacementRanges)
     }
+
+
+    /// Reflows the leading indentation of every line to the given style and width.
+    ///
+    /// Unlike ``convertIndentation(to:indentWidth:in:)`` (which only swaps tabs ⇄ spaces),
+    /// this also changes the *width* of existing space indentation: each indentation level —
+    /// measured against the current tab width — is re-emitted at the new unit, so a 4-space
+    /// file becomes a 2-space file. Any columns beyond whole levels (alignment spaces) are
+    /// preserved as spaces.
+    ///
+    /// - Parameters:
+    ///   - style: The target indentation style.
+    ///   - width: The number of spaces per indentation level after reflowing.
+    ///   - currentWidth: The tab width the document currently uses (the source unit).
+    /// - Returns: The reindented string, or `nil` if nothing changed.
+    func reindenting(to style: IndentStyle, width: Int, currentWidth: Int) -> String? {
+
+        assert(width > 0)
+        assert(currentWidth > 0)
+
+        guard !self.isEmpty else { return nil }
+
+        let unit = style.string(width: width)
+        let regex = (/^[ \t]++/).anchorsMatchLineEndings()
+        let result = self.replacing(regex) { match in
+            let columns = match.output.reduce(0) { $0 + ($1 == "\t" ? currentWidth : 1) }
+            let (level, extra) = columns.quotientAndRemainder(dividingBy: currentWidth)
+
+            return String(repeating: unit, count: level) + String(repeating: " ", count: extra)
+        }
+
+        return result != self ? result : nil
+    }
 }
 
 
