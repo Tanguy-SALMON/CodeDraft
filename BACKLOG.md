@@ -13,6 +13,9 @@ The coarse direction; the detailed, actionable items live below.
 - **Pack into an executable** — bundle a script + its runtime straight into a standalone executable, no external setup.
 - **Better static checkers per language** — built-in linting / static analysis that adapts to the file's language.
 
+## Title-bar rename — change the file extension freely (PRP #18)
+Renaming via the title-bar popover won't let you change the **extension**: `filter.txt` → `filter.json` becomes `filter.json.txt` because AppKit re-appends the document type's canonical extension (the type resolves to a dynamic UTType that falls back to `.txt`). Let the user type any name, extension included, so a plain-text editor treats every file as text regardless of extension; the chosen extension should then drive the syntax (via `synchronizeFileType` / `SyntaxManager.settingName`). First attempt: override `Document.fileNameExtension(forType:saveOperation:)` to return `nil` (no canonical extension to enforce). If macOS ignores `nil` there, fall back to a **custom rename** — intercept the move and write exactly what was typed (the core of PRP #18). Watch the edge case: a name with no extension should save literally (e.g. `filter`), not force `.txt`.
+
 ## AI Chat — make chat history selectable & copyable (PRP #20 follow-up)
 Right now you **can't select or copy anything from the AI chat transcript** — not a line, not a code block, not a snippet of a past reply. This is very annoying: you ask Claude for code or a command and then can't lift it out. Make the message history selectable text: drag-select across messages, ⌘C to copy, and a per-message / per-code-block **Copy** button (hover affordance) for one-click grab. Should cover both the user's prompts and Claude's replies, preserving code formatting on copy.
 

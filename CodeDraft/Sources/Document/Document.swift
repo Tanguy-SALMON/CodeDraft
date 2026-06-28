@@ -827,8 +827,19 @@ private let largeDocumentThreshold = 4_000_000
         let accessoryView = NSHostingView(rootView: accessory)
         accessoryView.sizingOptions = .intrinsicContentSize
         savePanel.accessoryView = accessoryView
-        
+
         return true
+    }
+
+
+    /// Don't force the document type's canonical extension, so the user can freely change the
+    /// extension in the title-bar rename (e.g. `filter.txt` → `filter.json`, not
+    /// `filter.json.txt`) and the Save panel. The chosen extension drives the syntax via
+    /// `synchronizeFileType` / `SyntaxManager.settingName`. As a plain-text editor, CodeDraft
+    /// treats every file as text regardless of extension, so there is no canonical one to enforce.
+    override func fileNameExtension(forType typeName: String, saveOperation: NSDocument.SaveOperationType) -> String? {
+
+        nil
     }
     
     
