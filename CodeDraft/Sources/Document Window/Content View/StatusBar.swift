@@ -66,6 +66,8 @@ struct StatusBar: View {
             
             Spacer()
 
+            LaunchBadge()
+
             IndentationPicker(document: self.model.document as? Document)
         }
         .onAppear {
@@ -157,6 +159,22 @@ private struct NotEditableBadge: View {
         Label(String(localized: "Not editable", table: "Document"), systemImage: "pencil.slash")
             .help(String(localized: "The document is not editable.", table: "Document", comment: "tooltip"))
             .labelStyle(.iconOnly)
+    }
+}
+
+
+private struct LaunchBadge: View {
+
+    var body: some View {
+
+        if let ms = Metrics.coldLaunchMS {
+            Label("\(Int(ms.rounded())) ms", systemImage: "bolt.fill")
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.tertiary)
+                .monospacedDigit()
+                .help(String(localized: "Cold-launch time (process start → ready).", table: "Document", comment: "tooltip"))
+                .accessibilityLabel(String(localized: "Launched in \(Int(ms.rounded())) milliseconds", table: "Document", comment: "accessibility label"))
+        }
     }
 }
 

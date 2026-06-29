@@ -14,6 +14,10 @@ enum Metrics {
 
     static let log = Logger(subsystem: "com.codedraft.metrics", category: "perf")
 
+    /// The cold-launch time in milliseconds, captured once at `logLaunch()`. Surfaced in the status bar.
+    /// Written exactly once on the main thread at launch, before any reader exists.
+    nonisolated(unsafe) static private(set) var coldLaunchMS: Double?
+
     /// Resident memory footprint of this process, in MB (0 if unavailable).
     static var memoryFootprintMB: Double {
         var info = task_vm_info_data_t()
@@ -48,7 +52,9 @@ enum Metrics {
 
     /// Log the cold-launch time and idle footprint. Call once at didFinishLaunching.
     static func logLaunch() {
-        log.notice("launch: \(processUptimeMS, privacy: .public) ms, mem \(memoryFootprintMB, privacy: .public) MB")
+        let ms = processUptimeMS
+        self.coldLaunchMS = ms
+        log.notice("launch: \(ms, privacy: .public) ms, mem \(memoryFootprintMB, privacy: .public) MB")
     }
 
     static func elapsedMS(since start: ContinuousClock.Instant) -> Double {
