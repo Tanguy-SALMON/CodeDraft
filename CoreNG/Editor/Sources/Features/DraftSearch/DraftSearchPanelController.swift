@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import HostKit
 
 /// Borderless floating panel that can still become key (so the search field accepts typing).
 private final class FloatingSearchPanel: NSPanel {
@@ -37,6 +38,7 @@ final class DraftSearchPanelController {
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
         model.reload()
+        Log.drafts.info("search panel show(): visible=\(panel.isVisible, privacy: .public) frame=\(NSStringFromRect(panel.frame), privacy: .public) key=\(panel.isKeyWindow, privacy: .public)")
     }
 
     func hide() {

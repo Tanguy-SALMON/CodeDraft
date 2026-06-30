@@ -48,7 +48,11 @@ final class PaletteController {
     }
 
     func toggle() {
-        guard let p = panel else { return }
+        guard let p = panel else {
+            Log.palette.error("toggle() called but panel is nil (prepare() never ran?)")
+            return
+        }
+        Log.palette.info("toggle() panel.isVisible=\(p.isVisible, privacy: .public) → \(p.isVisible ? "hide" : "show", privacy: .public)")
         p.isVisible ? hide() : show()
     }
 
@@ -76,6 +80,7 @@ final class PaletteController {
         }
         p.makeKey()
         p.makeFirstResponder(p.contentView)
+        Log.palette.info("show() done: visible=\(p.isVisible, privacy: .public) frame=\(NSStringFromRect(p.frame), privacy: .public) alpha=\(p.alphaValue, privacy: .public)")
         PaletteSignpost.end("palette-summon", id: spid)
         PaletteSignpost.event("palette-visible")
     }

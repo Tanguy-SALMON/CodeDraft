@@ -40,13 +40,15 @@ final class DraftSearchFeature: AppFeature {
     private func installShortcutMonitor() {
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
             if flags == [.command, .shift],
                event.charactersIgnoringModifiers?.lowercased() == "k" {
+                Log.drafts.info("⌘⇧K matched → DraftSearch panel toggle()")
                 self.controller.toggle()
                 return nil
             }
             return event
         }
+        Log.drafts.info("draft-search hotkey monitor installed (⌘⇧K)")
     }
 }
