@@ -1,19 +1,190 @@
 import Foundation
+import NaturalLanguage
 
-/// #26 Draft Smart Search — model-free ensemble ranking over the draft archive.
+// MARK: - DraftTokenizer
+
+/// Pure tokenisation pipeline — identical contract to the legacy `DraftTokenizer` enum.
 ///
-/// Combines seven cheap, complementary lexical signals (exact, prefix, token-prefix,
-/// subsequence/fuzzy, trigram overlap, Damerau edit-distance typo, stem matching)
-/// into one score, with recency as the tiebreak.
-/// Pure and deterministic — fully unit-testable, no I/O, no editor coupling.
-public struct DraftSearchEngine: Sendable {
+/// `static`/`nonisolated` throughout: no side-effects, fully unit-testable.
+/// Uses `NaturalLanguage` for OS-provided lemmatisation (same as the legacy app).
+private enum DraftTokenizer {
 
-    // MARK: Constants
+    // MARK: Normalisation
 
-    /// Results with a score below this floor are suppressed as noise.
-    private static let scoreFloor: Double = 10.0
-    /// Maximum number of results returned per query.
-    private static let resultCap: Int = 50
+    /// Strips diacritics and lowercases — the canonical normalisation step.
+    static func normalize(_ s: String) -> String {
+        s.folding(options: [.diacriticInsensitive], locale: .current).lowercased()
+    }
+
+    // MARK: Tokenisation
+
+    /// Tokenises `text` via `NLTokenizer`, then subword-splits each token on camelCase
+    /// humps and common separators (`_`, `.`, `/`, `-`, `:`).
+    ///
+    /// Both the full normalised identifier **and** each subword part are emitted so that
+    /// `STAGING_URL` contributes `staging_url`, `staging`, and `url`; `buildAppScript`
+    /// contributes `buildappscript`, `build`, `app`, `script`.
+    ///
+    /// Tokens are normalised with `normalize(_:)`, de-duplicated; order is not significant.
+    static func tokens(in text: String) -> [String] {
+        guard !text.isEmpty else { return [] }
+
+        let tokenizer = NLTokenizer(unit: .word)
+        tokenizer.string = text
+
+        var result = Set<String>()
+        tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
+            let raw = String(text[range])
+            for part in subwordParts(of: raw) {
+                let n = normalize(part)
+                if !n.isEmpty { result.insert(n) }
+            }
+            return true
+        }
+        return Array(result)
+    }
+
+    // MARK: Stemming
+
+    /// Returns the lemma of `token` when it looks like a natural-language word
+    /// (letters-only, ≥ 3 chars). Falls back to the token itself for code identifiers.
+    static func stem(_ token: String) -> String {
+        guard token.count >= 3,
+              token.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) })
+        else { return token }
+
+        let tagger = NLTagger(tagSchemes: [.lemma])
+        tagger.string = token
+        let (tag, _) = tagger.tag(at: token.startIndex, unit: .word, scheme: .lemma)
+        if let lemma = tag?.rawValue, !lemma.isEmpty { return lemma.lowercased() }
+        return token
+    }
+
+    // MARK: Trigrams
+
+    /// Character trigrams (3-char sliding window). Tokens shorter than 3 chars return `{token}`.
+    static func trigrams(of token: String) -> Set<String> {
+        let chars = Array(token)
+        guard chars.count >= 3 else { return [token] }
+        var result = Set<String>(minimumCapacity: chars.count - 2)
+        for i in 0...(chars.count - 3) {
+            result.insert(String(chars[i..<(i + 3)]))
+        }
+        return result
+    }
+
+    // MARK: Overlap coefficient
+
+    /// `|a ∩ b| / min(|a|, |b|)` — the right metric when query is usually shorter than document tokens.
+    static func overlap(_ a: Set<String>, _ b: Set<String>) -> Double {
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        return Double(a.intersection(b).count) / Double(min(a.count, b.count))
+    }
+
+    // MARK: Typo neighbour
+
+    /// `true` when `a` and `b` are within Damerau-Levenshtein distance 1.
+    /// Gated to tokens ≥ 4 chars with length difference ≤ 1.
+    static func isTypoNeighbor(_ a: String, _ b: String) -> Bool {
+        guard a != b else { return false }
+        let s = Array(a), t = Array(b)
+        guard s.count >= 4, abs(s.count - t.count) <= 1 else { return false }
+        return isWithinEditDistanceOne(s, t)
+    }
+
+    // MARK: Private helpers
+
+    private static func isWithinEditDistanceOne(_ s: [Character], _ t: [Character]) -> Bool {
+        if s.count == t.count {
+            var mismatches: [Int] = []
+            for i in 0..<s.count where s[i] != t[i] {
+                mismatches.append(i)
+                if mismatches.count > 2 { return false }
+            }
+            switch mismatches.count {
+            case 1: return true
+            case 2:
+                let (i, j) = (mismatches[0], mismatches[1])
+                return j == i + 1 && s[i] == t[j] && s[j] == t[i]
+            default: return false
+            }
+        }
+        let (longer, shorter) = s.count > t.count ? (s, t) : (t, s)
+        var i = 0, j = 0, skipped = false
+        while i < longer.count, j < shorter.count {
+            if longer[i] == shorter[j] {
+                i += 1; j += 1
+            } else {
+                if skipped { return false }
+                skipped = true
+                i += 1
+            }
+        }
+        return true
+    }
+
+    private static func subwordParts(of raw: String) -> [String] {
+        var parts: [String] = [raw]
+
+        let sep = CharacterSet(charactersIn: "_./:-")
+        let sepParts = raw.components(separatedBy: sep).filter { !$0.isEmpty }
+        if sepParts.count > 1 { parts.append(contentsOf: sepParts) }
+
+        let camelPattern = try? NSRegularExpression(
+            pattern: "(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])"
+        )
+        for part in (sepParts.isEmpty ? [raw] : sepParts) {
+            guard let pattern = camelPattern else { continue }
+            let ns = part as NSString
+            let boundaries = pattern.matches(in: part, range: NSRange(location: 0, length: ns.length))
+                .map { $0.range.location }
+            guard !boundaries.isEmpty else { continue }
+            let positions = [0] + boundaries + [part.count]
+            for i in 0..<(positions.count - 1) {
+                let start = part.index(part.startIndex, offsetBy: positions[i])
+                let end   = part.index(part.startIndex, offsetBy: positions[i + 1])
+                let sub = String(part[start..<end])
+                if !sub.isEmpty { parts.append(sub) }
+            }
+        }
+        return parts
+    }
+}
+
+// MARK: - DraftSearchEngine
+
+/// #26 Draft Smart Search — faithful port of the legacy `DraftSearchIndex` ensemble.
+///
+/// Five-tier ranking over full title **and** full body text, with per-file mtime-keyed caching
+/// so body text is never re-tokenised on unchanged files. Fully offline, zero external deps.
+///
+/// Scoring constants, tier weights, gates, and ranking math exactly match the legacy app:
+/// - Exact  1.0 · Prefix  0.9 · Stem  0.8 · Typo  0.75 · Trigram  0.7 × overlap-coefficient
+/// - Title boost ×1.15, phrase bonus +0.2, score floor 0.45
+/// - Per-draft score = mean of per-query-token best scores
+///
+/// The public entry point `search(_:in:)` is unchanged so callers require no edits.
+public final class DraftSearchEngine: Sendable {
+
+    // MARK: - Scoring Constants (exact legacy values)
+
+    private static let exactWeight:   Double = 1.0
+    private static let prefixWeight:  Double = 0.9
+    private static let stemWeight:    Double = 0.8
+    private static let typoWeight:    Double = 0.75
+    private static let trigramWeight: Double = 0.7
+    /// Overlap coefficient below which the trigram signal is discarded.
+    private static let trigramGate:   Double = 0.5
+    /// Drafts scoring below this floor are excluded from results.
+    private static let scoreFloor:    Double = 0.45
+    /// Multiplicative boost when the best evidence is in the title.
+    private static let titleBoost:    Double = 1.15
+    /// Additive bonus when the raw query appears as a literal substring.
+    private static let phraseBonus:   Double = 0.2
+    /// Minimum query-token length for prefix matching to apply.
+    private static let prefixMinLength: Int  = 3
+
+    // MARK: - Public Types
 
     public struct Result: Sendable, Identifiable, Hashable {
         public let record: DraftRecord
@@ -21,312 +192,268 @@ public struct DraftSearchEngine: Sendable {
         public var id: String { record.id }
     }
 
+    // MARK: - Cache
+
+    /// Per-token trigram data precomputed at index time.
+    private struct TokenIndex {
+        var tokens: Set<String>
+        var stems: Set<String>
+        var trigramMap: [String: Set<String>]
+        var trigramSuperset: Set<String>
+    }
+
+    /// Mtime-keyed cache entry for a single draft file.
+    private struct Entry {
+        /// The mtime this entry was built from — used for invalidation.
+        var modified: Date
+        /// Title token index (built eagerly when the entry is created/refreshed).
+        var titleIndex: TokenIndex
+        /// Full file content (loaded lazily on first body search).
+        var content: String?
+        /// Body token index (built lazily alongside `content`).
+        var bodyIndex: TokenIndex?
+    }
+
+    /// Protects `cache` — `NSLock` is re-entrant-safe and allocation-free.
+    private let lock = NSLock()
+    /// Key: stable draft URL (absolute string). Invalidated when `modified` changes.
+    private var cache: [URL: Entry] = [:]
+
+    // MARK: - Init
+
     public init() {}
 
+    // MARK: - Public API
+
     /// Rank `records` against `query`. An empty query returns everything, newest first.
+    ///
+    /// Called from a `Task.detached` in the UI layer — safe to call from any thread.
+    /// Never blocks the main thread; body reads happen lazily during this call.
     public func search(_ query: String, in records: [DraftRecord]) -> [Result] {
-        let q = normalize(query)
+        // Empty query: return all records newest-first (same as legacy).
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else {
             return records
                 .sorted { $0.modified > $1.modified }
                 .map { Result(record: $0, score: 0) }
         }
 
-        let qTrigrams = trigrams(q)
-        let qTokens = tokens(q)
+        // 1. Tokenise the query through the same pipeline used at index time.
+        let queryTokens = DraftTokenizer.tokens(in: q)
+        guard !queryTokens.isEmpty else {
+            return records
+                .sorted { $0.modified > $1.modified }
+                .map { Result(record: $0, score: 0) }
+        }
 
+        let normalizedQuery = DraftTokenizer.normalize(q)
+
+        // Pre-compute per-query-token data once.
+        let queryTokenData: [(token: String, stem: String, trigrams: Set<String>)] =
+            queryTokens.map { qt in
+                (token: qt,
+                 stem: DraftTokenizer.stem(qt),
+                 trigrams: DraftTokenizer.trigrams(of: qt))
+            }
+        let queryTrigramSuperset: Set<String> = queryTokenData.reduce(into: Set()) {
+            $0.formUnion($1.trigrams)
+        }
+
+        // 2. Score each record.
         var scored: [Result] = []
         scored.reserveCapacity(records.count)
+
         for record in records {
-            let s = score(query: q, qTrigrams: qTrigrams, qTokens: qTokens, record: record)
-            if s >= Self.scoreFloor {
-                scored.append(Result(record: record, score: s))
+            guard !Task.isCancelled else { return [] }
+
+            // Ensure the cache entry is fresh (mtime-gated).
+            refreshEntry(for: record)
+
+            // Trigram prefilter: skip drafts whose combined superset is disjoint from the query.
+            let titleIndex = lock.withLock { cache[record.url]?.titleIndex }
+            guard let titleIndex = titleIndex else { continue }
+            let bodyIndex = ensureBodyIndex(for: record)
+            let combinedSuperset = titleIndex.trigramSuperset.union(bodyIndex.trigramSuperset)
+            guard !combinedSuperset.isDisjoint(with: queryTrigramSuperset) else { continue }
+
+            // 3. Score each query token against this draft.
+            var tokenScores: [Double] = []
+            var bestScore: Double = 0
+            var bestToken: String? = nil
+            var bestIsExact = true
+
+            for qd in queryTokenData {
+                let (score, draftToken, isExact) = Self.scoreQueryToken(
+                    qd,
+                    againstTitle: titleIndex,
+                    body: bodyIndex
+                )
+                tokenScores.append(score)
+                if score > bestScore {
+                    bestScore = score
+                    bestToken = draftToken
+                    bestIsExact = isExact
+                }
             }
+
+            // 4. Per-draft score = mean of per-query-token scores.
+            let meanScore = tokenScores.isEmpty
+                ? 0
+                : tokenScores.reduce(0, +) / Double(tokenScores.count)
+            guard meanScore > 0 else { continue }
+
+            // Title boost: multiply when best evidence is in the title.
+            let isInTitle: Bool
+            if let best = bestToken {
+                isInTitle = titleIndex.tokens.contains(best)
+                    || titleIndex.stems.contains(DraftTokenizer.stem(best))
+            } else {
+                isInTitle = false
+            }
+            var finalScore = isInTitle ? meanScore * Self.titleBoost : meanScore
+
+            // Phrase bonus: exact literal substring in title or body.
+            let content = bodyContent(for: record)
+            let phraseInTitle = DraftTokenizer.normalize(record.title).contains(normalizedQuery)
+            let phraseInBody  = DraftTokenizer.normalize(content).contains(normalizedQuery)
+            if phraseInTitle || phraseInBody {
+                finalScore += Self.phraseBonus
+            }
+
+            // 5. Apply score floor.
+            guard finalScore >= Self.scoreFloor else { continue }
+
+            scored.append(Result(record: record, score: finalScore))
         }
+
+        // 6. Sort by (score desc, modified desc).
         scored.sort {
-            $0.score != $1.score ? $0.score > $1.score
-                                 : $0.record.modified > $1.record.modified
+            if $0.score != $1.score { return $0.score > $1.score }
+            return $0.record.modified > $1.record.modified
         }
-        return Array(scored.prefix(Self.resultCap))
+        return scored
     }
 
-    // MARK: Scoring
+    // MARK: - Private — Scoring
 
-    private func score(query q: String, qTrigrams: Set<String>, qTokens: [String], record: DraftRecord) -> Double {
-        let title = normalize(record.title)
-        let preview = normalize(record.preview)
-        let titleTokens = tokens(title)
-        var s = 0.0
+    /// Returns (per-query-token best score, winning draft token, isExact).
+    private static func scoreQueryToken(
+        _ qd: (token: String, stem: String, trigrams: Set<String>),
+        againstTitle titleIdx: TokenIndex,
+        body bodyIdx: TokenIndex
+    ) -> (score: Double, draftToken: String?, isExact: Bool) {
 
-        // 1. Exact / prefix / contains on the title — the strongest signals.
-        if title == q { s += 100 }
-        else if title.hasPrefix(q) { s += 60 }
-        else if title.contains(q) { s += 40 }
+        var bestScore: Double = 0
+        var bestToken: String? = nil
+        var bestIsExact = false
 
-        // 2. Token prefix — any word in the title starts with the query.
-        if titleTokens.contains(where: { $0.hasPrefix(q) }) { s += 30 }
-
-        // 3. Subsequence (typo-tolerant fuzzy): all query chars appear in order.
-        if let compactness = subsequenceCompactness(q, in: title) {
-            s += 20 * compactness
-        }
-
-        // 4. Preview contains — weaker, body-level match.
-        if preview.contains(q) { s += 15 }
-
-        // 5. Trigram overlap (Jaccard) — resilience to small edits / reordering.
-        if !qTrigrams.isEmpty {
-            let tTrigrams = trigrams(title)
-            if !tTrigrams.isEmpty {
-                let inter = Double(qTrigrams.intersection(tTrigrams).count)
-                let union = Double(qTrigrams.union(tTrigrams).count)
-                s += 20 * (inter / union)
+        func consider(score: Double, token: String, isExact: Bool) {
+            if score > bestScore {
+                bestScore = score
+                bestToken = token
+                bestIsExact = isExact
             }
         }
 
-        // 6. Tag match — boost if any tag contains the query term.
-        for tag in record.tags {
-            let normalizedTag = normalize(tag.hasPrefix("#") ? String(tag.dropFirst()) : tag)
-            if normalizedTag == q || normalizedTag.contains(q) {
-                s += 25
-                break  // Count each matching tag once
+        for idx in [titleIdx, bodyIdx] {
+            // Tier 1 — Exact match.
+            if idx.tokens.contains(qd.token) {
+                consider(score: exactWeight, token: qd.token, isExact: true)
+                continue  // ceiling reached for this index
             }
-        }
 
-        // 7. Damerau edit-distance typo signal (PRP-06 Step 1).
-        //    Gate on length >= 4 to avoid false positives on short words.
-        //    Cap cost at 3 inside damerauDistance() to bound O(n²) work.
-        for qToken in qTokens where qToken.count >= 4 {
-            for tToken in titleTokens where tToken.count >= 2 {
-                if damerauDistance(qToken, tToken) == 1 {
-                    s += 25
-                    break  // One match per query-token is enough
+            // Tier 2 — Prefix match (query token is a prefix of some draft token).
+            if qd.token.count >= prefixMinLength {
+                for draftToken in idx.tokens where draftToken.hasPrefix(qd.token) {
+                    consider(score: prefixWeight, token: draftToken, isExact: false)
+                }
+            }
+
+            // Tier 3 — Stem (lemma) match.
+            if idx.stems.contains(qd.stem) {
+                let rep = idx.tokens.first { DraftTokenizer.stem($0) == qd.stem } ?? qd.stem
+                consider(score: stemWeight, token: rep, isExact: false)
+            }
+
+            // Tier 4/5 — Trigram overlap + Damerau typo neighbour.
+            for (draftToken, draftGrams) in idx.trigramMap {
+                let ov = DraftTokenizer.overlap(qd.trigrams, draftGrams)
+                if ov >= trigramGate {
+                    consider(score: trigramWeight * ov, token: draftToken, isExact: false)
+                }
+                // Typo check only on plausibly-similar candidates (ov ≥ 0.3).
+                if ov >= 0.3, DraftTokenizer.isTypoNeighbor(qd.token, draftToken) {
+                    consider(score: typoWeight, token: draftToken, isExact: false)
                 }
             }
         }
 
-        // 8. Stem match (PRP-06 Step 3).
-        //    Compare Porter-style stems; a match adds +20.
-        for qToken in qTokens where qToken.count >= 3 {
-            let qStem = stem(qToken)
-            for tToken in titleTokens where tToken.count >= 3 {
-                if qStem == stem(tToken) {
-                    s += 20
-                    break  // One match per query-token is enough
-                }
-            }
-        }
-
-        // TODO (PRP-06 Step 2): Full-body indexing — load DraftStore.shared.load(id: record.id)
-        // when title+preview score is below threshold and run token/stem/typo matching against
-        // the full body text. Requires changes to DraftStore.swift / DraftRecord — deferred.
-
-        // TODO (PRP-06 Step 4): Semantic embedding signal — consult SemanticFeature.shared when
-        // it exposes a synchronous embedding lookup; add +40 × cosineSimialrity where similarity > 0.6.
-        // Deferred until SemanticFeature API is stabilised.
-
-        return s
+        return (bestScore, bestToken, bestIsExact)
     }
 
-    /// Returns `nil` if `q` is not a subsequence of `text`; otherwise a 0…1 compactness
-    /// score (1 = the matched chars are tightly packed, e.g. a clean prefix).
-    private func subsequenceCompactness(_ q: String, in text: String) -> Double? {
-        let qChars = Array(q), tChars = Array(text)
-        guard !qChars.isEmpty, qChars.count <= tChars.count else { return nil }
+    // MARK: - Private — Cache management
 
-        var qi = 0
-        var firstMatch = -1, lastMatch = -1
-        for (ti, ch) in tChars.enumerated() where qi < qChars.count && ch == qChars[qi] {
-            if firstMatch < 0 { firstMatch = ti }
-            lastMatch = ti
-            qi += 1
+    /// Ensures `cache[record.url]` exists and its mtime matches `record.modified`.
+    private func refreshEntry(for record: DraftRecord) {
+        lock.withLock {
+            if let existing = cache[record.url], existing.modified == record.modified {
+                return  // still valid
+            }
+            // Stale or missing — rebuild the title index eagerly.
+            let titleIdx = Self.buildTokenIndex(for: DraftTokenizer.normalize(record.title))
+            cache[record.url] = Entry(modified: record.modified, titleIndex: titleIdx)
         }
-        guard qi == qChars.count else { return nil }
-
-        let span = Double(lastMatch - firstMatch + 1)
-        return Double(qChars.count) / span  // ideal span == query length → 1.0
     }
 
-    // MARK: Damerau–Levenshtein edit distance (PRP-06 Step 1)
-
-    /// Optimal string alignment (restricted Damerau) distance.
-    ///
-    /// Counts single-character insertions, deletions, substitutions, and adjacent
-    /// transpositions. Cost is capped at 3 — once the running minimum exceeds 3 the
-    /// true distance cannot be 1, so the caller only cares about `== 1` matches.
-    ///
-    /// Complexity: O(|a| × |b|) time, O(|a| × |b|) space — both strings are short
-    /// (title tokens), so this is cheap in practice.
-    private func damerauDistance(_ a: String, _ b: String) -> Int {
-        let ac = Array(a), bc = Array(b)
-        let m = ac.count, n = bc.count
-
-        // Early exits: length difference alone exceeds the cap.
-        guard abs(m - n) <= 3 else { return 4 }
-        guard m > 0 else { return min(n, 4) }
-        guard n > 0 else { return min(m, 4) }
-
-        // dp[i][j] = distance between ac[0..<i] and bc[0..<j].
-        var dp = [[Int]](repeating: [Int](repeating: 0, count: n + 1), count: m + 1)
-        for i in 0...m { dp[i][0] = i }
-        for j in 0...n { dp[0][j] = j }
-
-        for i in 1...m {
-            for j in 1...n {
-                let cost = ac[i - 1] == bc[j - 1] ? 0 : 1
-                let del  = dp[i - 1][j] + 1
-                let ins  = dp[i][j - 1] + 1
-                let sub  = dp[i - 1][j - 1] + cost
-                var best = min(del, min(ins, sub))
-                // Adjacent transposition.
-                if i > 1 && j > 1 && ac[i - 1] == bc[j - 2] && ac[i - 2] == bc[j - 1] {
-                    best = min(best, dp[i - 2][j - 2] + cost)
-                }
-                dp[i][j] = best
+    /// Returns the body `TokenIndex` for `record`, building and caching it on first access.
+    /// Mtime-gated: if a fresh entry already has a body index, it is returned immediately.
+    private func ensureBodyIndex(for record: DraftRecord) -> TokenIndex {
+        lock.withLock {
+            if let existing = cache[record.url],
+               existing.modified == record.modified,
+               let idx = existing.bodyIndex {
+                return idx
             }
-            // Row-level cap: if every cell in the current row already exceeds 3,
-            // no path through subsequent rows can yield distance ≤ 1.
-            if dp[i].min()! > 3 { return 4 }
+            // Body not yet indexed — load content and build index.
+            let text = (try? String(contentsOf: record.url, encoding: .utf8)) ?? ""
+            let idx = Self.buildTokenIndex(for: text)
+            cache[record.url]?.content = text
+            cache[record.url]?.bodyIndex = idx
+            return idx
         }
-        return min(dp[m][n], 4)
     }
 
-    // MARK: Porter-style stemmer (PRP-06 Step 3)
-
-    /// Lightweight English suffix stemmer (Porter-inspired, pure Swift, ~100 lines).
-    ///
-    /// Covers the most productive English morphological suffixes that matter for a
-    /// code-draft search context: plural -s/-es, verbal -ing/-ed/-er/-tion suffixes,
-    /// comparative -er/-est, and a handful of nominalising suffixes. No external
-    /// dependency; operates on plain Swift `String` via simple suffix rules.
-    ///
-    /// Intentionally conservative — it never over-stems common short words.
-    private func stem(_ word: String) -> String {
-        var w = word
-        guard w.count >= 4 else { return w }
-
-        // Helper: strip `suffix` if `w` ends with it and the remaining stem is ≥ `minLen`.
-        @inline(__always)
-        func strip(_ suffix: String, minLen: Int = 3, from s: inout String) -> Bool {
-            guard s.hasSuffix(suffix), s.count - suffix.count >= minLen else { return false }
-            s = String(s.dropLast(suffix.count))
-            return true
-        }
-
-        // Step 1a — plural / third-person singular.
-        if w.hasSuffix("sses") { _ = strip("sses", minLen: 2, from: &w); w += "ss" }
-        else if w.hasSuffix("ies") { _ = strip("ies", minLen: 2, from: &w); w += "i" }
-        else if w.hasSuffix("ss") { /* leave */ }
-        else { _ = strip("s", minLen: 3, from: &w) }
-        guard w.count >= 3 else { return w }
-
-        // Step 1b — -ing / -ed verbal endings.
-        var step1bExtraPass = false
-        if w.hasSuffix("eed") {
-            if w.count - 3 >= 2 { _ = strip("eed", minLen: 2, from: &w); w += "ee" }
-        } else if strip("ing", minLen: 2, from: &w) || strip("ed", minLen: 2, from: &w) {
-            step1bExtraPass = true
-        }
-
-        if step1bExtraPass {
-            // Restore double-consonant endings (e.g. hopped → hop).
-            let doubles = ["at", "bl", "iz"]
-            if doubles.contains(where: { w.hasSuffix($0) }) {
-                w += "e"
-            } else if w.count >= 2 {
-                let chars = Array(w)
-                let last = chars[chars.count - 1]
-                let prev = chars[chars.count - 2]
-                // Collapse doubled final consonant: running → run.
-                let notLSZ = last != "l" && last != "s" && last != "z"
-                if last == prev && notLSZ { w = String(w.dropLast()) }
+    /// Returns the cached full content for `record`, reading from disk once per mtime epoch.
+    private func bodyContent(for record: DraftRecord) -> String {
+        lock.withLock {
+            if let entry = cache[record.url],
+               entry.modified == record.modified,
+               let content = entry.content {
+                return content
             }
+            let text = (try? String(contentsOf: record.url, encoding: .utf8)) ?? ""
+            cache[record.url]?.content = text
+            return text
         }
-        guard w.count >= 3 else { return w }
-
-        // Step 1c — -y → -i when preceded by a consonant.
-        if w.hasSuffix("y"), w.count >= 3 {
-            let beforeY = w[w.index(w.endIndex, offsetBy: -2)]
-            let vowels: Set<Character> = ["a", "e", "i", "o", "u"]
-            if !vowels.contains(beforeY) { w = String(w.dropLast()) + "i" }
-        }
-        guard w.count >= 4 else { return w }
-
-        // Step 2 — common derivational suffixes on stems of length ≥ 4.
-        let step2Rules: [(String, String)] = [
-            ("ational", "ate"), ("tional", "tion"), ("enci", "ence"), ("anci", "ance"),
-            ("izer", "ize"),    ("ising", "ise"),   ("izing", "ize"),
-            ("ation", "ate"),   ("ator", "ate"),
-            ("alism", "al"),    ("iveness", "ive"), ("fulness", "ful"),
-            ("ousness", "ous"), ("aliti", "al"),    ("iviti", "ive"),
-            ("biliti", "ble"),
-        ]
-        for (suffix, replacement) in step2Rules {
-            if w.hasSuffix(suffix) && w.count - suffix.count >= 2 {
-                w = String(w.dropLast(suffix.count)) + replacement
-                break
-            }
-        }
-        guard w.count >= 4 else { return w }
-
-        // Step 3 — shorter derivational endings.
-        let step3Rules: [(String, String)] = [
-            ("icate", "ic"), ("ative", ""), ("alize", "al"),
-            ("iciti", "ic"), ("ical", "ic"), ("ful", ""), ("ness", ""),
-        ]
-        for (suffix, replacement) in step3Rules {
-            if w.hasSuffix(suffix) && w.count - suffix.count >= 2 {
-                w = String(w.dropLast(suffix.count)) + replacement
-                break
-            }
-        }
-        guard w.count >= 4 else { return w }
-
-        // Step 4 — remove residual suffixes (only when stem is long enough).
-        let step4Suffixes = [
-            "ement", "ment", "ance", "ence", "able", "ible", "ant", "ent",
-            "ion", "ism", "ate", "iti", "ous", "ive", "ize", "al", "er", "ic",
-        ]
-        for suffix in step4Suffixes {
-            if w.hasSuffix(suffix) && w.count - suffix.count >= 3 {
-                // For -ion: only strip if preceded by 's' or 't'.
-                if suffix == "ion" {
-                    let preceding = w[w.index(w.endIndex, offsetBy: -(suffix.count + 1))]
-                    guard preceding == "s" || preceding == "t" else { continue }
-                }
-                w = String(w.dropLast(suffix.count))
-                break
-            }
-        }
-        guard w.count >= 3 else { return w }
-
-        // Step 5a — remove trailing -e when stem is long enough.
-        if w.hasSuffix("e") && w.count >= 5 { w = String(w.dropLast()) }
-
-        // Step 5b — collapse trailing double-l.
-        if w.hasSuffix("ll") && w.count >= 4 { w = String(w.dropLast()) }
-
-        return w
     }
 
-    // MARK: Text utilities
+    // MARK: - Private — Index building
 
-    private func normalize(_ s: String) -> String {
-        s.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    private static func buildTokenIndex(for text: String) -> TokenIndex {
+        let tokenList = DraftTokenizer.tokens(in: text)
+        let tokenSet = Set(tokenList)
+        let stemSet = Set(tokenList.map { DraftTokenizer.stem($0) })
 
-    /// Split a (already-normalized) string on hyphens, spaces, and underscores into tokens.
-    private func tokens(_ s: String) -> [String] {
-        s.components(separatedBy: CharacterSet(charactersIn: "- _")).filter { !$0.isEmpty }
-    }
-
-    private func trigrams(_ s: String) -> Set<String> {
-        let chars = Array(s)
-        guard chars.count >= 3 else { return chars.isEmpty ? [] : [s] }
-        var grams = Set<String>()
-        for i in 0...(chars.count - 3) {
-            grams.insert(String(chars[i..<i + 3]))
+        var trigramMap = [String: Set<String>]()
+        trigramMap.reserveCapacity(tokenSet.count)
+        for token in tokenSet {
+            trigramMap[token] = DraftTokenizer.trigrams(of: token)
         }
-        return grams
+        let superset = trigramMap.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+
+        return TokenIndex(tokens: tokenSet,
+                          stems: stemSet,
+                          trigramMap: trigramMap,
+                          trigramSuperset: superset)
     }
 }

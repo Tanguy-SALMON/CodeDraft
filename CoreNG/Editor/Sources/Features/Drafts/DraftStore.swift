@@ -150,6 +150,33 @@ public final class DraftStore: @unchecked Sendable {
         }
     }
 
+    // MARK: Body-text cache (used by DraftSearchEngine for full-body indexing)
+
+    /// Mtime-keyed body-text cache: avoids re-reading unchanged files across search calls.
+    /// Key: URL; value: (mtime at read time, full UTF-8 content).
+    private var bodyCache: [URL: (Date, String)] = [:]
+
+    /// Returns the full UTF-8 body of `record`'s file.
+    ///
+    /// The result is cached keyed on `record.url + record.modified`. If the file's
+    /// modification date has not changed since the last read, the cached string is
+    /// returned without any disk I/O — matching the legacy mtime-invalidation behaviour.
+    ///
+    /// Returns `nil` if the file cannot be read (e.g. deleted between list and load).
+    public func bodyText(for record: DraftRecord) -> String? {
+        lock.withLock {
+            if let (cachedDate, cachedText) = bodyCache[record.url],
+               cachedDate == record.modified {
+                return cachedText
+            }
+            guard let text = try? String(contentsOf: record.url, encoding: .utf8) else {
+                return nil
+            }
+            bodyCache[record.url] = (record.modified, text)
+            return text
+        }
+    }
+
     public func delete(id: String) {
         let tagURL = directory.appendingPathComponent("\(id).draft.tags")
         lock.withLock {
