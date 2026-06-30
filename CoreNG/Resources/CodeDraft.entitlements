@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Entitlements for CodeDraft.app (CoreNG build).
+
+  App Sandbox is OFF on purpose: CodeDraft spawns helper subprocesses (the `claude`
+  CLI for the AI chat panel, interpreters/terminals for the runner). A sandbox would
+  block those. See the project memory "ai-chat-panel-needs-sandbox-off".
+
+  The hardened-runtime exceptions below are what a notarized, Developer-ID-signed build
+  needs to launch helper processes and load Swift/SwiftPM dylibs. They are inert for a
+  plain ad-hoc local build (which does not enable the hardened runtime).
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.app-sandbox</key>                      <false/>
+    <key>com.apple.security.cs.allow-jit</key>                     <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key> <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>    <true/>
+    <key>com.apple.security.cs.allow-dyld-environment-variables</key> <true/>
+    <key>com.apple.security.automation.apple-events</key>          <true/>
+</dict>
+</plist>

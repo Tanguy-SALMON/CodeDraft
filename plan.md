@@ -20,6 +20,23 @@ in ~62 ms at ~20 MB resident** — the viewport streams the mmap'd piece table; 
 
 ---
 
+## Build & ship the CoreNG app
+
+`CoreNG/build.sh` (+ `CoreNG/Makefile`) turns the SwiftPM package into a signed `CodeDraft.app`.
+Auto-signs with the **Developer ID** in the keychain (ad-hoc fallback, no account needed). Full guide:
+`CoreNG/DEPLOY.md`.
+
+```bash
+cd CoreNG
+make run        # fastest loop — swift run TextCore, no bundle
+make app        # release CodeDraft.app, signed, launched
+make install    # → /Applications, launched
+make notarize   # Developer-ID sign + notarize + staple (one-time creds in DEPLOY.md)
+```
+
+App identity is already set: bundle id `com.codedraft.CodeDraft`, hardened runtime, sandbox **off**
+(for the `claude`/runner subprocesses), icon from `app-icon.png`. This front-loads most of Wave 4 §1–2.
+
 ## The documents
 
 | Doc | Role |
