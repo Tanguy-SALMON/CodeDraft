@@ -534,6 +534,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 // MARK: — Native unified toolbar (Apple HIG)
 
 extension EditorWindowController: NSToolbarDelegate {
+    private static let tbLogo = NSToolbarItem.Identifier("logo")
     private static let tbNew = NSToolbarItem.Identifier("new")
     private static let tbOpen = NSToolbarItem.Identifier("open")
     private static let tbSave = NSToolbarItem.Identifier("save")
@@ -543,7 +544,7 @@ extension EditorWindowController: NSToolbarDelegate {
     private static let tbLeft = NSToolbarItem.Identifier("toggleLeft")
 
     func setupToolbar(_ w: NSWindow) {
-        let tb = NSToolbar(identifier: "EditorToolbar")
+        let tb = NSToolbar(identifier: "EditorToolbarV2")  // bumped so the logo item appears in saved layouts
         tb.delegate = self
         tb.displayMode = .iconOnly
         tb.allowsUserCustomization = true
@@ -553,17 +554,18 @@ extension EditorWindowController: NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, .flexibleSpace, Self.tbFind, Self.tbAppearance, Self.tbPalette]
+        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, .flexibleSpace, Self.tbFind, Self.tbAppearance, Self.tbPalette]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbFind, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
+        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbFind, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         let app = AppDelegate.shared
         switch id {
+        case Self.tbLogo:       return logoItem(id)
         case Self.tbLeft:       return tbItem(id, "Navigator", "sidebar.leading", self, #selector(toggleLeftPanel(_:)))
         case Self.tbNew:        return tbItem(id, "New", "doc.badge.plus", app, #selector(AppDelegate.newDocument(_:)))
         case Self.tbOpen:       return tbItem(id, "Open", "folder", app, #selector(AppDelegate.openDocument(_:)))
@@ -573,6 +575,20 @@ extension EditorWindowController: NSToolbarDelegate {
         case Self.tbPalette:    return tbItem(id, "Command Palette", "command", app, #selector(AppDelegate.togglePalette(_:)))
         default:                return nil
         }
+    }
+
+    /// The CodeDraft logo (the app icon) shown at the leading edge of the toolbar.
+    private func logoItem(_ id: NSToolbarItem.Identifier) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = "CodeDraft"
+        item.paletteLabel = "CodeDraft"
+        item.toolTip = "CodeDraft"
+        let logo = (NSApp.applicationIconImage ?? NSImage(named: NSImage.applicationIconName))?.copy() as? NSImage
+        logo?.size = NSSize(width: 18, height: 18)
+        item.image = logo
+        item.isBordered = false
+        item.isEnabled = false           // decorative, not a button
+        return item
     }
 
     private func tbItem(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String,
