@@ -197,6 +197,17 @@ if $MAKE_ZIP; then
     ok "$PWD/${APP_NAME}.zip"
 fi
 
+# ----- 7b. archive a versioned copy to ~/Builds/CodeDraft-builds --------------
+# Every build is kept as a timestamped, commit-tagged .app so old versions stay runnable.
+ARCHIVE_DIR="$HOME/Builds/CodeDraft-builds"
+mkdir -p "$ARCHIVE_DIR"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+ARCHIVED="$ARCHIVE_DIR/${APP_NAME}-${VERSION}-${COMMIT}-${STAMP}.app"
+step "Archiving build → ${ARCHIVED}"
+rm -rf "$ARCHIVED"
+cp -R "$APP" "$ARCHIVED"
+ok "kept: $ARCHIVED"
+
 # ----- 8. install (optional) --------------------------------------------------
 TARGET="$APP"
 if $INSTALL; then
