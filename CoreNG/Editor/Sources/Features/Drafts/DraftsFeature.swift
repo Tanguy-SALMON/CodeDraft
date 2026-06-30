@@ -39,6 +39,9 @@ private final class DraftArchiver {
     private var draftURL: URL?
     /// Skips redundant writes when the content hasn't changed since the last archive.
     private var lastHash: Int?
+    /// Cached file extension for this draft session — resolved once on first archive,
+    /// never re-guessed per tick to keep the hot path free of NLP work.
+    private var cachedFileExtension: String?
 
     /// Drafts are small by nature; anything larger is a real file, not a scratch to archive.
     private let maxScratchBytes = 1 << 18  // 256 KB
@@ -80,10 +83,44 @@ private final class DraftArchiver {
         lastHash = hash
 
         if draftURL == nil {
+            // Guess the language once and cache it for the lifetime of this draft session.
+            // DraftLanguageGuesser scans at most 8 KB, but we keep it off the repeat path.
+            let language = DraftLanguageGuesser.guess(content: text)
+            let ext = language.flatMap { DraftArchiver.fileExtension(for: $0) }
+            cachedFileExtension = ext
+
             let title = DraftNaming.slug(fromContent: text)
-            draftURL = store.allocateURL(title: title)
+            draftURL = store.allocateURL(title: title, fileExtension: ext)
         }
         guard let url = draftURL else { return }
         try? store.write(text, to: url)
+    }
+
+    // MARK: - Language → Extension Mapping
+
+    /// Canonical file extension for each language name that `DraftLanguageGuesser` can return.
+    /// Returns `nil` when no language is detected — `DraftStore` will fall back to `"draft"`.
+    private static func fileExtension(for language: String) -> String? {
+        switch language {
+        case "PHP":           return "php"
+        case "HTML":          return "html"
+        case "JSON":          return "json"
+        case "XML":           return "xml"
+        case "SQL":           return "sql"
+        case "Go":            return "go"
+        case "Rust":          return "rs"
+        case "Java":          return "java"
+        case "Swift":         return "swift"
+        case "C++":           return "cpp"
+        case "C":             return "c"
+        case "TypeScript":    return "ts"
+        case "JavaScript":    return "js"
+        case "Python":        return "py"
+        case "CSS":           return "css"
+        case "Shell Script":  return "sh"
+        case "YAML":          return "yaml"
+        case "Markdown":      return "md"
+        default:              return nil
+        }
     }
 }

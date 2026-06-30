@@ -52,13 +52,26 @@ public final class DraftStore: @unchecked Sendable {
 
     /// Allocate a fresh, unique draft URL for a given title slug. Does not write anything.
     /// The caller remembers this URL and reuses it for subsequent saves of the same draft.
+    ///
+    /// This overload always uses `.draft` as the file extension. Prefer
+    /// `allocateURL(title:fileExtension:)` when a language extension is available.
     public func allocateURL(title: String) -> URL {
+        allocateURL(title: title, fileExtension: nil)
+    }
+
+    /// Allocate a fresh, unique draft URL for a given title slug and optional file extension.
+    ///
+    /// When `fileExtension` is non-nil and non-empty, that extension is used verbatim
+    /// (e.g. `"py"`, `"sh"`). Falls back to `"draft"` when `fileExtension` is nil or empty.
+    /// Does not write anything — the caller owns the returned URL for subsequent saves.
+    public func allocateURL(title: String, fileExtension: String?) -> URL {
         lock.withLock {
             let base = title.isEmpty ? "untitled" : title
-            var candidate = directory.appendingPathComponent("\(base).draft")
+            let ext  = (fileExtension?.isEmpty == false) ? fileExtension! : "draft"
+            var candidate = directory.appendingPathComponent("\(base).\(ext)")
             var n = 2
             while fm.fileExists(atPath: candidate.path) {
-                candidate = directory.appendingPathComponent("\(base)-\(n).draft")
+                candidate = directory.appendingPathComponent("\(base)-\(n).\(ext)")
                 n += 1
             }
             return candidate
@@ -91,6 +104,13 @@ public final class DraftStore: @unchecked Sendable {
     // MARK: Read
 
     /// All archived drafts, newest first.
+    ///
+    /// Enumerates all regular (non-hidden) files in the archive directory, so that
+    /// language-extension files (`.py`, `.sh`, etc.) created by the smart-naming
+    /// feature are listed alongside classic `.draft` files.
+    ///
+    /// Sidecar files (`.draft.tags`) are excluded by filtering out names that
+    /// contain `.draft.` as a component — they carry no draft content.
     public func list() -> [DraftRecord] {
         lock.withLock {
             let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
@@ -99,10 +119,16 @@ public final class DraftStore: @unchecked Sendable {
             else { return [] }
 
             return urls
-                .filter { $0.pathExtension == "draft" }
+                .filter { url -> Bool in
+                    // Exclude sidecar tag files (e.g. `slug.draft.tags`).
+                    let name = url.lastPathComponent
+                    return !name.contains(".draft.")
+                }
                 .compactMap { url -> DraftRecord? in
-                    let stem = url.deletingPathExtension().lastPathComponent
                     let values = try? url.resourceValues(forKeys: Set(keys))
+                    // Skip non-regular files (symlinks, directories).
+                    guard values?.isRegularFile == true else { return nil }
+                    let stem = url.deletingPathExtension().lastPathComponent
                     let modified = values?.contentModificationDate ?? .distantPast
                     // Read a bounded prefix for the preview — never the whole file.
                     let preview = Self.previewString(of: url)
@@ -115,18 +141,35 @@ public final class DraftStore: @unchecked Sendable {
         }
     }
 
-    /// Full contents of a draft by id (filename stem).
+    /// Full contents of a draft by id (filename stem). Resolves the on-disk file
+    /// across any extension, since smart-naming may store `.py`/`.sh`/etc.
     public func load(id: String) -> String? {
-        let url = directory.appendingPathComponent("\(id).draft")
-        return lock.withLock { try? String(contentsOf: url, encoding: .utf8) }
+        lock.withLock {
+            guard let url = Self.fileURL(forStem: id, in: directory) else { return nil }
+            return try? String(contentsOf: url, encoding: .utf8)
+        }
     }
 
     public func delete(id: String) {
-        let url = directory.appendingPathComponent("\(id).draft")
         let tagURL = directory.appendingPathComponent("\(id).draft.tags")
         lock.withLock {
-            try? fm.removeItem(at: url)
+            if let url = Self.fileURL(forStem: id, in: directory) {
+                try? fm.removeItem(at: url)
+            }
             try? fm.removeItem(at: tagURL)
+        }
+    }
+
+    /// Resolve the content file for a draft stem regardless of its extension
+    /// (`<stem>.draft`, `<stem>.py`, …). Excludes `.draft.tags` sidecars.
+    private static func fileURL(forStem stem: String, in directory: URL) -> URL? {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+        else { return nil }
+        return urls.first { url in
+            let name = url.lastPathComponent
+            return !name.contains(".draft.") && url.deletingPathExtension().lastPathComponent == stem
         }
     }
 

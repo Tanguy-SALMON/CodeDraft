@@ -61,23 +61,54 @@ private final class PasteObserver {
                 let hasUserInsert = batch.contains { $0.provenance == .user && $0.insertedLength > 0 }
                 guard hasUserInsert else { continue }
 
-                await handlePotentialPaste()
+                await handlePotentialPaste(batch: batch)
             }
         }
     }
 
-    private func handlePotentialPaste() async {
-        let length = await ctx.buffer.byteLength
-        guard length > 0, length <= Self.maxScratchBytes else { return }
+    private func handlePotentialPaste(batch: [TextChange]) async {
+        let currentLength = await ctx.buffer.byteLength
+        guard currentLength > 0, currentLength <= Self.maxScratchBytes else { return }
 
-        guard let fullText = try? await ctx.buffer.readString(byteRange: 0..<length) else { return }
+        // Reconstruct the pre-insert byte length from the batch so we can read back
+        // the content that existed *before* the paste — that is what the
+        // `existingText.allSatisfy(\.isWhitespace)` gate in SnippetCaptureDecision checks.
+        //
+        // For each TextChange: byteDelta = insertedLength - range.count
+        // prePasteLength = currentLength - Σ byteDelta
+        let prePasteLength = batch.reduce(currentLength) { acc, change in
+            acc - change.insertedLength + (change.range.upperBound - change.range.lowerBound)
+        }
 
-        // We don't have access to the "before" snapshot, so treat the entire buffer
-        // content as the inserted text and check if it looks like a snippet.
-        // The SnippetCaptureDecision gate ensures the document was blank before
-        // (which is equivalent since a user insert into a blank doc gives us the snippet).
+        // Fast path: if the pre-paste buffer was empty, existingText is "" — no read needed.
+        // If it was non-empty, read only enough to verify it was all-whitespace
+        // (capped at 4 KB; any non-whitespace byte within that window disqualifies the paste).
+        let existingText: String
+        if prePasteLength <= 0 {
+            existingText = ""
+        } else {
+            // Read up to 4 KB of the pre-paste region. The piece table stores the
+            // pre-paste bytes at the same logical offsets they occupied before the
+            // insert, so bytes 0..<prePasteLength in the current buffer are exactly
+            // the content that existed before the paste.
+            let readLimit = min(prePasteLength, 4_096)
+            guard let sample = try? await ctx.buffer.readString(byteRange: 0..<readLimit) else { return }
+            // If the sampled region contains any non-whitespace, the buffer was not
+            // blank before the paste — bail immediately without reading fullText.
+            guard sample.allSatisfy(\.isWhitespace) else { return }
+            existingText = sample  // all-whitespace prefix; full pre-paste check passes
+        }
+
+        guard let fullText = try? await ctx.buffer.readString(byteRange: 0..<currentLength) else { return }
+
+        // Derive the inserted text: strip the pre-paste content from the full buffer.
+        // For the common case of a paste into a blank scratch, insertedText == fullText.
+        // For a paste that replaced a whitespace-only prefix, we isolate the net new content.
+        // SnippetCaptureDecision.decide checks existingText for whitespace-only (done above)
+        // and the insertedText for snippet size — use the full buffer text as the snippet
+        // payload since that's the content we want to archive.
         guard let capture = SnippetCaptureDecision.decide(
-            existingText: "",     // treat as blank-before: the buffer IS the paste
+            existingText: existingText,
             insertedText: fullText
         ) else { return }
 
@@ -94,15 +125,24 @@ private final class PasteObserver {
     }
 
     private func showBanner(slug: String, language: String) {
-        // Mount a brief inline banner via the surfaces seam, then unmount after 2 seconds.
+        // TODO(Step 3 — banner wiring): `WindowSurfaces.mountRaw` allocates a MountToken
+        // and records a stub NSView, but never inserts it into the window hierarchy.
+        // `WindowSurfaces.mount<V>` creates an NSHostingView but also lacks a superview
+        // reference (WindowSurfaces holds no NSWindow pointer).  The existing
+        // `InlineBannerView` in EditorWindowController is wired directly for file-change
+        // banners via `inlineBanner?.showExternalChange(...)` — paste-capture banners need
+        // the same outlet.  Fix when AppShell adds a `showTransientBanner(message:symbol:)`
+        // method to EditorWindowController and exposes it through WindowSurfaces or a
+        // dedicated HostKit seam.  Until then, mountRaw records the event for tests that
+        // observe mountedTokens.
         let bannerView = PasteToDraftBannerView(slug: slug, language: language)
         let token = ctx.surfaces.mountRaw(in: .inlineBanner)
-        // Surfaces handles the animation; we schedule unmount after the display window.
+        // Unmount after the display window so the token doesn't accumulate.
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             ctx.surfaces.unmount(token)
         }
-        _ = bannerView  // keep reference to ensure the view type is used
+        _ = bannerView  // suppress unused-variable warning; type is used as surface metadata
     }
 }
 
