@@ -9,14 +9,15 @@ enum MainMenuBuilder {
         main.addItem(findMenu())
         main.addItem(formatMenu(delegate))
         main.addItem(viewMenu(delegate))
-        main.addItem(windowMenu())
+        main.addItem(favoritesMenu(delegate))
+        main.addItem(windowMenu(delegate))
         main.addItem(helpMenu())
         return main
     }
 
     private static func appMenu() -> NSMenuItem {
         let m = NSMenu()
-        m.addItem(mi("About TextCore", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "", []))
+        m.addItem(mi("About CodeDraft", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "", []))
         m.addItem(.separator())
         let svc = NSMenu(title: "Services")
         NSApp.servicesMenu = svc
@@ -24,12 +25,12 @@ enum MainMenuBuilder {
         si.submenu = svc
         m.addItem(si)
         m.addItem(.separator())
-        m.addItem(mi("Hide TextCore", #selector(NSApplication.hide(_:)), "h"))
+        m.addItem(mi("Hide CodeDraft", #selector(NSApplication.hide(_:)), "h"))
         m.addItem(mi("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
         m.addItem(mi("Show All", #selector(NSApplication.unhideAllApplications(_:)), "", []))
         m.addItem(.separator())
-        m.addItem(mi("Quit TextCore", #selector(NSApplication.terminate(_:)), "q"))
-        return wrap("TextCore", m)
+        m.addItem(mi("Quit CodeDraft", #selector(NSApplication.terminate(_:)), "q"))
+        return wrap("CodeDraft", m)
     }
 
     private static func fileMenu(_ del: AppDelegate) -> NSMenuItem {
@@ -40,8 +41,10 @@ enum MainMenuBuilder {
         let openItem = NSMenuItem(title: "Open…", action: #selector(AppDelegate.openDocument(_:)), keyEquivalent: "o")
         openItem.target = del
         m.addItem(openItem)
+        // Open Recent — populated live from RecentFilesStore via AppDelegate (NSMenuDelegate).
         let recentSub = NSMenu(title: "Open Recent")
-        recentSub.addItem(NSMenuItem(title: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments(_:)), keyEquivalent: ""))
+        recentSub.delegate = del
+        recentSub.autoenablesItems = false
         let recentItem = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
         recentItem.submenu = recentSub
         m.addItem(recentItem)
@@ -115,11 +118,26 @@ enum MainMenuBuilder {
         return wrap("View", m)
     }
 
-    private static func windowMenu() -> NSMenuItem {
+    /// Favorites — pinned files (⌘⇧B to toggle the front document), listed live below.
+    /// Same model as the legacy app's status-bar favorites (FavoritesStore).
+    private static func favoritesMenu(_ del: AppDelegate) -> NSMenuItem {
+        let m = NSMenu(title: "Favorites")
+        m.delegate = del            // AppDelegate.menuNeedsUpdate populates it on open
+        m.autoenablesItems = false
+        return wrap("Favorites", m)
+    }
+
+    private static func windowMenu(_ del: AppDelegate) -> NSMenuItem {
         let m = NSMenu(title: "Window")
         NSApp.windowsMenu = m
         m.addItem(mi("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
         m.addItem(mi("Zoom", #selector(NSWindow.performZoom(_:)), "", []))
+        m.addItem(.separator())
+        // Pin on Top — float this window above other apps (⌃⌘P). State shown via validateMenuItem.
+        let pin = NSMenuItem(title: "Keep Window on Top", action: #selector(AppDelegate.togglePinOnTop(_:)), keyEquivalent: "p")
+        pin.keyEquivalentModifierMask = [.command, .control]
+        pin.target = del
+        m.addItem(pin)
         m.addItem(.separator())
         m.addItem(mi("Bring All to Front", #selector(NSApplication.arrangeInFront(_:)), "", []))
         return wrap("Window", m)
@@ -128,7 +146,7 @@ enum MainMenuBuilder {
     private static func helpMenu() -> NSMenuItem {
         let m = NSMenu(title: "Help")
         NSApp.helpMenu = m
-        m.addItem(mi("TextCore Help", Selector(("showHelp:")), "?"))
+        m.addItem(mi("CodeDraft Help", Selector(("showHelp:")), "?"))
         return wrap("Help", m)
     }
 

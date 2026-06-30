@@ -306,3 +306,102 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 }
+
+// MARK: - Favorites & Open Recent menus (live, same model as the legacy app)
+
+extension AppDelegate: NSMenuDelegate {
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        switch menu.title {
+        case "Favorites":   rebuildFavoritesMenu(menu)
+        case "Open Recent": rebuildRecentMenu(menu)
+        default:            break
+        }
+    }
+
+    private func rebuildFavoritesMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let url = NSApp.keyWindow?.representedURL
+        let isFav = url.map { FavoritesStore.shared.contains(url: $0) } ?? false
+
+        let toggle = NSMenuItem(title: isFav ? "Remove from Favorites" : "Add to Favorites",
+                                action: #selector(toggleFavorite(_:)), keyEquivalent: "b")
+        toggle.keyEquivalentModifierMask = [.command, .shift]
+        toggle.target = self
+        toggle.isEnabled = (url != nil)
+        menu.addItem(toggle)
+
+        let entries = FavoritesStore.shared.all()
+        if !entries.isEmpty {
+            menu.addItem(.separator())
+            for entry in entries {
+                let it = NSMenuItem(title: entry.displayName, action: #selector(openFavorite(_:)), keyEquivalent: "")
+                it.target = self
+                it.representedObject = entry.url
+                it.toolTip = entry.url.path
+                it.image = NSImage(systemSymbolName: entry.symbolName, accessibilityDescription: nil)
+                menu.addItem(it)
+            }
+        }
+    }
+
+    private func rebuildRecentMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let urls = openCoordinator.recents.recentURLs()
+        if urls.isEmpty {
+            let empty = NSMenuItem(title: "No Recent Files", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            menu.addItem(empty)
+        } else {
+            for url in urls {
+                let it = NSMenuItem(title: url.lastPathComponent, action: #selector(openRecentFile(_:)), keyEquivalent: "")
+                it.target = self
+                it.representedObject = url
+                it.toolTip = url.path
+                menu.addItem(it)
+            }
+        }
+        menu.addItem(.separator())
+        let clear = NSMenuItem(title: "Clear Menu", action: #selector(clearRecentFiles(_:)), keyEquivalent: "")
+        clear.target = self
+        clear.isEnabled = !urls.isEmpty
+        menu.addItem(clear)
+    }
+
+    @objc func toggleFavorite(_ sender: Any?) {
+        guard let url = NSApp.keyWindow?.representedURL else { return }
+        FavoritesStore.shared.toggle(url: url)
+    }
+
+    @objc func openFavorite(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        openCoordinator.open(url: url)
+    }
+
+    @objc func openRecentFile(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        openCoordinator.open(url: url)
+    }
+
+    @objc func clearRecentFiles(_ sender: Any?) {
+        openCoordinator.recents.clearRecents()
+    }
+
+    /// Pin on Top — toggles the key window between floating (above other apps) and normal.
+    @objc func togglePinOnTop(_ sender: Any?) {
+        guard let w = NSApp.keyWindow else { return }
+        w.level = (w.level == .floating) ? .normal : .floating
+    }
+}
+
+// MARK: - Menu validation (Pin-on-Top checkmark)
+
+extension AppDelegate: NSMenuItemValidation {
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(togglePinOnTop(_:)) {
+            item.state = (NSApp.keyWindow?.level == .floating) ? .on : .off
+            return NSApp.keyWindow != nil
+        }
+        return true
+    }
+}
