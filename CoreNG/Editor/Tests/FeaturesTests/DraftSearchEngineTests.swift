@@ -31,18 +31,19 @@ final class DraftSearchEngineTests: XCTestCase {
         XCTAssertEqual(ranked.first?.record.id, "a")
     }
 
-    func testEmptyQueryReturnsAllNewestFirst() {
+    func testOrdersByRecency() {
         let records = [
-            record("old", title: "old", ago: 1000),
-            record("new", title: "new", ago: 1),
+            record("old", title: "report", ago: 1000),
+            record("new", title: "report", ago: 1),
         ]
-        let ranked = engine.search("", in: records).map(\.record.id)
-        XCTAssertEqual(ranked, ["new", "old"])
+        // Empty query → everything, newest first.
+        XCTAssertEqual(engine.search("", in: records).map(\.record.id), ["new", "old"])
+        // Equal score → recency breaks the tie.
+        XCTAssertEqual(engine.search("report", in: records).map(\.record.id), ["new", "old"])
     }
 
     func testNonMatchingQueryFiltersOut() {
-        let records = [record("a", title: "swift")]
-        XCTAssertTrue(engine.search("zzzzz", in: records).isEmpty)
+        XCTAssertTrue(engine.search("zzzzz", in: [record("a", title: "swift")]).isEmpty)
     }
 
     func testPreviewContributesWhenTitleMisses() {
@@ -50,16 +51,6 @@ final class DraftSearchEngineTests: XCTestCase {
             record("a", title: "untitled", preview: "a function that sorts integers"),
             record("b", title: "notes"),
         ]
-        let ranked = engine.search("sorts", in: records)
-        XCTAssertEqual(ranked.first?.record.id, "a")
-    }
-
-    func testRecencyBreaksScoreTies() {
-        let records = [
-            record("old", title: "report", ago: 1000),
-            record("new", title: "report", ago: 1),
-        ]
-        let ranked = engine.search("report", in: records).map(\.record.id)
-        XCTAssertEqual(ranked, ["new", "old"])
+        XCTAssertEqual(engine.search("sorts", in: records).first?.record.id, "a")
     }
 }
