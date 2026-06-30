@@ -68,6 +68,11 @@ ctx.restoreGState()
 let white = col(1, 1, 1)
 let cyan  = col(0.102, 0.980, 0.851)
 
+// Optical centering: the mark reads right-heavy (heavy "C" left, light cyan accent
+// trailing far right) and slightly low. Nudge the whole glyph left + up.
+ctx.saveGState()
+ctx.translateBy(x: -8, y: -3)
+
 // open "C" arc (opens to the right, toward the grid)
 ctx.saveGState()
 ctx.setStrokeColor(white)
@@ -87,7 +92,9 @@ func block(_ x: CGFloat, _ y: CGFloat, _ side: CGFloat, _ color: CGColor) {
 for (x, y) in [(112, 72), (140, 72), (112, 100), (140, 100), (112, 128), (140, 128)] {
     block(CGFloat(x), CGFloat(y), 15, white)
 }
-block(168, 72, 15, cyan)   // cyan accent block, top-right
+block(158, 72, 15, cyan)   // cyan accent block, top-right (pulled in for balance)
+
+ctx.restoreGState()
 
 // ---- export PNG ----
 guard let img = ctx.makeImage() else { fatalError("makeImage") }
