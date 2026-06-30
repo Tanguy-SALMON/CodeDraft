@@ -59,6 +59,9 @@ public extension AppFeature {
             RunnerFeature(),
             PasteToDraftFeature(),
             SemanticFeature(),
+            // Wave 2
+            ThemesFeature(),
+            ReformatFeature(),
         ]
     }
 
