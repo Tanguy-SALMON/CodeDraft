@@ -2,19 +2,16 @@ import Foundation
 import HostKit
 import HighlightKit
 
-// MARK: - PRP-3 Editor Grid
+// MARK: - PRP-3 Editor Grid (P15)
 //
-// Graph-paper `.background` decoration (or viewport background layer) sized to font metrics.
-// Toggled by a Command (`grid.toggle`). The grid is drawn as a repeating pattern of
-// horizontal + vertical lines at character-grid intervals derived from font metrics.
+// Graph-paper `.background` decoration sized to font metrics.
+// Toggled by a Command (`grid.toggle`).
 //
-// Architecture:
-//   • GridMetrics (pure logic, testable) computes spacing from (lineHeight, charWidth).
-//   • GridFeature registers the toggle command and mounts a GridOverlayView per document.
-//   • GridState (per-document) tracks enabled/disabled.
-//
-// The overlay is O(visible): it uses Canvas which only draws what's visible in the frame.
-// No decorations are added to DecorationStore — the grid is a pure background rendering layer.
+// Fixes applied (P15):
+//   • Square cells: both axes use line height (not charWidth×lineHeight mismatch)
+//   • Theme-aware color: faint tint of the theme accent (not hardcoded labelColor)
+//   • Font size from the surfaces.currentFontSize seam (not a 13pt literal)
+//   • Toggle state persisted to UserDefaults
 
 #if canImport(AppKit)
 import AppKit
@@ -24,10 +21,12 @@ import SwiftUI
 public final class EditorGridFeature: AppFeature {
 
     private var gridStates: [ObjectIdentifier: GridState] = [:]
+    private var themeProvider: ThemeProvider?
 
     public init() {}
 
     public func registerApp(_ app: AppContext, services: FeatureServices) {
+        themeProvider = app.theme
         app.commands.register([
             Command(
                 id: "grid.toggle",
@@ -41,7 +40,7 @@ public final class EditorGridFeature: AppFeature {
 
     public func wireDocument(_ ctx: DocumentContext,
                              info: @escaping @MainActor () -> FeatureDocumentInfo) {
-        let state = GridState(ctx: ctx)
+        let state = GridState(ctx: ctx, themeProvider: themeProvider)
         let key = ObjectIdentifier(ctx.buffer)
         gridStates[key] = state
 
@@ -67,28 +66,68 @@ public final class EditorGridFeature: AppFeature {
 @MainActor
 final class GridState {
     private let ctx: DocumentContext
+    private let themeProvider: ThemeProvider?
     private var mountToken: MountToken?
     private(set) var isEnabled: Bool = false
-    let metrics: GridMetrics
+    private var metrics: GridMetrics
+    private var gridColor: Color = Color.primary.opacity(0.045)
+    private static let udKey = "grid.isVisible"
 
-    init(ctx: DocumentContext) {
+    init(ctx: DocumentContext, themeProvider: ThemeProvider?) {
         self.ctx = ctx
-        self.metrics = GridMetrics()
+        self.themeProvider = themeProvider
+        let fontSize = ctx.surfaces.currentFontSize?() ?? 13
+        self.metrics = GridMetrics(fontSize: fontSize, square: true)
+
+        // Apply current theme color
+        if let tp = themeProvider {
+            updateColor(from: tp.current)
+            Task { [weak self] in
+                guard let self else { return }
+                for await theme in tp.changes {
+                    await MainActor.run { [weak self] in self?.updateColor(from: theme) }
+                }
+            }
+        }
+
+        // Restore persisted state
+        if UserDefaults.standard.bool(forKey: Self.udKey) {
+            Task { @MainActor [weak self] in self?.enableGrid() }
+        }
+    }
+
+    private func updateColor(from theme: Theme) {
+        if let accent = theme.accent {
+            gridColor = Color(red: accent.r, green: accent.g, blue: accent.b).opacity(0.06)
+        } else {
+            gridColor = Color.primary.opacity(0.045)
+        }
+        if isEnabled { remountOverlay() }
     }
 
     func toggleGrid() {
-        if isEnabled {
-            disableGrid()
-        } else {
-            enableGrid()
-        }
+        if isEnabled { disableGrid() } else { enableGrid() }
     }
 
     private func enableGrid() {
         guard !isEnabled else { return }
         isEnabled = true
+        UserDefaults.standard.set(true, forKey: Self.udKey)
+        mountOverlay()
+    }
 
-        let view = GridOverlayView(metrics: metrics)
+    private func disableGrid() {
+        guard isEnabled else { return }
+        isEnabled = false
+        UserDefaults.standard.set(false, forKey: Self.udKey)
+        if let token = mountToken {
+            ctx.surfaces.unmount(token)
+            mountToken = nil
+        }
+    }
+
+    private func mountOverlay() {
+        let view = GridOverlayView(metrics: metrics, gridColor: gridColor)
         let token = ctx.surfaces.mount(view, in: .overlay(anchor: "background"))
         mountToken = token
 
@@ -108,13 +147,12 @@ final class GridState {
         }
     }
 
-    private func disableGrid() {
-        guard isEnabled else { return }
-        isEnabled = false
+    private func remountOverlay() {
         if let token = mountToken {
             ctx.surfaces.unmount(token)
             mountToken = nil
         }
+        mountOverlay()
     }
 }
 
@@ -122,6 +160,7 @@ final class GridState {
 
 struct GridOverlayView: View {
     let metrics: GridMetrics
+    let gridColor: Color
 
     var body: some View {
         GeometryReader { geo in
@@ -131,18 +170,15 @@ struct GridOverlayView: View {
 
                 guard hSpacing > 0, vSpacing > 0 else { return }
 
-                let gridColor = Color.primary.opacity(0.05)
                 ctx.withCGContext { cgCtx in
-                    cgCtx.setStrokeColor(NSColor.labelColor.withAlphaComponent(0.05).cgColor)
+                    cgCtx.setStrokeColor(NSColor(gridColor).cgColor)
                     cgCtx.setLineWidth(0.5)
-                    // Vertical lines (columns)
                     var x: CGFloat = 0
                     while x <= size.width {
                         cgCtx.move(to: CGPoint(x: x, y: 0))
                         cgCtx.addLine(to: CGPoint(x: x, y: size.height))
                         x += hSpacing
                     }
-                    // Horizontal lines (rows)
                     var y: CGFloat = 0
                     while y <= size.height {
                         cgCtx.move(to: CGPoint(x: 0, y: y))
@@ -151,12 +187,11 @@ struct GridOverlayView: View {
                     }
                     cgCtx.strokePath()
                 }
-                _ = gridColor
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .allowsHitTesting(false) // transparent to interactions
+            .allowsHitTesting(false)
         }
-        .accessibilityHidden(true) // grid is decorative only
+        .accessibilityHidden(true)
     }
 }
 
@@ -171,9 +206,9 @@ public final class EditorGridFeature: AppFeature {
 
 /// Computes grid line spacing from font metrics. Testable without AppKit.
 public struct GridMetrics: Sendable {
-    /// Vertical line spacing: one character's advance width. Default uses monospace 13pt metrics.
+    /// Column spacing (horizontal gap between vertical grid lines).
     public let horizontalSpacing: CGFloat
-    /// Horizontal line spacing: one line's height. Default uses monospace 13pt metrics.
+    /// Row spacing (vertical gap between horizontal grid lines).
     public let verticalSpacing: CGFloat
 
     public init(horizontalSpacing: CGFloat, verticalSpacing: CGFloat) {
@@ -181,17 +216,20 @@ public struct GridMetrics: Sendable {
         self.verticalSpacing = verticalSpacing
     }
 
-    /// Derive metrics from a monospaced system font at the given point size.
-    public init(fontSize: CGFloat = 13) {
-        // Reasonable defaults for 13pt monospaced
-        // On AppKit these would be derived from NSFont; we use proven values here
-        // to avoid runtime font loading in tests.
-        self.horizontalSpacing = round(fontSize * 0.60) // ~7.8pt for 13pt
-        self.verticalSpacing = round(fontSize * 1.30)   // ~16.9pt for 13pt
+    /// Square cells: both axes use the line height so cells are visually square.
+    public init(fontSize: CGFloat = 13, square: Bool = true) {
+        let lineHeight = round(fontSize * 1.30)  // ~16.9pt for 13pt
+        if square {
+            self.horizontalSpacing = lineHeight
+            self.verticalSpacing = lineHeight
+        } else {
+            self.horizontalSpacing = round(fontSize * 0.60)
+            self.verticalSpacing = lineHeight
+        }
     }
 
-    /// Default grid metrics (13pt monospaced font).
+    /// Default grid metrics (13pt, square cells).
     public init() {
-        self.init(fontSize: 13)
+        self.init(fontSize: 13, square: true)
     }
 }

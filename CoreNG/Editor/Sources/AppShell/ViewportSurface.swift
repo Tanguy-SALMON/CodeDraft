@@ -32,6 +32,9 @@ final class ViewportSurface: EditingSurface {
 
     var view: NSView { render }
 
+    /// Exposed so AppShell can wire scroll notifications to the surfaces seam.
+    var scrollView: NSScrollView { render.scrollView }
+
     func setSyntax(language: Language?, dark: Bool) {
         render.applyTheme(dark ? .defaultDark : .defaultLight)
     }

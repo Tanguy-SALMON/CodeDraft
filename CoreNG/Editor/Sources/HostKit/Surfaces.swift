@@ -22,6 +22,13 @@ public final class WindowSurfaces {
 
     public init() {}
 
+    // Scroll seam: AppShell fills in, features consume
+    public var onScrollChange: ((CGFloat) -> Void)?   // fires with fraction 0…1 on scroll
+    public var scrollToFraction: ((CGFloat) -> Void)? // call to scroll editor to fraction 0…1
+
+    // Font seam: AppShell fills in, features consume
+    public var currentFontSize: (() -> CGFloat)?  // returns editor's live font size (pt)
+
     public func mount<V: View>(_ view: V, in region: SurfaceRegion) -> MountToken {
         let token = MountToken()
         let hosting = NSHostingView(rootView: view)

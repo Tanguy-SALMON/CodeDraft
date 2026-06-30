@@ -329,6 +329,66 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 }
             }
 
+            // Wire scroll seam so features (Minimap, etc.) can track and drive scrolling.
+            // ctx is a struct; capture ctx.surfaces (WindowSurfaces class) weakly instead.
+            let surfaces = ctx.surfaces
+            if let vp = sf as? ViewportSurface {
+                let sv = vp.scrollView
+                sv.contentView.postsBoundsChangedNotifications = true
+                NotificationCenter.default.addObserver(
+                    forName: NSView.boundsDidChangeNotification,
+                    object: sv.contentView,
+                    queue: .main
+                ) { [weak surfaces, weak sv] _ in
+                    MainActor.assumeIsolated {
+                        guard let surfaces, let sv else { return }
+                        let clipY = sv.contentView.bounds.origin.y
+                        let docH = sv.documentView?.frame.height ?? 1
+                        let clipH = sv.contentSize.height
+                        let fraction = clipH >= docH ? 0 : clipY / max(1, docH - clipH)
+                        surfaces.onScrollChange?(max(0, min(1, fraction)))
+                    }
+                }
+                surfaces.scrollToFraction = { [weak sv] fraction in
+                    guard let sv else { return }
+                    let docH = sv.documentView?.frame.height ?? 0
+                    let clipH = sv.contentSize.height
+                    let newY = max(0, fraction) * max(0, docH - clipH)
+                    sv.contentView.scroll(to: CGPoint(x: 0, y: newY))
+                    sv.reflectScrolledClipView(sv.contentView)
+                }
+                surfaces.currentFontSize = { 13 }
+            }
+            if let rich = sf as? RichTextSurface {
+                let tv = rich.textView
+                if let sv = tv.enclosingScrollView {
+                    sv.contentView.postsBoundsChangedNotifications = true
+                    NotificationCenter.default.addObserver(
+                        forName: NSView.boundsDidChangeNotification,
+                        object: sv.contentView,
+                        queue: .main
+                    ) { [weak surfaces, weak sv] _ in
+                        MainActor.assumeIsolated {
+                            guard let surfaces, let sv else { return }
+                            let clipY = sv.contentView.bounds.origin.y
+                            let docH = sv.documentView?.frame.height ?? 1
+                            let clipH = sv.contentSize.height
+                            let fraction = clipH >= docH ? 0 : clipY / max(1, docH - clipH)
+                            surfaces.onScrollChange?(max(0, min(1, fraction)))
+                        }
+                    }
+                    surfaces.scrollToFraction = { [weak tv] fraction in
+                        guard let tv, let sv = tv.enclosingScrollView else { return }
+                        let docH = sv.documentView?.frame.height ?? 0
+                        let clipH = sv.contentSize.height
+                        let newY = max(0, fraction) * max(0, docH - clipH)
+                        sv.contentView.scroll(to: CGPoint(x: 0, y: newY))
+                        sv.reflectScrolledClipView(sv.contentView)
+                    }
+                    surfaces.currentFontSize = { [weak tv] in tv?.font?.pointSize ?? 13 }
+                }
+            }
+
             // Wire ported features to this document's per-window seams (lifecycle, buffer,
             // decorations, surfaces). `info` is re-read on demand so it always reflects the
             // current file URL / display name (e.g. after a Save As).

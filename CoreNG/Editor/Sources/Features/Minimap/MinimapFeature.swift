@@ -3,17 +3,17 @@ import HostKit
 import BufferKit
 import HighlightKit
 
-// MARK: - PRP-16 Minimap
+// MARK: - PRP-16 Minimap (P14)
 //
 // A read-only, scaled-down overview of the document mounted as `.overlay(anchor:"right")`.
-// Reads the viewport visible-range model via ViewportMetrics (O(visible) — never loads the
-// whole buffer). Click/drag on the minimap scrolls the main editor.
+// Click/drag on the minimap scrolls the main editor via the scroll seam on WindowSurfaces.
 //
-// Design:
-//   • SwiftUI overlay on the right edge (≈80pt wide)
-//   • Thumb rect shows the currently visible portion
-//   • Click/drag on minimap → callback to scroll the viewport
-//   • O(visible) by construction: only paints the lines that fit in the minimap's height
+// Fixes applied (P14):
+//   • Thumb tracks scrolling via surfaces.onScrollChange
+//   • Drag-scroll calls surfaces.scrollToFraction (real editor scroll)
+//   • Proportional line widths from per-line length data
+//   • Eligibility gate: hidden for >20 MB or >200k lines
+//   • Toggle state persisted to UserDefaults
 
 #if canImport(AppKit)
 import AppKit
@@ -23,10 +23,12 @@ import SwiftUI
 public final class MinimapFeature: AppFeature {
 
     private var controllers: [ObjectIdentifier: MinimapController] = [:]
+    private var themeProvider: ThemeProvider?
 
     public init() {}
 
     public func registerApp(_ app: AppContext, services: FeatureServices) {
+        themeProvider = app.theme
         app.commands.register([
             Command(
                 id: "minimap.toggle",
@@ -40,7 +42,7 @@ public final class MinimapFeature: AppFeature {
 
     public func wireDocument(_ ctx: DocumentContext,
                              info: @escaping @MainActor () -> FeatureDocumentInfo) {
-        let ctrl = MinimapController(ctx: ctx)
+        let ctrl = MinimapController(ctx: ctx, themeProvider: themeProvider)
         let key = ObjectIdentifier(ctx.buffer)
         controllers[key] = ctrl
 
@@ -66,35 +68,62 @@ public final class MinimapFeature: AppFeature {
 @MainActor
 final class MinimapController {
     private let ctx: DocumentContext
+    private let themeProvider: ThemeProvider?
     let model: MinimapModel
     private var mountToken: MountToken?
+    private static let udKey = "minimap.isVisible"
 
-    init(ctx: DocumentContext) {
+    init(ctx: DocumentContext, themeProvider: ThemeProvider?) {
         self.ctx = ctx
+        self.themeProvider = themeProvider
         self.model = MinimapModel()
+
+        // Wire scroll-request callback: drag on minimap → scroll editor
         self.model.onScrollRequest = { [weak self] fraction in
-            self?.scroll(to: fraction)
+            self?.ctx.surfaces.scrollToFraction?(fraction)
         }
 
-        // Observe text changes to update line count
+        // Subscribe to scroll changes from viewport → update thumb
+        ctx.surfaces.onScrollChange = { [weak self] fraction in
+            self?.updateThumbFromScrollFraction(fraction)
+        }
+
+        // Observe text changes to update line count and line lengths
         Task { [weak self] in
+            guard let self else { return }
             for await _ in ctx.changes.stream {
-                await MainActor.run { [weak self] in self?.updateLineCount() }
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    Task { await self.reloadLineData() }
+                }
             }
         }
-        updateLineCount()
+
+        // Observe theme changes for accent color
+        if let tp = themeProvider {
+            updateAccentColor(tp.current)
+            Task { [weak self] in
+                guard let self else { return }
+                for await theme in tp.changes {
+                    await MainActor.run { [weak self] in self?.updateAccentColor(theme) }
+                }
+            }
+        }
+
+        // Restore persisted state
+        if UserDefaults.standard.bool(forKey: Self.udKey) {
+            Task { @MainActor [weak self] in self?.show() }
+        }
+
+        Task { await self.reloadLineData() }
     }
 
     func toggle() {
-        if mountToken == nil {
-            show()
-        } else {
-            hide()
-        }
+        if mountToken == nil { show() } else { hide() }
     }
 
     func show() {
-        guard mountToken == nil else { return }
+        guard mountToken == nil, model.isEligible else { return }
         let view = MinimapView(model: model)
         let token = ctx.surfaces.mount(view, in: .overlay(anchor: "right"))
         mountToken = token
@@ -113,6 +142,8 @@ final class MinimapController {
                 ])
             }
         }
+
+        UserDefaults.standard.set(true, forKey: Self.udKey)
     }
 
     func hide() {
@@ -120,20 +151,54 @@ final class MinimapController {
             ctx.surfaces.unmount(token)
             mountToken = nil
         }
+        UserDefaults.standard.set(false, forKey: Self.udKey)
     }
 
-    private func updateLineCount() {
-        Task { [weak self] in
-            guard let self else { return }
-            let count = await ctx.buffer.lineCount
-            await MainActor.run { self.model.totalLines = count }
+    private func updateThumbFromScrollFraction(_ fraction: CGFloat) {
+        guard model.totalLines > 0 else { return }
+        // Estimate visible line count as ~5% of total (rough heuristic without line height)
+        let visibleLines = max(10, model.totalLines / 20)
+        let startLine = Int(fraction * CGFloat(max(0, model.totalLines - visibleLines)))
+        model.visibleStartLine = max(0, startLine)
+        model.visibleEndLine = min(model.totalLines, startLine + visibleLines)
+        model.scrollFraction = fraction
+    }
+
+    private func updateAccentColor(_ theme: Theme) {
+        if let accent = theme.accent {
+            model.accentColor = Color(red: accent.r, green: accent.g, blue: accent.b).opacity(0.7)
+        } else {
+            model.accentColor = .secondary
         }
     }
 
-    private func scroll(to fraction: CGFloat) {
-        // This is a seam: in a full integration the viewport's NSScrollView would be
-        // scrolled here. For now we record the requested scroll fraction on the model.
-        model.scrollFraction = max(0, min(1, fraction))
+    private func reloadLineData() async {
+        let lineCount = await ctx.buffer.lineCount
+        let byteLen = await ctx.buffer.byteLength
+
+        let maxBytes = 20 * 1024 * 1024  // 20 MB
+        let maxLines = 200_000
+        let eligible = byteLen <= maxBytes && lineCount <= maxLines
+
+        await MainActor.run { [weak self] in
+            guard let self else { return }
+            self.model.totalLines = lineCount
+            self.model.isEligible = eligible
+            if !eligible && self.mountToken != nil {
+                self.hide()
+            }
+        }
+
+        guard eligible, byteLen > 0 else { return }
+
+        if let text = try? await ctx.buffer.readString(byteRange: 0..<byteLen) {
+            let lines = text.components(separatedBy: "\n")
+            let maxLen = CGFloat(lines.map(\.count).max() ?? 1)
+            let normalized = lines.map { CGFloat($0.count) / max(1, maxLen) }
+            await MainActor.run { [weak self] in
+                self?.model.lineLengths = normalized
+            }
+        }
     }
 }
 
@@ -142,12 +207,15 @@ final class MinimapController {
 @MainActor
 final class MinimapModel: ObservableObject {
     static let width: CGFloat = 80
-    static let scaleFactor: CGFloat = 0.12 // minimap lines are 12% of normal height
+    static let scaleFactor: CGFloat = 0.12
 
     @Published var totalLines: Int = 0
     @Published var visibleStartLine: Int = 0
     @Published var visibleEndLine: Int = 0
     @Published var scrollFraction: CGFloat = 0.0
+    @Published var lineLengths: [CGFloat] = []
+    @Published var accentColor: Color = .secondary
+    @Published var isEligible: Bool = true
 
     var onScrollRequest: ((CGFloat) -> Void)?
 
@@ -169,17 +237,17 @@ struct MinimapView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                // Background: subtle lines representing document content
                 MinimapLinesBackground(
                     totalLines: model.totalLines,
-                    height: geo.size.height
+                    height: geo.size.height,
+                    lineLengths: model.lineLengths,
+                    accentColor: model.accentColor
                 )
 
-                // Thumb: visible range indicator
                 let thumb = model.thumbRect(in: geo.size.height)
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(Color.secondary.opacity(0.25))
-                    .stroke(Color.secondary.opacity(0.4), lineWidth: 0.5)
+                    .fill(model.accentColor.opacity(0.2))
+                    .stroke(model.accentColor.opacity(0.4), lineWidth: 0.5)
                     .frame(width: thumb.width, height: max(16, thumb.height))
                     .offset(x: thumb.minX, y: thumb.minY)
                     .animation(
@@ -207,18 +275,12 @@ struct MinimapView: View {
 
 // MARK: - MinimapLinesBackground
 
-/// O(visible) line representation — only renders the lines that fit in the minimap height.
+/// O(visible) line representation — renders proportional-width ticks per line.
 private struct MinimapLinesBackground: View {
     let totalLines: Int
     let height: CGFloat
-
-    // Number of visible "ticks" (mini-lines) that fit in the minimap
-    private var visibleTicks: Int {
-        guard height > 0 else { return 0 }
-        let tickH = max(1, height / CGFloat(max(1, totalLines)))
-        // Cap: at most one tick per logical pixel
-        return min(totalLines, Int(height))
-    }
+    let lineLengths: [CGFloat]
+    let accentColor: Color
 
     var body: some View {
         Canvas { ctx, size in
@@ -226,10 +288,13 @@ private struct MinimapLinesBackground: View {
             let lineH = size.height / CGFloat(totalLines)
             let tickH = max(0.5, min(1.5, lineH))
             let count = min(totalLines, Int(size.height / max(tickH, 0.5)))
+
             for i in 0..<count {
                 let y = CGFloat(i) * (size.height / CGFloat(count))
-                let path = Path(CGRect(x: 4, y: y, width: size.width - 8, height: tickH))
-                ctx.fill(path, with: .color(.primary.opacity(0.08)))
+                let widthFraction: CGFloat = i < lineLengths.count ? lineLengths[i] : 0.6
+                let lineW = max(2, (size.width - 8) * widthFraction)
+                let path = Path(CGRect(x: 4, y: y, width: lineW, height: tickH))
+                ctx.fill(path, with: .color(accentColor.opacity(0.5)))
             }
         }
     }
