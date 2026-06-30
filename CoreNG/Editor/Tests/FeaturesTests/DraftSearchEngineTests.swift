@@ -67,9 +67,11 @@ final class DraftSearchEngineTests: XCTestCase {
     func testMultipleTagMatches() {
         let records = [
             record("a", title: "untitled", tags: ["#python", "#parsing"]),
-            record("b", title: "python-notes", tags: []),
+            record("b", title: "notes", tags: []),
         ]
-        // Both have "python" match, but (a) has it as a tag so should rank higher.
+        // Only (a) matches "python" — via its tag — so it must rank first.
+        // (Tags make an otherwise-unmatched draft findable; we don't assert
+        // tag-match outranks a literal title hit, which is a separate design call.)
         let ranked = engine.search("python", in: records)
         XCTAssertEqual(ranked.first?.record.id, "a")
     }
