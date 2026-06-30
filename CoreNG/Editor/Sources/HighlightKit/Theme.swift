@@ -15,9 +15,13 @@ public struct ThemeColor: Sendable, Equatable {
 /// A mapping from HighlightToken to ThemeColor.
 public struct Theme: Sendable, Equatable {
     public var colors: [HighlightToken: ThemeColor]
+    public var background: ThemeColor?  // editor + window background
+    public var accent: ThemeColor?      // control accent override
 
-    public init(colors: [HighlightToken: ThemeColor]) {
+    public init(colors: [HighlightToken: ThemeColor], background: ThemeColor? = nil, accent: ThemeColor? = nil) {
         self.colors = colors
+        self.background = background
+        self.accent = accent
     }
 
     /// Look up the colour for a token; falls back to `.other`.

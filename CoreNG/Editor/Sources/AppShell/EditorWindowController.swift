@@ -275,11 +275,37 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             let ctx = appCtx.makeDocumentContext(buffer: buffer, editor: editSession, search: search)
             self.docContext = ctx
 
+            // Apply current theme immediately on window first build
+            let currentTheme = appCtx.theme.current
+            if let bg = currentTheme.background {
+                let nsColor = NSColor(red: bg.r, green: bg.g, blue: bg.b, alpha: bg.a)
+                w.backgroundColor = nsColor
+                w.isOpaque = true
+            }
+            if let accentThemeColor = currentTheme.accent {
+                let accentNSColor = NSColor(red: accentThemeColor.r, green: accentThemeColor.g, blue: accentThemeColor.b, alpha: accentThemeColor.a)
+                NSColor.setThemeAccentColor(accentNSColor)
+            }
+
             themeTask?.cancel()
             themeTask = Task { [weak self] in
                 for await newTheme in appCtx.theme.changes {
                     await MainActor.run {
-                        guard let self, let sf = self.surface else { return }
+                        guard let self, let sf = self.surface, let w = self.window else { return }
+
+                        // Update window background to the theme's background color
+                        if let bg = newTheme.background {
+                            let nsColor = NSColor(red: bg.r, green: bg.g, blue: bg.b, alpha: bg.a)
+                            w.backgroundColor = nsColor
+                            w.isOpaque = true
+                        }
+
+                        // Update control accent to the theme's accent color
+                        if let accentThemeColor = newTheme.accent {
+                            let accentNSColor = NSColor(red: accentThemeColor.r, green: accentThemeColor.g, blue: accentThemeColor.b, alpha: accentThemeColor.a)
+                            NSColor.setThemeAccentColor(accentNSColor)
+                        }
+
                         let dark = newTheme == .defaultDark
                         sf.setSyntax(language: self.currentLanguage, dark: dark)
                     }
