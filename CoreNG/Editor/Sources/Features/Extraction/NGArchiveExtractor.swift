@@ -118,6 +118,33 @@ public struct NGArchiveExtractor: Sendable {
         return extractedFolder.deletingLastPathComponent().appendingPathComponent(name)
     }
 
+    // MARK: - Repack
+
+    /// Repacks a `.extracted/` folder back into the original archive using ditto.
+    /// - Parameters:
+    ///   - extractedFolder: The `*.extracted/` directory to compress.
+    ///   - destination: The target archive URL (the original file, overwritten).
+    /// - Returns: `nil` on success, or a localised error string on failure.
+    public func repack(extractedFolder: URL, to destination: URL) async -> String? {
+        // Use ditto -ck to create a ZIP-compatible archive.
+        // --sequesterRsrc: preserve macOS resource forks (needed for .docx round-trips).
+        // --keepParent: pack the folder itself so the archive mirrors the original structure.
+        let r = await ExtractionProcessRunner.run(
+            executable: "/usr/bin/ditto",
+            arguments: [
+                "-ck",
+                "--sequesterRsrc",
+                "--keepParent",
+                extractedFolder.path,
+                destination.path,
+            ]
+        )
+        if r.exitCode == 0 { return nil }
+        return r.stderr.isEmpty
+            ? "ditto exited with code \(r.exitCode)"
+            : r.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // MARK: - Destination
 
     private func destinationFolder(for url: URL) -> URL {
@@ -296,4 +323,5 @@ public struct NGArchiveExtractor: Sendable {
 
 extension Notification.Name {
     public static let ngArchiveExtracted = Notification.Name("NGArchiveExtracted")
+    public static let ngRepackComplete = Notification.Name("NGRepackComplete")
 }

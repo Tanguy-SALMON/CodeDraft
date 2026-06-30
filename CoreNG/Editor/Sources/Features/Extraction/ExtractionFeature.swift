@@ -1,6 +1,9 @@
 import Foundation
 import HostKit
 
+#if canImport(AppKit)
+import AppKit
+
 // MARK: - ExtractionFeature
 
 /// Wave 1 feature: open-intercepts office/PDF files + binary files.
@@ -11,8 +14,97 @@ public final class ExtractionFeature: AppFeature {
 
     public func registerApp(_ app: AppContext, services: FeatureServices) {
         app.openRouter.add(ExtractionInterceptor())
+
+        app.commands.register([
+            Command(
+                id: "repack.archive",
+                title: "Repack Archive",
+                subtitle: "Zip the extracted folder back into the original archive",
+                symbolName: "archivebox.fill",
+                run: { ExtractionFeature.repackFrontDocument() }
+            )
+        ])
+    }
+
+    // MARK: - Repack command
+
+    @MainActor
+    static func repackFrontDocument() {
+        guard let url = NSApp.keyWindow?.representedURL else {
+            showAlert(title: "Repack unavailable",
+                      message: "No document is open, or the document has no file on disk.")
+            return
+        }
+        guard NGArchiveExtractor.canRepack(url) else {
+            showAlert(title: "Not an extracted file",
+                      message: "Repack is only available for files inside a *.extracted/ folder.\n\nOpen a ZIP or archive first — the extracted focus file will have Repack available.")
+            return
+        }
+        guard let extractedFolder = NGArchiveExtractor.extractedFolder(for: url) else {
+            showAlert(title: "Repack failed", message: "Could not locate the .extracted/ folder.")
+            return
+        }
+        let originalURL = NGArchiveExtractor.originalArchiveURL(for: extractedFolder)
+        let archiveName = originalURL.lastPathComponent
+
+        Task { @MainActor in
+            let extractor = NGArchiveExtractor()
+            let error = await extractor.repack(extractedFolder: extractedFolder, to: originalURL)
+            if let error {
+                showAlert(
+                    title: "Repack failed",
+                    message: "Could not repack \(archiveName):\n\n\(error)")
+            } else {
+                showRepackSuccess(archiveName: archiveName, originalURL: originalURL)
+            }
+        }
+    }
+
+    @MainActor
+    private static func showAlert(title: String, message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        if let w = NSApp.keyWindow {
+            alert.beginSheetModal(for: w) { _ in }
+        } else {
+            alert.runModal()
+        }
+    }
+
+    @MainActor
+    private static func showRepackSuccess(archiveName: String, originalURL: URL) {
+        // Post notification so EditorWindowController can show a banner (same pattern as .ngArchiveExtracted)
+        NotificationCenter.default.post(
+            name: .ngRepackComplete,
+            object: nil,
+            userInfo: ["archiveName": archiveName, "archiveURL": originalURL])
+
+        // Also show a brief non-blocking sheet so the user sees confirmation immediately
+        // even if no window is observing the notification.
+        let alert = NSAlert()
+        alert.messageText = "Repacked successfully"
+        alert.informativeText = "\(archiveName) has been updated."
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "Show in Finder")
+        alert.addButton(withTitle: "OK")
+        if let w = NSApp.keyWindow {
+            alert.beginSheetModal(for: w) { response in
+                if response == .alertFirstButtonReturn {
+                    NSWorkspace.shared.activateFileViewerSelecting([originalURL])
+                }
+            }
+        } else {
+            if alert.runModal() == .alertFirstButtonReturn {
+                NSWorkspace.shared.activateFileViewerSelecting([originalURL])
+            }
+        }
     }
 }
+
+#endif
 
 // MARK: - ExtractionInterceptor
 
