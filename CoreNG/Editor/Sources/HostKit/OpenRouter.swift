@@ -3,6 +3,8 @@ import Foundation
 public enum OpenOutcome: Sendable {
     case openText(URL)
     case openTransformed(temp: URL, displayName: String, syntax: String?)
+    /// Open an extracted folder. Until P02 (Project mode), AppShell reveals it in Finder.
+    case openFolder(URL, displayName: String)
     case handled
 }
 

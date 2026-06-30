@@ -30,6 +30,13 @@ final class OpenCoordinator {
                     let wc = EditorWindowController.forFile(url: temp, displayName: displayName, coordinator: self)
                     self.adopt(wc)
                     self.present(wc)
+                case .openFolder(let folderURL, let displayName):
+                    // Project mode not yet available — reveal in Finder + notify for banner
+                    NSWorkspace.shared.activateFileViewerSelecting([folderURL])
+                    NotificationCenter.default.post(
+                        name: .ngArchiveExtracted,
+                        object: nil,
+                        userInfo: ["folderName": displayName])
                 case .handled:
                     break
                 }

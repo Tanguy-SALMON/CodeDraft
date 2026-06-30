@@ -30,6 +30,8 @@ private struct ExtractionInterceptor: OpenInterceptor {
     func intercept(_ url: URL) async -> OpenOutcome? {
         let ext = url.pathExtension.lowercased()
 
+        // 1. Known office formats → OfficeExtractor (takes priority over archive classification
+        //    so .docx/.xlsx/.pptx go through the office path, not NGArchiveExtractor).
         if Self.officeExtensions.contains(ext) {
             guard let text = await OfficeExtractor.extract(url: url) else { return nil }
             return writeTemp(content: text,
@@ -38,6 +40,21 @@ private struct ExtractionInterceptor: OpenInterceptor {
                              displayName: url.lastPathComponent)
         }
 
+        // 2. Archive kinds → NGArchiveExtractor → open the best focus file.
+        let kind = NGBinaryClassifier.classify(url)
+        if kind.isArchive {
+            let result = await NGArchiveExtractor().extract(url, kind: kind)
+            switch result {
+            case .success(_, let focusFile):
+                return .openText(focusFile)
+            case .failure(let note):
+                return .openTransformed(temp: note,
+                                        displayName: url.lastPathComponent + " (extraction failed)",
+                                        syntax: nil)
+            }
+        }
+
+        // 3. Other binary files → hex dump fallback.
         if BinaryProbe.isBinary(url) {
             let text = BinaryProbe.readableFallback(url: url)
             return writeTemp(content: text,
