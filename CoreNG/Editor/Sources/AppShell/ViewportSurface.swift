@@ -36,6 +36,10 @@ final class ViewportSurface: EditingSurface {
         render.applyTheme(dark ? .defaultDark : .defaultLight)
     }
 
+    // Viewport caret is drawn by RenderKit (CaretLayer); theming it is a separate
+    // core change, so the accent caret applies to the rich surface for now.
+    func setCaretColor(_ color: NSColor) {}
+
     var selection: (line: Int, column: Int) { (1, 1) }
 
     func saveSnapshot() async -> SaveSource { .buffer(buf) }

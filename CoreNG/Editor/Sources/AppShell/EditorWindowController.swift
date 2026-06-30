@@ -286,6 +286,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             if let accentThemeColor = currentTheme.accent {
                 let accentNSColor = NSColor(red: accentThemeColor.r, green: accentThemeColor.g, blue: accentThemeColor.b, alpha: accentThemeColor.a)
                 NSColor.setThemeAccentColor(accentNSColor)
+                sf.setCaretColor(accentNSColor)
             }
 
             themeTask?.cancel()
@@ -305,6 +306,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                         if let accentThemeColor = newTheme.accent {
                             let accentNSColor = NSColor(red: accentThemeColor.r, green: accentThemeColor.g, blue: accentThemeColor.b, alpha: accentThemeColor.a)
                             NSColor.setThemeAccentColor(accentNSColor)
+                            sf.setCaretColor(accentNSColor)
                         }
 
                         let dark = newTheme == .defaultDark

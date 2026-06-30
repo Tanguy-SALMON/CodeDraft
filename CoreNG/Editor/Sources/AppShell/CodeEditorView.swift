@@ -269,6 +269,12 @@ final class CodeEditorView: NSView {
         applyHighlight()
     }
 
+    /// Tints the insertion-point (caret) to the active theme's vibrant accent.
+    func setCaretColor(_ color: NSColor) {
+        textView.insertionPointColor = color
+        textView.needsDisplay = true
+    }
+
     private func scheduleHighlight() {
         highlightDebounce?.cancel()
         highlightDebounce = Task { @MainActor [weak self] in

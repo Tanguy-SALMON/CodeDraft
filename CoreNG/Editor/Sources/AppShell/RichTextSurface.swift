@@ -24,6 +24,7 @@ final class RichTextSurface: EditingSurface {
     var view: NSView { editor }
 
     func setSyntax(language: Language?, dark: Bool) { editor.setSyntax(language: language, dark: dark) }
+    func setCaretColor(_ color: NSColor) { editor.setCaretColor(color) }
 
     var selection: (line: Int, column: Int) { (1, 1) }
 
