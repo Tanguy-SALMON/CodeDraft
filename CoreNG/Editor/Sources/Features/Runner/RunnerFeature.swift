@@ -31,7 +31,12 @@ public final class RunnerFeature: AppFeature {
                 shortcut: KeyShortcut(
                     key: "r",
                     modifiers: Int(NSEvent.ModifierFlags([.command]).rawValue)),
-                isEnabled: { NSApp.keyWindow?.representedURL != nil },
+                isEnabled: {
+                    guard let w = NSApp.keyWindow else { return false }
+                    if w.representedURL != nil { return true }
+                    // Untitled scratch with content is runnable — it archives to a draft first.
+                    return (w.windowController is ScratchRunProviding) && w.isDocumentEdited
+                },
                 run: { [weak self] in self?.runFrontDocument(services: services) }
             )
         ])
@@ -48,10 +53,21 @@ public final class RunnerFeature: AppFeature {
 
     /// Resolves and executes the front document's run action.
     private func runFrontDocument(services: FeatureServices) {
-        guard let url = NSApp.keyWindow?.representedURL else { return }
-
         Task(priority: .userInitiated) { @MainActor [weak self] in
             guard let self else { return }
+
+            // Resolve the file to run: a backed document's URL, or — for an untitled
+            // scratch — archive it to a draft (detecting language) and run that.
+            let url: URL?
+            if let direct = NSApp.keyWindow?.representedURL {
+                url = direct
+            } else if let provider = NSApp.keyWindow?.windowController as? ScratchRunProviding {
+                url = await provider.runnableURL()
+            } else {
+                url = nil
+            }
+            guard let url else { return }
+
             let (firstLine, syntaxName) = await self.probe(url: url)
             let defaultAppIsSelf = self.isEditorDefaultApp(for: url)
 

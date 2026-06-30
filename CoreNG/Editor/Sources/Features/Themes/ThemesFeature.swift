@@ -56,6 +56,12 @@ public final class ThemesFeature: AppFeature {
 
         app.commands.register(perVariant + [cycleCommand])
 
+        // Apply the first immersive dark theme by default on launch (instead of plain).
+        if let first = store.variants.first {
+            app.theme.set(first.theme)
+            currentIndex = 0
+        }
+
         // Status chip so the themes feature is visible in the status strip
         app.status.contribute(chip: StatusStripChip(
             id: "themes.chip",

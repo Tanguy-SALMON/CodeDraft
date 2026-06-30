@@ -650,3 +650,53 @@ final class DecorationClickRecognizer: NSClickGestureRecognizer {
         if let deco = dv.decoration(at: pt) { onHit(deco) }
     }
 }
+
+// MARK: - ScratchRunProviding (run an untitled scratch via its archived draft)
+
+extension EditorWindowController: ScratchRunProviding {
+
+    /// Hard ceiling for how much of the buffer we read on the run path.
+    private static let maxScratchRunBytes = 1 << 18  // 256 KB
+
+    func runnableURL() async -> URL? {
+        // Already backed by a file / draft → run it directly.
+        if let url = fileURL { return url }
+
+        guard let ctx = docContext else { return nil }
+        let length = await ctx.buffer.byteLength
+        guard length > 0, length <= Self.maxScratchRunBytes else { return nil }
+        guard let text = try? await ctx.buffer.readString(byteRange: 0..<length),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+
+        // Auto-detect language, name from content, and archive to the draft store.
+        let languageName = DraftLanguageGuesser.guess(content: text)
+        let slug = DraftNaming.slug(fromContent: text)
+        let store = DraftStore.shared
+        let url = store.allocateURL(title: slug)
+        guard (try? store.write(text, to: url)) != nil else { return nil }
+
+        adoptBackingURL(url, displayName: slug, languageName: languageName)
+        return url
+    }
+
+    /// Promotes an untitled scratch to a draft-backed document: adopts the draft as the
+    /// backing file (so Save/title/recents work) and applies the detected language to the
+    /// status strip and — where the engine supports it — syntax highlighting.
+    @MainActor
+    private func adoptBackingURL(_ url: URL, displayName name: String, languageName: String?) {
+        fileURL = url
+        displayName = name
+        window?.representedURL = url
+        window?.title = name
+        window?.isDocumentEdited = false
+        leftPanel?.setNavigatorItem(symbol: "doc.text", text: name)
+        statusStrip?.updateLanguage(languageName ?? "Plain Text")
+
+        // Best-effort syntax highlighting for languages the highlight engine knows.
+        if let languageName, let lang = Language.all.first(where: { $0.name == languageName }) {
+            currentLanguage = lang
+            let dark = coordinator?.appContext?.theme.current == .defaultDark
+            surface?.setSyntax(language: lang, dark: dark)
+        }
+    }
+}
