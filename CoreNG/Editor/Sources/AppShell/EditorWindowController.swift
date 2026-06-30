@@ -90,11 +90,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         // untitled doc) was a fragile half-path AppKit invoked on every bundle
         // launch; we manage/reopen windows ourselves (Recents), so leave it off.
         w.isRestorable = false
-        w.styleMask.insert(.fullSizeContentView)
-        w.titlebarAppearsTransparent = true
+        // Do NOT insert .fullSizeContentView. With toolbarStyle = .unified, the OS
+        // already merges the titlebar and toolbar into one bar and the content view
+        // starts BELOW it. Adding fullSizeContentView extends the content view behind
+        // the toolbar, requiring explicit safe-area pinning everywhere and making the
+        // status strip bleed into the toolbar region — exactly the "toolbar items float
+        // detached" symptom. Let AppKit manage the layout boundary naturally.
+        // titleVisibility = .visible keeps the document title in the unified toolbar center.
         w.titleVisibility = .visible
-        w.isOpaque = false
-        w.backgroundColor = .clear
+        w.isOpaque = true
+        w.backgroundColor = NSColor.windowBackgroundColor
         w.minSize = NSSize(width: 680, height: 460)
         return w
     }
@@ -206,24 +211,37 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
         // Center editor pane: banner (top) + editor + flush docked status bar (bottom).
         let editorView = sf.view
-        editorView.translatesAutoresizingMaskIntoConstraints = false
+        // Do NOT set translatesAutoresizingMaskIntoConstraints = false on editorView here —
+        // NSStackView manages its arranged subviews' layout internally; overriding TAMIC on
+        // a subview while it is owned by a stack view causes conflicting constraints that
+        // collapse the view to zero height.
         let centerStack = NSStackView(views: [banner, editorView, strip])
         centerStack.orientation = .vertical
         centerStack.spacing = 0
         centerStack.distribution = .fill
+        // Banner and strip hug their intrinsic height; editor expands to fill all slack.
         banner.setContentHuggingPriority(.required, for: .vertical)
         banner.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
         editorView.setContentHuggingPriority(.defaultLow, for: .vertical)
+        editorView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        // Horizontal: editor must expand to fill the full pane width.
+        editorView.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        editorView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         strip.setContentHuggingPriority(.required, for: .vertical)
         strip.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
 
         let centerVC = NSViewController()
         let centerContainer = NSView()
+        centerContainer.wantsLayer = true
         centerVC.view = centerContainer
         centerStack.translatesAutoresizingMaskIntoConstraints = false
         centerContainer.addSubview(centerStack)
+        // Pin the stack to the container's full bounds (not safeArea) so the split-view
+        // pane itself clips to the toolbar safe area — using safeArea here introduced a
+        // gap between the top of the stack and the container edge which left the editor
+        // pane undersize.
         NSLayoutConstraint.activate([
-            centerStack.topAnchor.constraint(equalTo: centerContainer.safeAreaLayoutGuide.topAnchor),
+            centerStack.topAnchor.constraint(equalTo: centerContainer.topAnchor),
             centerStack.leadingAnchor.constraint(equalTo: centerContainer.leadingAnchor),
             centerStack.trailingAnchor.constraint(equalTo: centerContainer.trailingAnchor),
             centerStack.bottomAnchor.constraint(equalTo: centerContainer.bottomAnchor),
@@ -363,18 +381,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     }
 
     func windowShouldClose(_ s: NSWindow) -> Bool {
-        guard isDirty else { return true }
+        // Draft-first: never prompt. Untitled scratches are archived by the Drafts
+        // feature on the willClose lifecycle event (emitted in windowWillClose before
+        // teardown). File-backed dirty documents are saved silently here.
+        guard isDirty, fileURL != nil else { return true }
         Task { @MainActor in
-            let r = await presentSaveReview()
-            switch r {
-            case .save:
-                do {
-                    try await saveDocument()
-                    s.close()
-                } catch { showSaveError(error) }
-            case .discard: s.close()
-            case .cancel: break
-            }
+            try? await saveDocument()
+            s.close()
         }
         return false
     }

@@ -226,24 +226,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
-        let dirty = openCoordinator.dirtyControllers
+        // Draft-first: never prompt. Untitled scratches are archived by the Drafts
+        // feature on willClose (emitted when each window tears down). File-backed
+        // dirty documents are saved silently; if a save fails we still terminate —
+        // the error is non-recoverable at quit time.
+        let dirty = openCoordinator.dirtyControllers.filter { $0.fileURL != nil }
         guard !dirty.isEmpty else { return .terminateNow }
         Task { @MainActor in
-            var cancel = false
             for wc in dirty {
-                let r = await wc.presentSaveReview()
-                switch r {
-                case .cancel: cancel = true
-                case .save:
-                    do { try await wc.saveDocument() } catch {
-                        cancel = true
-                        wc.showSaveError(error)
-                    }
-                case .discard: break
-                }
-                if cancel { break }
+                try? await wc.saveDocument()
             }
-            NSApp.reply(toApplicationShouldTerminate: !cancel)
+            NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
     }
