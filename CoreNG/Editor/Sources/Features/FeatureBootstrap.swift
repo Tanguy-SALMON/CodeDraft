@@ -55,6 +55,7 @@ public extension AppFeature {
             // Wave 1
             FavoritesFeature(),
             ExtractionFeature(),
+            ChatFeature(),
         ]
     }
 
