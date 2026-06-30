@@ -195,3 +195,62 @@ Examples:
 - **Capture**: `captureSnippetIfNeeded() -> SnippetCapture?` detects language via `DraftLanguageGuesser`, applies `setSyntax`, `flushDraftNow()`, and returns the slug + language name for the toast.
 - **Naming**: all three archive-write paths (`autosaveDraftIfNeeded`, `flushDraftNow`, silent-close) name untitled scratch via `Document.draftTitle(for:)` → `DraftNaming.slug(fromContent:)`; saved files keep their display name. **Change one, change all three** (the silent-close site is easy to miss).
 - **Run**: the play button (`DocumentWindowController.smartRun` → `prepareAndAct`) runs an untitled scratch's archived draft via `Document.draftRunURL()` and passes the detected `syntaxName` to `SmartRunner.resolveAction` so a `<slug>.draft` still routes to the right interpreter.
+
+
+#### Do you know what is  a PRP?
+Product Requirement Prompts: This is a framework used in AI-assisted software development. A PRP acts as a comprehensive "instruction manual" for an AI coding assistant, providing all the necessary information, examples, and constraints upfront. 🤖 The goal is to provide enough context engineering to enable the AI to generate production-ready code on the first pass, significantly improving efficiency and quality. A PRP typically expands on a traditional Product Requirements Document (PRD) by including details on how to build the software, not just what to build.
+In one line: A PRP is like a PRD plus an AI-executable work plan.
+
+In fact, I was expecting a Product Requirement Prompts to execute a work plan in step, to describe to a AI what to do at each step, like 1. Create the extension basic feature 2. Create controller for that feature blablabla 3. Test if the feature is working 4. Do that 5. And so on
+
+#### Please think differently
+I would like you start by describing the feature (e.g. the user authentification): page design, the page layout, explains where are block and button.
+Then explaining how works block and at what API it should be linked.
+Then, without coding, give instruction and how to code the API and describe what test should be validated.
+
+Only that! 
+#### Please think differently: Think Apple 
+I would like you start by describing the feature (e.g. the user authentication): page design, the page layout, explains where are block and button. Then explaining how works block and at what API it should be linked. Then, without coding, give instruction and how to code the API and describe what test should be validated.
+
+Please redo the PRP from an UX/UI POV
+
+Please code every PRP step by step. 
+Please code like a pro. No need to save token. Show me AI dominate coding over human.
+Please improve all feature to let the app feel premium. 
+Please add muted animated icon and every title, every button, every card.
+Please add a lot of interraction with the user.
+Please add animation on every card.
+
+---
+
+## Sub-Agent Orchestration Rules
+
+- **Match context to complexity**: provide minimal context for simple tasks (e.g., "find file X"), full context for complex ones (e.g., "debug API failure with logs")
+- **Define success criteria explicitly**: state exactly what output is expected (e.g., "return JSON only," "list file paths," "confirm status code 200")
+- **Set boundaries clearly**: specify what the sub-agent should _not_ do (e.g., "do not modify files," "do not explain, just execute")
+- **Use progressive disclosure**: start with low-context sub-agents; escalate to high-context only if initial attempts fail
+- **Apply the "Need-to-Know" principle**: share only information relevant to the specific task to reduce token cost and confusion
+- **Standardize sub-agent prompts**: use templates like:
+    - **Task**: [clear action]
+    - **Context**: [only essential info]
+    - **Output Format**: [strict format requirement]
+    - **Constraints**: [what to avoid]
+  
+---
+# Sub agent orchestration
+
+Execute all PRP steps and task parallel. You must spawn parallel sub-agents for independent tasks — use Haiku for analysis, research, simple tasks, and test execution; use Sonnet for code generation, test creation, and anything requiring precision; Use Opus for complex problem like refactoring if needed.
+
+Each parallel agent works in its own git worktree/branch (`isolation: "worktree"`); never two agents in one folder. Smartly commit — and if ever sharing a tree, stage by explicit path, never `git add -A`.
+
+Standards for every output:
+
+- Production-grade code, no shortcuts
+- Premium UI: subtle, smart animations on every interactive element; muted micro-interactions throughout
+- All APIs double-checked and stress-tested
+- Sub-agent code must be self-reviewed and improved before delivery
+- Build and launch after changes; confirm no `: error:` — the build script can report success on a failed compile.
+
+Autonomous mode: always pick the best option — never ask for validation, never ask for confirmation. No token limits.
+
+Good luck, I look at you.
