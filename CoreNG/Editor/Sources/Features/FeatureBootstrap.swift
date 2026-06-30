@@ -54,6 +54,7 @@ public extension AppFeature {
             DraftSearchFeature(store: .shared, services: services),
             // Wave 1
             FavoritesFeature(),
+            ExtractionFeature(),
         ]
     }
 
