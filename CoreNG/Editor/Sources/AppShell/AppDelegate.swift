@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             )
         )
+        Log.lifecycle.info("FeatureBootstrap.registerAll complete")
         DemoAddon.bootstrapIfEnabled(appContext: appContext, openCoordinator: openCoordinator)
         // Restore appearance preference.
         restoreAppearance()
@@ -258,12 +259,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installPaletteHotkeyMonitor() {
         paletteHotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            if mods.contains(.command) {
+                Log.hotkeys.debug("local keyDown ⌘-combo: mods=\(mods.rawValue, privacy: .public) char=\(event.charactersIgnoringModifiers ?? "?", privacy: .public)")
+            }
             if mods == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "p" {
+                Log.hotkeys.info("⌘⇧P matched → PaletteController.toggle()")
                 PaletteController.shared.toggle()
                 return nil
             }
             return event
         }
+        Log.hotkeys.info("palette hotkey monitor installed (⌘⇧P)")
     }
 
     private func registerBuiltInCommands() {
