@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
 
     let openCoordinator = OpenCoordinator()
+    private var paletteHotkeyMonitor: Any?
     private var statusController: StatusItemController!
 
     override init() {
@@ -40,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenuBuilder.build(delegate: self)
         statusController = StatusItemController(coordinator: openCoordinator, appContext: appContext)
         PaletteController.shared.prepare(openCoordinator: openCoordinator, registry: appContext.commands)
+        installPaletteHotkeyMonitor()
         registerBuiltInCommands()
         checkAutosaveRecovery()
         // Ported CodeDraft features attach to the HostKit seams here — the only app-level touch point.
@@ -244,6 +246,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func newDocument(_ s: Any? = nil) { openCoordinator.newDocument() }
     @objc func openDocument(_ s: Any? = nil) { openCoordinator.runOpenPanel() }
     @objc func togglePalette(_ s: Any? = nil) { PaletteController.shared.toggle() }
+
+    /// Deterministic ⌘⇧P → Command Palette, independent of NSMenu key-equivalent matching
+    /// (lowercase/uppercase + .shift quirks). Case-insensitive; consumes the event when it fires.
+    private func installPaletteHotkeyMonitor() {
+        paletteHotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            if mods == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "p" {
+                PaletteController.shared.toggle()
+                return nil
+            }
+            return event
+        }
+    }
 
     private func registerBuiltInCommands() {
         let reg = appContext.commands
