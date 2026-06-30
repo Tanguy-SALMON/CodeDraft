@@ -41,4 +41,10 @@ final class RichTextSurface: EditingSurface {
 
     var textView: NSTextView { editor.textView }
     var string: String { editor.string }
+
+    /// Files dropped onto the editor → route to "open" (set by the window controller).
+    var onOpenFileURLs: (([URL]) -> Void)? {
+        get { editor.onDropFiles }
+        set { editor.onDropFiles = newValue }
+    }
 }

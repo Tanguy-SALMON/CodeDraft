@@ -204,6 +204,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             self.refreshInspector()
         }
 
+        // Drop a file onto the editor → open it (interceptors run, e.g. office/binary extraction).
+        (sf as? RichTextSurface)?.onOpenFileURLs = { [weak self] urls in
+            for url in urls { self?.coordinator?.open(url: url) }
+        }
+
         // Wire viewport strip + window to LiveEditController if viewport surface
         if let vp = sf as? ViewportSurface, let w = window {
             vp.wireStatus(strip, window: w)

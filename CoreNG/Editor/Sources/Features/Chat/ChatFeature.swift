@@ -85,6 +85,7 @@ final class ChatFeature: AppFeature {
                 ])
             }
 
+            effectView.isHidden = true   // hidden by default — toggle on with ⌃⌘C
             self.mounts[ObjectIdentifier(window)] = Mount(
                 token: token, surfaces: ctx.surfaces, effectView: effectView)
         }

@@ -119,6 +119,9 @@ final class CodeEditorView: NSView {
 
     var onSelectionChanged: ((_ line: Int, _ col: Int, _ selLen: Int) -> Void)?
     var onTextChanged: (() -> Void)?
+    /// Called when file URLs are dropped onto the editor — used to OPEN them
+    /// (instead of the text view's default of inserting the file path).
+    var onDropFiles: (([URL]) -> Void)?
 
     private var language: Language?
     private var isDark: Bool = false
@@ -160,8 +163,30 @@ final class CodeEditorView: NSView {
         setupRuler(sv: sv, tv: tv)
         setupObservers(tv: tv, sv: sv)
         tv.delegate = self
+
+        // Drop-to-open: the text view would otherwise insert a dropped file's PATH.
+        // Drop file types from it so a file drop falls through to this editor view,
+        // which routes the URL to "open". Keep `.string` so dragging text in still works.
+        tv.unregisterDraggedTypes()
+        tv.registerForDraggedTypes([.string])
+        registerForDraggedTypes([.fileURL])
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: Drop-to-open
+    override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation {
+        droppedFileURLs(s).isEmpty ? [] : .copy
+    }
+    override func performDragOperation(_ s: NSDraggingInfo) -> Bool {
+        let urls = droppedFileURLs(s)
+        guard !urls.isEmpty else { return false }
+        onDropFiles?(urls)
+        return true
+    }
+    private func droppedFileURLs(_ s: NSDraggingInfo) -> [URL] {
+        (s.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+    }
 
     private static func configure(_ tv: NSTextView) {
         let editorFont = EditorFontStore.current()

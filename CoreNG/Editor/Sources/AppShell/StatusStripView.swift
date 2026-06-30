@@ -34,7 +34,16 @@ final class StatusStripView: NSVisualEffectView {
         tierSep = dot4
         dot4.isHidden = true  // shown only when a Fast/Scan tier chip is present
         launchLabel.textColor = .tertiaryLabelColor
-        let stack = NSStackView(views: [posLabel, dot1, encLabel, dot2, eolLabel, dot3, langLabel, dot4, tierLabel, dot5, launchLabel])
+
+        // Launch badge icon — SF Symbol (template image, dynamic system tint) so it adapts
+        // to light/dark theme automatically, instead of a fixed-color emoji.
+        let bolt = NSImageView()
+        bolt.image = NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "launch time")?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
+        bolt.contentTintColor = .tertiaryLabelColor
+        bolt.setContentHuggingPriority(.required, for: .horizontal)
+
+        let stack = NSStackView(views: [posLabel, dot1, encLabel, dot2, eolLabel, dot3, langLabel, dot4, tierLabel, dot5, bolt, launchLabel])
         stack.orientation = .horizontal
         stack.spacing = 5
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -91,7 +100,7 @@ final class StatusStripView: NSVisualEffectView {
     func updateLanguage(_ name: String) { langLabel.stringValue = name }
 
     func setLaunch(ms: Double) {
-        launchLabel.stringValue = String(format: "⚡ launch %.0f ms", ms)
+        launchLabel.stringValue = String(format: "launch %.0f ms", ms)
         launchLabel.toolTip = "Time from process start to editor ready"
     }
 
@@ -148,7 +157,7 @@ private final class TierChipView: NSView {
         case .rich:
             isHidden = true
         case .fast:
-            label.stringValue = "⚡ Fast"
+            label.stringValue = "Fast"
             label.textColor = .controlAccentColor
             layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
             isHidden = false
