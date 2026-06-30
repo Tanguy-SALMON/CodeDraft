@@ -1,6 +1,5 @@
 #if canImport(AppKit)
 import AppKit
-import SwiftUI
 import HostKit
 
 /// #23 / #23a Smart Runner — a play-button command that routes by shebang → extension →
@@ -21,7 +20,12 @@ public final class RunnerFeature: AppFeature {
 
     // MARK: - AppFeature
 
+    /// Captured at `registerApp` time so `runFrontDocument` / `showHUD` can call back into
+    /// AppShell without importing it. Stored as an optional to remain Sendable-clean.
+    private var hudServices: FeatureServices?
+
     public func registerApp(_ app: AppContext, services: FeatureServices) {
+        hudServices = services
         app.commands.register([
             Command(
                 id: "run.play",
@@ -81,9 +85,9 @@ public final class RunnerFeature: AppFeature {
             // Substitute $FILE in command templates before handing off to RunService.
             let resolvedAction = self.substituteFile(in: action, url: url)
 
-            // Show feedback banner via the key window's surfaces.
+            // Show RunnerHUD toast via the key window (delegated through FeatureServices seam).
             RunService.execute(resolvedAction, settings: self.settings) { [weak self] message in
-                self?.showBanner(message)
+                self?.showHUD(message)
             }
         }
     }
@@ -126,64 +130,11 @@ public final class RunnerFeature: AppFeature {
         return .run(command: expanded)
     }
 
-    /// Shows a brief inline banner in the key window via the surfaces seam.
-    private func showBanner(_ message: String) {
-        // Banner is a lightweight SwiftUI toast anchored to the window.
-        // We mount it temporarily without a document context (app-level action).
-        // If no key window is present we silently drop the feedback.
-        guard let window = NSApp.keyWindow,
-              let contentView = window.contentView else { return }
-
-        let banner = RunnerBannerView(message: message)
-        let hosting = NSHostingView(rootView: banner)
-        hosting.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(hosting)
-        NSLayoutConstraint.activate([
-            hosting.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-            hosting.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -20),
-        ])
-
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        hosting.alphaValue = reduceMotion ? 1 : 0
-
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = reduceMotion ? 0 : 0.15
-            hosting.animator().alphaValue = 1
-        }, completionHandler: {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                NSAnimationContext.runAnimationGroup({ ctx in
-                    ctx.duration = reduceMotion ? 0 : 0.2
-                    hosting.animator().alphaValue = 0
-                }, completionHandler: {
-                    hosting.removeFromSuperview()
-                })
-            }
-        })
-    }
-}
-
-// MARK: - RunnerBannerView
-
-/// A lightweight inline toast shown after the play button is pressed.
-private struct RunnerBannerView: View {
-    let message: String
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "play.fill")
-                .foregroundStyle(.secondary)
-                .imageScale(.small)
-            Text(message)
-                .font(.callout)
-                .foregroundStyle(.primary)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
-        .accessibilityLabel(message)
+    /// Shows a premium RunnerHUD toast in the key window.
+    /// Delegates to `FeatureServices.showHUDInKeyWindow` so AppShell's RunnerHUD
+    /// (the frosted spring-animated capsule matching the legacy app) renders the toast.
+    private func showHUD(_ message: String) {
+        hudServices?.showHUDInKeyWindow("play.fill", message)
     }
 }
 #endif

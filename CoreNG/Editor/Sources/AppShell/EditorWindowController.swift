@@ -329,6 +329,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 }
             }
 
+            // HUD seam: give features a closure that calls the real RunnerHUD overlay.
+            // Captured as [weak w] so the closure never extends the window's lifetime.
+            ctx.surfaces.showHUD = { [weak w] symbol, message in
+                guard let host = w?.contentView else { return }
+                RunnerHUD.show(in: host, symbol: symbol, message: message)
+            }
+
             // Wire scroll seam so features (Minimap, etc.) can track and drive scrolling.
             // ctx is a struct; capture ctx.surfaces (WindowSurfaces class) weakly instead.
             let surfaces = ctx.surfaces

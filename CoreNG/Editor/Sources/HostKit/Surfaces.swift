@@ -29,6 +29,12 @@ public final class WindowSurfaces {
     // Font seam: AppShell fills in, features consume
     public var currentFontSize: (() -> CGFloat)?  // returns editor's live font size (pt)
 
+    // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
+    // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.
+    // Parameters: (sfSymbolName, message). Error tinting is not exposed here — features
+    // that need error style should call RunnerHUD.show(in:symbol:message:isError:) directly.
+    public var showHUD: ((String, String) -> Void)?
+
     public func mount<V: View>(_ view: V, in region: SurfaceRegion) -> MountToken {
         let token = MountToken()
         let hosting = NSHostingView(rootView: view)

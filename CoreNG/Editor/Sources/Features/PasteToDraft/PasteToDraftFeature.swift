@@ -125,33 +125,12 @@ private final class PasteObserver {
     }
 
     private func showBanner(slug: String, language: String) {
-        // TODO(Step 3 — banner wiring): `WindowSurfaces.mountRaw` allocates a MountToken
-        // and records a stub NSView, but never inserts it into the window hierarchy.
-        // `WindowSurfaces.mount<V>` creates an NSHostingView but also lacks a superview
-        // reference (WindowSurfaces holds no NSWindow pointer).  The existing
-        // `InlineBannerView` in EditorWindowController is wired directly for file-change
-        // banners via `inlineBanner?.showExternalChange(...)` — paste-capture banners need
-        // the same outlet.  Fix when AppShell adds a `showTransientBanner(message:symbol:)`
-        // method to EditorWindowController and exposes it through WindowSurfaces or a
-        // dedicated HostKit seam.  Until then, mountRaw records the event for tests that
-        // observe mountedTokens.
-        let bannerView = PasteToDraftBannerView(slug: slug, language: language)
-        let token = ctx.surfaces.mountRaw(in: .inlineBanner)
-        // Unmount after the display window so the token doesn't accumulate.
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-            ctx.surfaces.unmount(token)
-        }
-        _ = bannerView  // suppress unused-variable warning; type is used as surface metadata
+        // Show a premium RunnerHUD toast (AppShell/RunnerHUD.swift) via the WindowSurfaces
+        // seam. AppShell wires `ctx.surfaces.showHUD` in EditorWindowController.buildUI to
+        // call RunnerHUD.show(in: window.contentView, ...) — same frosted capsule the legacy
+        // app shows after a paste capture (symbol "doc.text.badge.plus", "Saved as <slug>").
+        let message = "Saved as \(slug)"
+        ctx.surfaces.showHUD?("doc.text.badge.plus", message)
     }
 }
 
-// MARK: - PasteToDraftBannerView (logic type for surface metadata)
-
-/// Value type carrying the banner message data.
-/// The actual visual is rendered by WindowSurfaces' NSHostingView machinery when
-/// mounted via `mount(_:in:)` in environments where AppKit is available.
-private struct PasteToDraftBannerView {
-    let slug: String
-    let language: String
-}

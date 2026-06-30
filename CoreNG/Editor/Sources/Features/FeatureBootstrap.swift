@@ -20,8 +20,19 @@ public struct FeatureDocumentInfo: Sendable {
 public struct FeatureServices: Sendable {
     /// Open a file URL through the app's standard open pipeline (interceptors still run).
     public var openURL: @MainActor (URL) -> Void
-    public init(openURL: @escaping @MainActor (URL) -> Void) {
+
+    /// Show a RunnerHUD toast in the key window. AppShell fills this with a closure that
+    /// calls `RunnerHUD.show(in: NSApp.keyWindow?.contentView, ...)`. Features that operate
+    /// at app level (e.g. RunnerFeature) use this instead of reaching into AppShell directly.
+    /// Parameters: (sfSymbolName, message). No-op when no key window is available.
+    public var showHUDInKeyWindow: @MainActor (String, String) -> Void
+
+    public init(
+        openURL: @escaping @MainActor (URL) -> Void,
+        showHUDInKeyWindow: @escaping @MainActor (String, String) -> Void = { _, _ in }
+    ) {
         self.openURL = openURL
+        self.showHUDInKeyWindow = showHUDInKeyWindow
     }
 }
 
