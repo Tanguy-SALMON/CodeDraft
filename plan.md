@@ -61,13 +61,21 @@ rsync -a --delete \
 | Wave | PRP | Goal | Features | Status |
 |---|---|---|---|---|
 | **0 — Skeleton** | 44 | `Features` target + `FeatureBootstrap`; prove seams end-to-end | Drafts silent-close (#1) · ⌘⇧K search (#2/#26) | ✅ **Done** — build green, 17 tests, launches |
-| **1 — GLUE** | 45 | Lift core-agnostic features | favorites #12 · runners #23/#23a · extraction #11/#15 · paste #29 · chat #20/#30 · semantic #27 · drop #8 · grammars #17/#22 | ⬜ |
+| **1 — GLUE** | 45 | Lift core-agnostic features | favorites #12 · runners #23/#23a · extraction #11/#15 · paste #29 · chat #20/#30 · semantic #27 · drop #8 · grammars #17/#22 | 🟡 Favorites #12 ✅; rest pending — do **in-tree** (see lesson) |
 | **2 — HYBRID** | 46 | Service lift + thin surface rebuild | themes #7 · reformat #24 | ⬜ |
 | **3 — REWRITE** | 47 | Surface-coupled rebuilds | **change-markers #28 (keystone, first)** · minimap #16 · find #10/#14 · multi-cursor #19 · results #25 · grid #3 | ⬜ |
 | **4 — Package & flip** | 48 | Ship it | CoreNG → signed `CodeDraft.app`, parity, flip default, retire old core | ⬜ |
 
 **NATIVE already (verify-only, no port):** menu declutter #4/#21 · keyboard shortcuts #13 · large-file
 search #33 · menu-bar icon + reopen-at-position + always-on menu bar #34/#35/#36.
+
+> **Lesson — don't fan out CoreNG ports across `isolation:"worktree"` agents.** Those worktrees were
+> created at the repo **root commit** (which predates the CoreNG import), so they had **no CoreNG to
+> build against**; the agents fell back to the absolute main-tree path and wrote there *concurrently*,
+> colliding and leaving partial/broken files. Only **Favorites** produced complete, building, tested
+> code (salvaged + vetted + committed `8802601`). **Do the remaining Wave 1+ ports in the main tree**
+> (sequentially, or with non-worktree agents pointed at the live tree), each its own commit. The seams
+> and recipes are unchanged — only the execution model changes.
 
 ---
 
