@@ -1,5 +1,6 @@
 import AppKit
 import HostKit
+import Features
 import RenderKit
 import HighlightKit
 
@@ -41,6 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PaletteController.shared.prepare(openCoordinator: openCoordinator, registry: appContext.commands)
         registerBuiltInCommands()
         checkAutosaveRecovery()
+        // Ported CodeDraft features attach to the HostKit seams here — the only app-level touch point.
+        FeatureBootstrap.registerAll(
+            appContext,
+            services: FeatureServices(openURL: { [openCoordinator] url in openCoordinator.open(url: url) })
+        )
         DemoAddon.bootstrapIfEnabled(appContext: appContext, openCoordinator: openCoordinator)
         // Restore appearance preference.
         restoreAppearance()

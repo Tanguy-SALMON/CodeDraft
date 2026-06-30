@@ -1,0 +1,120 @@
+import Foundation
+
+/// One archived draft on disk.
+public struct DraftRecord: Sendable, Identifiable, Hashable {
+    /// Filename stem — stable identity of the draft.
+    public let id: String
+    /// Human-facing title (the slug, de-hyphenated for display by the UI).
+    public let title: String
+    /// Location of the `.draft` file.
+    public let url: URL
+    /// Last modification time (used for recency ranking / sorting).
+    public let modified: Date
+    /// Short preview of the contents (first ~200 chars, single-spaced).
+    public let preview: String
+
+    public init(id: String, title: String, url: URL, modified: Date, preview: String) {
+        self.id = id
+        self.title = title
+        self.url = url
+        self.modified = modified
+        self.preview = preview
+    }
+}
+
+/// The draft archive: a flat directory of `.draft` files under
+/// `~/.local/CodeDraft/Drafts/`. Pure Foundation, thread-safe, no editor coupling.
+///
+/// Writes are idempotent per allocated URL: a growing scratch keeps archiving to the
+/// *same* file rather than spawning `name-2`, `name-3`, … on every autosave tick.
+public final class DraftStore: @unchecked Sendable {
+
+    public static let shared = DraftStore()
+
+    public let directory: URL
+    private let lock = NSLock()
+    private let fm = FileManager.default
+
+    public static var defaultDirectory: URL {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return home.appendingPathComponent(".local/CodeDraft/Drafts", isDirectory: true)
+    }
+
+    public init(directory: URL = DraftStore.defaultDirectory) {
+        self.directory = directory
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    // MARK: Write
+
+    /// Allocate a fresh, unique draft URL for a given title slug. Does not write anything.
+    /// The caller remembers this URL and reuses it for subsequent saves of the same draft.
+    public func allocateURL(title: String) -> URL {
+        lock.withLock {
+            let base = title.isEmpty ? "untitled" : title
+            var candidate = directory.appendingPathComponent("\(base).draft")
+            var n = 2
+            while fm.fileExists(atPath: candidate.path) {
+                candidate = directory.appendingPathComponent("\(base)-\(n).draft")
+                n += 1
+            }
+            return candidate
+        }
+    }
+
+    /// Write (or overwrite) a draft's contents atomically.
+    public func write(_ contents: String, to url: URL) throws {
+        try lock.withLock {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            try contents.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    // MARK: Read
+
+    /// All archived drafts, newest first.
+    public func list() -> [DraftRecord] {
+        lock.withLock {
+            let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
+            guard let urls = try? fm.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
+            else { return [] }
+
+            return urls
+                .filter { $0.pathExtension == "draft" }
+                .compactMap { url -> DraftRecord? in
+                    let stem = url.deletingPathExtension().lastPathComponent
+                    let values = try? url.resourceValues(forKeys: Set(keys))
+                    let modified = values?.contentModificationDate ?? .distantPast
+                    // Read a bounded prefix for the preview — never the whole file.
+                    let preview = Self.previewString(of: url)
+                    return DraftRecord(id: stem, title: stem, url: url,
+                                       modified: modified, preview: preview)
+                }
+                .sorted { $0.modified > $1.modified }
+        }
+    }
+
+    /// Full contents of a draft by id (filename stem).
+    public func load(id: String) -> String? {
+        let url = directory.appendingPathComponent("\(id).draft")
+        return lock.withLock { try? String(contentsOf: url, encoding: .utf8) }
+    }
+
+    public func delete(id: String) {
+        let url = directory.appendingPathComponent("\(id).draft")
+        lock.withLock { try? fm.removeItem(at: url) }
+    }
+
+    // MARK: Helpers
+
+    /// A single-spaced ~200-char preview, read without loading large files whole.
+    private static func previewString(of url: URL) -> String {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
+        defer { try? handle.close() }
+        let data = (try? handle.read(upToCount: 4096)) ?? Data()
+        let text = String(decoding: data, as: UTF8.self)
+        let collapsed = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return String(collapsed.prefix(200))
+    }
+}

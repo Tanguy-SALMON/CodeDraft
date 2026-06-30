@@ -39,15 +39,18 @@ in ~62 ms at ~20 MB resident** — the viewport streams the mmap'd piece table; 
 1. **The product shell is CoreNG's AppShell.** Features port *onto* HostKit seams; the old
    `NSDocument`/`NSTextView` shell **retires** at the end.
 2. **Features are isolated from the core.** All ported code lives in a new `Features` SPM target the
-   core re-sync never overwrites. Exactly **two boundary files** are forked: `Package.swift` +
-   one line in `AppShell/AppDelegate.swift`. Adding a feature = one line in `FeatureBootstrap`.
+   core re-sync never overwrites. **Three boundary files** are forked: `Package.swift` (Features target),
+   `AppShell/AppDelegate.swift` (`registerAll`), `AppShell/EditorWindowController.swift` (`wireDocument`).
+   Adding a feature = one line in `FeatureBootstrap.makeFeatures` — AppShell is never edited again.
 
 **Re-sync (core only, never clobbers our work):**
 ```bash
 rsync -a --delete \
   --exclude '.build/' --exclude '/Bench/' --exclude '*.log' --exclude '.DS_Store' \
   --exclude '/Sources/Features/' --exclude '/Tests/FeaturesTests/' \
-  --exclude '/Package.swift' --exclude '/Sources/AppShell/AppDelegate.swift' \
+  --exclude '/Package.swift' \
+  --exclude '/Sources/AppShell/AppDelegate.swift' \
+  --exclude '/Sources/AppShell/EditorWindowController.swift' \
   ../CodeTest/Editor/ CoreNG/Editor/
 ```
 
@@ -57,7 +60,7 @@ rsync -a --delete \
 
 | Wave | PRP | Goal | Features | Status |
 |---|---|---|---|---|
-| **0 — Skeleton** | 44 | `Features` target + `FeatureBootstrap`; prove seams end-to-end | Drafts silent-close (#1) · ⌘⇧K search (#2/#26) | ⬜ **Next** |
+| **0 — Skeleton** | 44 | `Features` target + `FeatureBootstrap`; prove seams end-to-end | Drafts silent-close (#1) · ⌘⇧K search (#2/#26) | ✅ **Done** — build green, 17 tests, launches |
 | **1 — GLUE** | 45 | Lift core-agnostic features | favorites #12 · runners #23/#23a · extraction #11/#15 · paste #29 · chat #20/#30 · semantic #27 · drop #8 · grammars #17/#22 | ⬜ |
 | **2 — HYBRID** | 46 | Service lift + thin surface rebuild | themes #7 · reformat #24 | ⬜ |
 | **3 — REWRITE** | 47 | Surface-coupled rebuilds | **change-markers #28 (keystone, first)** · minimap #16 · find #10/#14 · multi-cursor #19 · results #25 · grid #3 | ⬜ |
@@ -88,6 +91,9 @@ search #33 · menu-bar icon + reopen-at-position + always-on menu bar #34/#35/#3
 
 ## Open follow-ups (don't block the port)
 
+- **Pre-existing test failure** `AppShellTests/SurfaceRouterTests.testRichFastBoundary` — fails on the
+  imported HEAD *independently of the feature port* (rich/fast/viewport tier-boundary threshold drift).
+  Fix upstream in CodeTest (core flows one-way), not by hand-patching CoreNG. Related to P5/routing tuning.
 - P5 first-paint 113 ms vs 100 ms — non-architectural tuning (address in Wave 4).
 - HighlightKit ships a lexer; spec locks tree-sitter — resolve before deep highlight-dependent features.
 - CoreNG at Swift v5 mode; doctrine targets v6-strict.

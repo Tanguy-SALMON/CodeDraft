@@ -5,6 +5,7 @@ import BufferKit
 import HighlightKit
 import ProfileKit
 import HostKit
+import Features
 import SearchKit
 import EditKit
 
@@ -289,6 +290,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     }
                 }
             }
+
+            // Wire ported features to this document's per-window seams (lifecycle, buffer,
+            // decorations, surfaces). `info` is re-read on demand so it always reflects the
+            // current file URL / display name (e.g. after a Save As).
+            FeatureBootstrap.wireDocument(ctx, info: { [weak self] in
+                FeatureDocumentInfo(url: self?.fileURL, displayName: self?.displayName)
+            })
 
             if ProcessInfo.processInfo.environment["EDITOR_DEMO_ADDON"] == "1" {
                 DemoAddon.wireDocument(ctx: ctx, wc: self)
