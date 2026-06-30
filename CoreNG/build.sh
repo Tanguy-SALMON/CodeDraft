@@ -143,6 +143,8 @@ if [ -f "$ICON_SRC" ] && command -v iconutil >/dev/null 2>&1; then
     else
         warn "iconutil failed — shipping without a custom icon"
     fi
+    # Also ship the raw PNG so the in-app toolbar logo can load the real brand mark.
+    cp "$ICON_SRC" "$APP/Contents/Resources/app-icon.png" && ok "bundled app-icon.png"
 else
     warn "no app-icon.png or iconutil — shipping without a custom icon"
 fi

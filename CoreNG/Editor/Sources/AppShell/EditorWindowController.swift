@@ -609,8 +609,15 @@ extension EditorWindowController: NSToolbarDelegate {
         item.label = "CodeDraft"
         item.paletteLabel = "CodeDraft"
         item.toolTip = "CodeDraft"
-        let logo = (NSApp.applicationIconImage ?? NSImage(named: NSImage.applicationIconName))?.copy() as? NSImage
-        logo?.size = NSSize(width: 18, height: 18)
+        // Prefer the real brand mark bundled at build time; fall back to the app icon.
+        let logo: NSImage? = {
+            if let url = Bundle.main.url(forResource: "app-icon", withExtension: "png"),
+               let img = NSImage(contentsOf: url) {
+                return img
+            }
+            return (NSApp.applicationIconImage ?? NSImage(named: NSImage.applicationIconName))?.copy() as? NSImage
+        }()
+        logo?.size = NSSize(width: 20, height: 20)
         item.image = logo
         item.isBordered = false
         item.isEnabled = false           // decorative, not a button
