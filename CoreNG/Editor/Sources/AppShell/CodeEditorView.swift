@@ -1,0 +1,327 @@
+import AppKit
+import HighlightKit
+
+// MARK: — LineNumberRulerView
+
+@MainActor
+final class LineNumberRulerView: NSRulerView {
+    private weak var textView: NSTextView?
+    private let rulerFont = NSFont(name: "SFMono-Regular", size: 11) ?? .monospacedSystemFont(ofSize: 11, weight: .regular)
+
+    init(scrollView: NSScrollView, textView: NSTextView) {
+        self.textView = textView
+        super.init(scrollView: scrollView, orientation: .verticalRuler)
+        clientView = textView
+        ruleThickness = 44
+    }
+    required init(coder: NSCoder) { fatalError() }
+
+    override func drawHashMarksAndLabels(in rect: NSRect) {
+        guard let tv = textView,
+              let lm = tv.layoutManager,
+              let tc = tv.textContainer else { return }
+
+        // transparent gutter — the window's glass backdrop shows through
+
+        let visibleRect = tv.visibleRect
+        let glyphRange = lm.glyphRange(forBoundingRect: visibleRect, in: tc)
+        let charRange = lm.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+
+        let text = tv.string as NSString
+        let totalLen = text.length
+
+        // Find selection location for current-line emphasis
+        let selLoc = tv.selectedRange().location
+
+        var lineNumber = 1
+        // Count lines before glyphRange start
+        var scanIdx = 0
+        while scanIdx < charRange.location && scanIdx < totalLen {
+            let r = text.lineRange(for: NSRange(location: scanIdx, length: 0))
+            if r.length == 0 { break }
+            lineNumber += 1
+            scanIdx = r.upperBound
+        }
+
+        // Enumerate line fragments in visible range
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: rulerFont,
+            .foregroundColor: NSColor.secondaryLabelColor,
+        ]
+        let currentAttrs: [NSAttributedString.Key: Any] = [
+            .font: rulerFont,
+            .foregroundColor: NSColor.labelColor,
+        ]
+
+        // Find line number of caret
+        var caretLine = 1
+        var ci = 0
+        while ci < selLoc && ci < totalLen {
+            let r = text.lineRange(for: NSRange(location: ci, length: 0))
+            if r.length == 0 { break }
+            caretLine += 1
+            ci = r.upperBound
+        }
+
+        // Determine line number at charRange.location
+        var lineAtStart = 1
+        ci = 0
+        while ci < charRange.location && ci < totalLen {
+            let r = text.lineRange(for: NSRange(location: ci, length: 0))
+            if r.length == 0 { break }
+            lineAtStart += 1
+            ci = r.upperBound
+        }
+        lineNumber = lineAtStart
+
+        lm.enumerateLineFragments(forGlyphRange: glyphRange) { [weak self] _, usedRect, _, glyphRange2, _ in
+            guard let self else { return }
+            let charIdx = lm.characterIndexForGlyph(at: glyphRange2.location)
+            // Only draw for first fragment of each line (para start)
+            let lineRange = text.lineRange(for: NSRange(location: charIdx, length: 0))
+            if charIdx == lineRange.location || glyphRange2.location == glyphRange.location {
+                let label = "\(lineNumber)" as NSString
+                let textAttrs = lineNumber == caretLine ? currentAttrs : attrs
+                let sz = label.size(withAttributes: textAttrs)
+                let yInText = usedRect.minY + tv.textContainerInset.height
+                let convertedY = self.convert(NSPoint(x: 0, y: yInText), from: tv).y
+                let drawRect = NSRect(
+                    x: self.ruleThickness - sz.width - 6,
+                    y: convertedY + (usedRect.height - sz.height) / 2,
+                    width: sz.width,
+                    height: sz.height
+                )
+                label.draw(in: drawRect, withAttributes: textAttrs)
+                lineNumber += 1
+            }
+        }
+
+        // Update width based on digit count
+        let digits = max(1, String(lineNumber).count)
+        let needed = CGFloat(digits) * 8.5 + 14
+        if abs(ruleThickness - needed) > 2 {
+            ruleThickness = needed
+        }
+    }
+
+    func invalidate() {
+        needsDisplay = true
+    }
+}
+
+// MARK: — CodeEditorView
+
+@MainActor
+final class CodeEditorView: NSView {
+    let scrollView: NSScrollView
+    private(set) var textView: NSTextView
+    private var rulerView: LineNumberRulerView?
+
+    var onSelectionChanged: ((_ line: Int, _ col: Int, _ selLen: Int) -> Void)?
+    var onTextChanged: (() -> Void)?
+
+    private var language: Language?
+    private var isDark: Bool = false
+    private var highlightDebounce: Task<Void, Never>?
+
+    var string: String {
+        get { textView.string }
+        set {
+            textView.string = newValue
+            rulerView?.invalidate()
+            scheduleHighlight()
+        }
+    }
+
+    override init(frame: NSRect) {
+        // scrollableTextView() returns a correctly-sized scroll view + text view
+        // (proper container/resizing wiring) — manual setup is error-prone.
+        let sv = NSTextView.scrollableTextView()
+        let tv = sv.documentView as! NSTextView
+        Self.configure(tv)
+        sv.hasVerticalScroller = true
+        sv.hasHorizontalScroller = false
+        sv.autohidesScrollers = true
+        sv.drawsBackground = false  // let the window's glass backdrop show through
+
+        self.textView = tv
+        self.scrollView = sv
+        super.init(frame: frame)
+
+        sv.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(sv)
+        NSLayoutConstraint.activate([
+            sv.leadingAnchor.constraint(equalTo: leadingAnchor),
+            sv.trailingAnchor.constraint(equalTo: trailingAnchor),
+            sv.topAnchor.constraint(equalTo: topAnchor),
+            sv.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+
+        setupRuler(sv: sv, tv: tv)
+        setupObservers(tv: tv, sv: sv)
+        tv.delegate = self
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    private static func configure(_ tv: NSTextView) {
+        let editorFont = EditorFontStore.current()
+        tv.font = editorFont
+        tv.isEditable = true
+        tv.isSelectable = true
+        tv.isRichText = false
+        tv.isAutomaticQuoteSubstitutionEnabled = false
+        tv.isAutomaticDashSubstitutionEnabled = false
+        tv.isAutomaticTextReplacementEnabled = false
+        tv.isAutomaticSpellingCorrectionEnabled = false
+        tv.isGrammarCheckingEnabled = false
+        tv.allowsUndo = true
+        tv.usesFindBar = true
+        tv.isIncrementalSearchingEnabled = true
+        tv.drawsBackground = false  // transparent over the frosted glass backdrop
+        tv.textColor = .textColor
+        tv.backgroundColor = .clear
+        tv.insertionPointColor = .controlAccentColor
+        // Comfortable line spacing + generous insets for a premium code-editor feel.
+        let para = NSMutableParagraphStyle()
+        para.lineHeightMultiple = 1.3
+        tv.defaultParagraphStyle = para
+        tv.typingAttributes = [.font: editorFont, .foregroundColor: NSColor.textColor, .paragraphStyle: para]
+        tv.textContainerInset = NSSize(width: 8, height: 10)
+    }
+
+    private func setupRuler(sv: NSScrollView, tv: NSTextView) {
+        let ruler = LineNumberRulerView(scrollView: sv, textView: tv)
+        sv.verticalRulerView = ruler
+        sv.hasVerticalRuler = true
+        sv.rulersVisible = true
+        self.rulerView = ruler
+    }
+
+    private func setupObservers(tv: NSTextView, sv: NSScrollView) {
+        let clipView = sv.contentView
+        clipView.postsBoundsChangedNotifications = true
+
+        NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification,
+            object: clipView,
+            queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.async { self?.rulerView?.needsDisplay = true }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: NSText.didChangeNotification,
+            object: tv,
+            queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.async { self?.rulerView?.needsDisplay = true }
+        }
+    }
+
+    func focusEditor() {
+        window?.makeFirstResponder(textView)
+    }
+
+    func applyEditorFont(_ font: NSFont) {
+        textView.font = font
+        textView.typingAttributes[.font] = font
+        if let st = textView.textStorage {
+            st.addAttribute(.font, value: font, range: NSRange(location: 0, length: st.length))
+        }
+        rulerView?.invalidate()
+        scheduleHighlight()
+    }
+
+    func setSyntax(language: Language?, dark: Bool) {
+        self.language = language
+        self.isDark = dark
+        applyHighlight()
+    }
+
+    private func scheduleHighlight() {
+        highlightDebounce?.cancel()
+        highlightDebounce = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            self?.applyHighlight()
+        }
+    }
+
+    private func applyHighlight() {
+        guard let lang = language,
+              let storage = textView.textStorage else { return }
+        let str = textView.string
+        let bytes = Array(str.utf8)
+        let spans = makeHighlighter(for: lang).tokenize(bytes)
+        let theme: Theme = isDark ? .defaultDark : .defaultLight
+        let fullRange = NSRange(location: 0, length: storage.length)
+
+        storage.beginEditing()
+        // Reset to default text color
+        storage.addAttribute(.foregroundColor, value: NSColor.textColor, range: fullRange)
+        // Apply spans
+        for span in spans {
+            let tc = theme.color(for: span.token)
+            let nsColor = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: tc.a)
+            // Convert UTF-8 byte range to UTF-16 NSRange
+            guard let nsRange = utf8RangeToUTF16NSRange(span.range, in: str, storageLen: storage.length) else { continue }
+            storage.addAttribute(.foregroundColor, value: nsColor, range: nsRange)
+        }
+        storage.endEditing()
+    }
+
+    private func utf8RangeToUTF16NSRange(_ byteRange: Range<Int>, in str: String, storageLen: Int) -> NSRange? {
+        let utf8 = str.utf8
+        let count = utf8.count
+        guard byteRange.lowerBound <= count && byteRange.upperBound <= count else { return nil }
+
+        let startIdx = utf8.index(utf8.startIndex, offsetBy: byteRange.lowerBound)
+        let endIdx = utf8.index(utf8.startIndex, offsetBy: byteRange.upperBound)
+
+        guard let startChar = startIdx.samePosition(in: str),
+              let endChar = endIdx.samePosition(in: str) else { return nil }
+
+        let utf16 = str.utf16
+        let startU16 = startChar.samePosition(in: utf16).map { utf16.distance(from: utf16.startIndex, to: $0) } ?? 0
+        let endU16 = endChar.samePosition(in: utf16).map { utf16.distance(from: utf16.startIndex, to: $0) } ?? startU16
+
+        let nsRange = NSRange(location: startU16, length: endU16 - startU16)
+        guard nsRange.location >= 0 && nsRange.upperBound <= storageLen else { return nil }
+        return nsRange
+    }
+}
+
+// MARK: — NSTextViewDelegate
+
+extension CodeEditorView: NSTextViewDelegate {
+    func textViewDidChangeSelection(_ notification: Notification) {
+        let sel = textView.selectedRange()
+        let str = textView.string as NSString
+        let loc = sel.location
+        let selLen = sel.length
+
+        // Find the line range containing loc
+        let lineRange = str.lineRange(for: NSRange(location: loc, length: 0))
+        let col = loc - lineRange.location + 1
+
+        // Count lines up to lineRange.location
+        var ln = 1
+        var scanPos = 0
+        while scanPos < lineRange.location {
+            let r = str.lineRange(for: NSRange(location: scanPos, length: 0))
+            if r.length == 0 { break }
+            ln += 1
+            scanPos = r.upperBound
+        }
+
+        onSelectionChanged?(ln, col, selLen)
+        rulerView?.invalidate()
+    }
+
+    func textDidChange(_ notification: Notification) {
+        onTextChanged?()
+        rulerView?.invalidate()
+        scheduleHighlight()
+    }
+}
+

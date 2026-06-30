@@ -1,0 +1,4 @@
+.build/
+Bench/
+*.log
+.DS_Store

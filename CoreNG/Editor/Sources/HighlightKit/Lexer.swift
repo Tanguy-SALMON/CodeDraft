@@ -1,0 +1,732 @@
+// MARK: — Tree-sitter seam
+//
+// `Highlighter` is the primary extension point for swapping in a grammar-based
+// backend. A future `TreeSitterHighlighter: Highlighter` can be dropped in and
+// passed to `HighlightEngine.init` without any changes to HighlightEngine,
+// HighlightController, or the public API. The tree-sitter backend would:
+//
+//   1. Wrap `SwiftTreeSitter` (or the C API) so `tokenize(_:)` performs a full
+//      parse and maps capture names via `token(forCaptureName:)`.
+//   2. Implement `tokenizeRange(_:range:)` by calling `tree.edit(…)` + incremental
+//      `parser.parse(…)`, then walk only the changed nodes.
+//
+// Everything above the `Highlighter` protocol remains unchanged.
+
+/// Protocol that every language back-end must conform to.
+/// Operate on raw UTF-8 bytes for maximum speed.
+public protocol Highlighter: Sendable {
+    /// Full tokenisation of the entire byte buffer.
+    func tokenize(_ bytes: [UInt8]) -> [HighlightSpan]
+
+    /// Incremental tokenisation: only bytes in `range` have changed.
+    /// Implementations should still return spans that are correct within
+    /// the requested range (caller merges with the existing cache).
+    func tokenizeRange(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan]
+}
+
+// MARK: — Shared utilities
+
+/// Map a capture name from a tree-sitter grammar to a HighlightToken.
+/// Kept here so tests can exercise the seam without a live grammar.
+public func token(forCaptureName name: String) -> HighlightToken {
+    switch name {
+    case "keyword", "keyword.control", "keyword.declaration", "keyword.operator",
+         "keyword.other", "keyword.import":
+        return .keyword
+    case "string", "string.quoted", "string.quoted.double", "string.template",
+         "string.special.key":
+        return .string
+    case "comment", "comment.line", "comment.block":
+        return .comment
+    case "number", "constant.numeric":
+        return .number
+    case "type", "entity.name.type", "support.type":
+        return .type
+    case "function", "entity.name.function", "support.function":
+        return .function
+    case "variable", "variable.other":
+        return .variable
+    case "operator", "keyword.operator":
+        return .operator
+    case "punctuation", "punctuation.bracket", "punctuation.delimiter":
+        return .punctuation
+    case "constant", "constant.language", "constant.other":
+        return .constant
+    default:
+        return .other
+    }
+}
+
+// MARK: — Non-overlapping span resolution
+
+/// Sort `spans` by `range.lowerBound` and remove overlaps.
+/// When two spans overlap the later (higher startByte) one wins.
+func resolveSpans(_ spans: [HighlightSpan]) -> [HighlightSpan] {
+    guard !spans.isEmpty else { return [] }
+    let sorted = spans.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    var result: [HighlightSpan] = []
+    result.reserveCapacity(sorted.count)
+    for span in sorted {
+        if let last = result.last, last.range.upperBound > span.range.lowerBound {
+            // Overlap: keep the later span (prefer span over last).
+            // Trim the previous span if needed.
+            if span.range.lowerBound > last.range.lowerBound {
+                let trimmed = HighlightSpan(range: last.range.lowerBound ..< span.range.lowerBound, token: last.token)
+                result[result.count - 1] = trimmed
+            } else {
+                result.removeLast()
+            }
+        }
+        result.append(span)
+    }
+    return result
+}
+
+// MARK: — Byte helpers
+
+private let newline: UInt8 = 0x0A  // '\n'
+private let cr:      UInt8 = 0x0D  // '\r'
+private let space:   UInt8 = 0x20
+private let tab:     UInt8 = 0x09
+private let dquote:  UInt8 = 0x22  // '"'
+private let squote:  UInt8 = 0x27  // '\''
+private let bslash:  UInt8 = 0x5C  // '\\'
+private let fslash:  UInt8 = 0x2F  // '/'
+private let star:    UInt8 = 0x2A  // '*'
+private let hash:    UInt8 = 0x23  // '#'
+private let lpar:    UInt8 = 0x28  // '('
+private let rpar:    UInt8 = 0x29  // ')'
+
+@inline(__always)
+private func isAlpha(_ b: UInt8) -> Bool {
+    (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x5F // A-Z, a-z, _
+}
+
+@inline(__always)
+private func isAlphaNum(_ b: UInt8) -> Bool {
+    isAlpha(b) || (b >= 0x30 && b <= 0x39)
+}
+
+@inline(__always)
+private func isDigit(_ b: UInt8) -> Bool { b >= 0x30 && b <= 0x39 }
+
+@inline(__always)
+private func isHexDigit(_ b: UInt8) -> Bool {
+    isDigit(b) || (b >= 0x41 && b <= 0x46) || (b >= 0x61 && b <= 0x66)
+}
+
+@inline(__always)
+private func isUpper(_ b: UInt8) -> Bool { b >= 0x41 && b <= 0x5A }
+
+@inline(__always)
+private func isWhitespace(_ b: UInt8) -> Bool {
+    b == space || b == tab || b == newline || b == cr
+}
+
+// MARK: — SwiftLexer
+
+public struct SwiftLexer: Highlighter {
+
+    private static let keywords: Set<String> = [
+        "let", "var", "func", "class", "struct", "enum", "protocol", "extension",
+        "import", "return", "if", "else", "guard", "for", "while", "switch", "case",
+        "default", "break", "continue", "throw", "throws", "try", "catch",
+        "async", "await", "actor", "where", "in", "is", "as", "nil", "true", "false",
+        "self", "super", "init", "deinit", "get", "set", "willSet", "didSet",
+        "static", "final", "override", "open", "public", "internal", "private",
+        "fileprivate", "mutating", "nonmutating", "lazy", "weak", "unowned",
+        "some", "any", "typealias", "associatedtype", "subscript", "inout", "indirect",
+        "repeat", "defer", "fallthrough", "Type", "Protocol",
+    ]
+
+    public init() {}
+
+    public func tokenize(_ bytes: [UInt8]) -> [HighlightSpan] {
+        lex(bytes, range: 0 ..< bytes.count)
+    }
+
+    public func tokenizeRange(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] {
+        // Expand to line boundaries and look back for open multi-line contexts.
+        let expanded = expandRange(range, in: bytes)
+        return lex(bytes, range: expanded)
+    }
+
+    private func lex(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] {
+        var spans: [HighlightSpan] = []
+        spans.reserveCapacity(range.count / 8)
+        var i = range.lowerBound
+        let end = range.upperBound
+
+        while i < end {
+            let b = bytes[i]
+
+            // Skip whitespace quickly
+            if isWhitespace(b) { i &+= 1; continue }
+
+            // Line comment
+            if b == fslash && i &+ 1 < end && bytes[i &+ 1] == fslash {
+                let start = i
+                while i < end && bytes[i] != newline { i &+= 1 }
+                spans.append(HighlightSpan(range: start ..< i, token: .comment))
+                continue
+            }
+
+            // Block comment (supports nesting for Swift)
+            if b == fslash && i &+ 1 < end && bytes[i &+ 1] == star {
+                let start = i
+                i &+= 2
+                var depth = 1
+                while i < end && depth > 0 {
+                    if i &+ 1 < end && bytes[i] == fslash && bytes[i &+ 1] == star {
+                        depth &+= 1; i &+= 2
+                    } else if i &+ 1 < end && bytes[i] == star && bytes[i &+ 1] == fslash {
+                        depth &-= 1; i &+= 2
+                    } else {
+                        i &+= 1
+                    }
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .comment))
+                continue
+            }
+
+            // Multi-line string literal """
+            if b == dquote && i &+ 2 < end && bytes[i &+ 1] == dquote && bytes[i &+ 2] == dquote {
+                let start = i
+                i &+= 3
+                while i &+ 2 < end {
+                    if bytes[i] == dquote && bytes[i &+ 1] == dquote && bytes[i &+ 2] == dquote {
+                        i &+= 3; break
+                    }
+                    if bytes[i] == bslash { i &+= 1 }
+                    i &+= 1
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .string))
+                continue
+            }
+
+            // Regular string literal "
+            if b == dquote {
+                let start = i
+                i &+= 1
+                while i < end {
+                    let c = bytes[i]
+                    if c == bslash && i &+ 1 < end { i &+= 2; continue }
+                    if c == dquote { i &+= 1; break }
+                    if c == newline { break }
+                    i &+= 1
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .string))
+                continue
+            }
+
+            // Number literal (integer or float, including hex/octal/binary)
+            if isDigit(b) || (b == 0x2E && i &+ 1 < end && isDigit(bytes[i &+ 1])) {
+                let start = i
+                // hex 0x…
+                if b == 0x30 && i &+ 1 < end && (bytes[i &+ 1] == 0x78 || bytes[i &+ 1] == 0x58) {
+                    i &+= 2
+                    while i < end && (isHexDigit(bytes[i]) || bytes[i] == 0x5F) { i &+= 1 }
+                } else if b == 0x30 && i &+ 1 < end && (bytes[i &+ 1] == 0x62 || bytes[i &+ 1] == 0x42) {
+                    // binary 0b…
+                    i &+= 2
+                    while i < end && (bytes[i] == 0x30 || bytes[i] == 0x31 || bytes[i] == 0x5F) { i &+= 1 }
+                } else if b == 0x30 && i &+ 1 < end && (bytes[i &+ 1] == 0x6F || bytes[i &+ 1] == 0x4F) {
+                    // octal 0o…
+                    i &+= 2
+                    while i < end && ((bytes[i] >= 0x30 && bytes[i] <= 0x37) || bytes[i] == 0x5F) { i &+= 1 }
+                } else {
+                    while i < end && (isDigit(bytes[i]) || bytes[i] == 0x5F) { i &+= 1 }
+                    // decimal/float
+                    if i < end && bytes[i] == 0x2E && i &+ 1 < end && isDigit(bytes[i &+ 1]) {
+                        i &+= 1
+                        while i < end && (isDigit(bytes[i]) || bytes[i] == 0x5F) { i &+= 1 }
+                    }
+                    // exponent
+                    if i < end && (bytes[i] == 0x65 || bytes[i] == 0x45) {
+                        i &+= 1
+                        if i < end && (bytes[i] == 0x2B || bytes[i] == 0x2D) { i &+= 1 }
+                        while i < end && isDigit(bytes[i]) { i &+= 1 }
+                    }
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .number))
+                continue
+            }
+
+            // Identifier / keyword / type / function
+            if isAlpha(b) {
+                let start = i
+                while i < end && isAlphaNum(bytes[i]) { i &+= 1 }
+                let word = String(bytes: bytes[start ..< i], encoding: .utf8) ?? ""
+
+                if SwiftLexer.keywords.contains(word) {
+                    spans.append(HighlightSpan(range: start ..< i, token: .keyword))
+                } else if isUpper(b) {
+                    // Uppercase identifier → type name
+                    spans.append(HighlightSpan(range: start ..< i, token: .type))
+                } else {
+                    // Check if this identifier is followed by ( → function call/decl
+                    var j = i
+                    while j < end && isWhitespace(bytes[j]) { j &+= 1 }
+                    if j < end && bytes[j] == lpar {
+                        spans.append(HighlightSpan(range: start ..< i, token: .function))
+                    } else {
+                        // plain variable
+                        spans.append(HighlightSpan(range: start ..< i, token: .variable))
+                    }
+                }
+                continue
+            }
+
+            // Operators: common single/double-character combos
+            if isOperatorByte(b) {
+                let start = i
+                while i < end && isOperatorByte(bytes[i]) { i &+= 1 }
+                spans.append(HighlightSpan(range: start ..< i, token: .operator))
+                continue
+            }
+
+            // Punctuation
+            if isPunctuationByte(b) {
+                spans.append(HighlightSpan(range: i ..< i &+ 1, token: .punctuation))
+                i &+= 1
+                continue
+            }
+
+            // Anything else: skip
+            i &+= 1
+        }
+
+        return resolveSpans(spans)
+    }
+}
+
+@inline(__always)
+private func isOperatorByte(_ b: UInt8) -> Bool {
+    // Common Swift operators: + - * / % & | ^ ~ < > = ! ?  (not . or : which are punctuation)
+    switch b {
+    case 0x2B, 0x2D, 0x2A, 0x2F, 0x25,   // + - * / %
+         0x26, 0x7C, 0x5E, 0x7E,          // & | ^ ~
+         0x3C, 0x3E, 0x3D, 0x21, 0x3F,   // < > = ! ?
+         0x40:                             // @
+        return true
+    default:
+        return false
+    }
+}
+
+@inline(__always)
+private func isPunctuationByte(_ b: UInt8) -> Bool {
+    switch b {
+    case 0x28, 0x29,   // ( )
+         0x7B, 0x7D,   // { }
+         0x5B, 0x5D,   // [ ]
+         0x2C, 0x3B,   // , ;
+         0x2E, 0x3A:   // . :
+        return true
+    default:
+        return false
+    }
+}
+
+// MARK: — Range expansion helpers (shared by all lexers)
+
+/// Expand `range` in `bytes` to full line boundaries, and look back up to 4 KB
+/// for an unclosed `/*` block comment or `"""` multi-line string.
+func expandRange(_ range: Range<Int>, in bytes: [UInt8]) -> Range<Int> {
+    guard !bytes.isEmpty else { return 0 ..< 0 }
+    let total = bytes.count
+
+    // Walk back to start of line containing range.lowerBound
+    var lo = range.lowerBound
+    while lo > 0 && bytes[lo &- 1] != newline { lo &-= 1 }
+
+    // Walk forward to end of line containing range.upperBound
+    var hi = min(range.upperBound, total)
+    while hi < total && bytes[hi] != newline { hi &+= 1 }
+    if hi < total { hi &+= 1 } // include the newline itself
+
+    // Lookbehind up to 4 KB for unclosed /* or """
+    let lookback = max(0, lo &- 4096)
+    var scan = lookback
+    var lastOpenBlockComment = -1
+    var lastOpenMLString = -1
+
+    while scan < lo {
+        if scan &+ 1 < lo && bytes[scan] == fslash && bytes[scan &+ 1] == star {
+            lastOpenBlockComment = scan
+            scan &+= 2
+        } else if scan &+ 2 < lo && bytes[scan] == dquote && bytes[scan &+ 1] == dquote && bytes[scan &+ 2] == dquote {
+            lastOpenMLString = scan
+            scan &+= 3
+        } else {
+            scan &+= 1
+        }
+    }
+
+    // If we found an unclosed context, start from there
+    var contextStart = lo
+    if lastOpenBlockComment >= 0 {
+        contextStart = min(contextStart, lastOpenBlockComment)
+    }
+    if lastOpenMLString >= 0 {
+        contextStart = min(contextStart, lastOpenMLString)
+    }
+
+    return contextStart ..< hi
+}
+
+// MARK: — JsonLexer
+
+public struct JsonLexer: Highlighter {
+    public init() {}
+
+    public func tokenize(_ bytes: [UInt8]) -> [HighlightSpan] {
+        lex(bytes, range: 0 ..< bytes.count)
+    }
+
+    public func tokenizeRange(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] {
+        let expanded = expandRange(range, in: bytes)
+        return lex(bytes, range: expanded)
+    }
+
+    private func lex(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] {
+        var spans: [HighlightSpan] = []
+        spans.reserveCapacity(range.count / 6)
+        var i = range.lowerBound
+        let end = range.upperBound
+
+        while i < end {
+            let b = bytes[i]
+
+            if isWhitespace(b) { i &+= 1; continue }
+
+            // String
+            if b == dquote {
+                let start = i
+                i &+= 1
+                while i < end {
+                    let c = bytes[i]
+                    if c == bslash && i &+ 1 < end { i &+= 2; continue }
+                    if c == dquote { i &+= 1; break }
+                    if c == newline { break }
+                    i &+= 1
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .string))
+                continue
+            }
+
+            // Number (including negative)
+            if isDigit(b) || (b == 0x2D && i &+ 1 < end && isDigit(bytes[i &+ 1])) {
+                let start = i
+                if b == 0x2D { i &+= 1 }
+                while i < end && isDigit(bytes[i]) { i &+= 1 }
+                if i < end && bytes[i] == 0x2E {
+                    i &+= 1
+                    while i < end && isDigit(bytes[i]) { i &+= 1 }
+                }
+                if i < end && (bytes[i] == 0x65 || bytes[i] == 0x45) {
+                    i &+= 1
+                    if i < end && (bytes[i] == 0x2B || bytes[i] == 0x2D) { i &+= 1 }
+                    while i < end && isDigit(bytes[i]) { i &+= 1 }
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .number))
+                continue
+            }
+
+            // Keywords: true, false, null
+            if isAlpha(b) {
+                let start = i
+                while i < end && isAlpha(bytes[i]) { i &+= 1 }
+                let word = String(bytes: bytes[start ..< i], encoding: .utf8) ?? ""
+                switch word {
+                case "true", "false", "null":
+                    spans.append(HighlightSpan(range: start ..< i, token: .keyword))
+                default:
+                    spans.append(HighlightSpan(range: start ..< i, token: .other))
+                }
+                continue
+            }
+
+            // Punctuation: { } [ ] : ,
+            switch b {
+            case 0x7B, 0x7D, 0x5B, 0x5D, 0x3A, 0x2C:
+                spans.append(HighlightSpan(range: i ..< i &+ 1, token: .punctuation))
+            default:
+                break
+            }
+            i &+= 1
+        }
+
+        return resolveSpans(spans)
+    }
+}
+
+// MARK: — CLexer (C / C++ / Objective-C)
+
+public struct CLexer: Highlighter {
+
+    private static let cKeywords: Set<String> = [
+        // C
+        "auto", "break", "case", "char", "const", "continue", "default", "do",
+        "double", "else", "enum", "extern", "float", "for", "goto", "if", "inline",
+        "int", "long", "register", "restrict", "return", "short", "signed", "sizeof",
+        "static", "struct", "switch", "typedef", "union", "unsigned", "void",
+        "volatile", "while",
+        // C++
+        "alignas", "alignof", "and", "and_eq", "asm", "bitand", "bitor", "bool",
+        "catch", "class", "compl", "concept", "consteval", "constexpr", "constinit",
+        "co_await", "co_return", "co_yield", "decltype", "delete", "dynamic_cast",
+        "explicit", "export", "false", "final", "friend", "mutable", "namespace",
+        "new", "noexcept", "not", "not_eq", "nullptr", "operator", "or", "or_eq",
+        "override", "private", "protected", "public", "reinterpret_cast", "requires",
+        "static_assert", "static_cast", "template", "this", "thread_local", "throw",
+        "true", "try", "typeid", "typename", "using", "virtual", "wchar_t",
+        "xor", "xor_eq",
+        // Objective-C
+        "self", "super", "nil", "YES", "NO", "id", "Class", "SEL", "IMP",
+        "@interface", "@implementation", "@end", "@protocol", "@property",
+        "@synthesize", "@dynamic", "@selector", "@encode", "@autoreleasepool",
+        "@try", "@catch", "@finally", "@throw",
+    ]
+
+    public init() {}
+
+    public func tokenize(_ bytes: [UInt8]) -> [HighlightSpan] {
+        lex(bytes, range: 0 ..< bytes.count)
+    }
+
+    public func tokenizeRange(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] {
+        let expanded = expandRange(range, in: bytes)
+        return lex(bytes, range: expanded)
+    }
+
+    private func lex(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] {
+        var spans: [HighlightSpan] = []
+        spans.reserveCapacity(range.count / 7)
+        var i = range.lowerBound
+        let end = range.upperBound
+
+        while i < end {
+            let b = bytes[i]
+
+            if isWhitespace(b) { i &+= 1; continue }
+
+            // Preprocessor directives: # at start of line
+            if b == hash {
+                let start = i
+                while i < end && bytes[i] != newline { i &+= 1 }
+                spans.append(HighlightSpan(range: start ..< i, token: .keyword))
+                continue
+            }
+
+            // Line comment //
+            if b == fslash && i &+ 1 < end && bytes[i &+ 1] == fslash {
+                let start = i
+                while i < end && bytes[i] != newline { i &+= 1 }
+                spans.append(HighlightSpan(range: start ..< i, token: .comment))
+                continue
+            }
+
+            // Block comment /* */
+            if b == fslash && i &+ 1 < end && bytes[i &+ 1] == star {
+                let start = i
+                i &+= 2
+                while i &+ 1 < end {
+                    if bytes[i] == star && bytes[i &+ 1] == fslash { i &+= 2; break }
+                    i &+= 1
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .comment))
+                continue
+            }
+
+            // String literal "
+            if b == dquote {
+                let start = i
+                i &+= 1
+                while i < end {
+                    let c = bytes[i]
+                    if c == bslash && i &+ 1 < end { i &+= 2; continue }
+                    if c == dquote { i &+= 1; break }
+                    if c == newline { break }
+                    i &+= 1
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .string))
+                continue
+            }
+
+            // Char literal '
+            if b == squote {
+                let start = i
+                i &+= 1
+                while i < end {
+                    let c = bytes[i]
+                    if c == bslash && i &+ 1 < end { i &+= 2; continue }
+                    if c == squote { i &+= 1; break }
+                    if c == newline { break }
+                    i &+= 1
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .string))
+                continue
+            }
+
+            // Numbers
+            if isDigit(b) || (b == 0x2E && i &+ 1 < end && isDigit(bytes[i &+ 1])) {
+                let start = i
+                if b == 0x30 && i &+ 1 < end && (bytes[i &+ 1] == 0x78 || bytes[i &+ 1] == 0x58) {
+                    i &+= 2
+                    while i < end && isHexDigit(bytes[i]) { i &+= 1 }
+                } else {
+                    while i < end && (isDigit(bytes[i]) || bytes[i] == 0x5F) { i &+= 1 }
+                    if i < end && bytes[i] == 0x2E {
+                        i &+= 1
+                        while i < end && isDigit(bytes[i]) { i &+= 1 }
+                    }
+                    if i < end && (bytes[i] == 0x65 || bytes[i] == 0x45) {
+                        i &+= 1
+                        if i < end && (bytes[i] == 0x2B || bytes[i] == 0x2D) { i &+= 1 }
+                        while i < end && isDigit(bytes[i]) { i &+= 1 }
+                    }
+                    // Suffixes: u, l, ul, ull, f, etc.
+                    while i < end && (bytes[i] == 0x75 || bytes[i] == 0x55 ||
+                                      bytes[i] == 0x6C || bytes[i] == 0x4C ||
+                                      bytes[i] == 0x66 || bytes[i] == 0x46) { i &+= 1 }
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .number))
+                continue
+            }
+
+            // Objective-C @keyword
+            if b == 0x40 && i &+ 1 < end && isAlpha(bytes[i &+ 1]) {
+                let start = i
+                i &+= 1
+                while i < end && isAlphaNum(bytes[i]) { i &+= 1 }
+                spans.append(HighlightSpan(range: start ..< i, token: .keyword))
+                continue
+            }
+
+            // Identifier / keyword / type / function
+            if isAlpha(b) {
+                let start = i
+                while i < end && isAlphaNum(bytes[i]) { i &+= 1 }
+                let word = String(bytes: bytes[start ..< i], encoding: .utf8) ?? ""
+                if CLexer.cKeywords.contains(word) {
+                    spans.append(HighlightSpan(range: start ..< i, token: .keyword))
+                } else if isUpper(b) {
+                    spans.append(HighlightSpan(range: start ..< i, token: .type))
+                } else {
+                    var j = i
+                    while j < end && isWhitespace(bytes[j]) { j &+= 1 }
+                    if j < end && bytes[j] == lpar {
+                        spans.append(HighlightSpan(range: start ..< i, token: .function))
+                    } else {
+                        spans.append(HighlightSpan(range: start ..< i, token: .variable))
+                    }
+                }
+                continue
+            }
+
+            i &+= 1
+        }
+
+        return resolveSpans(spans)
+    }
+}
+
+// MARK: — GenericLexer
+
+/// Fallback lexer for unsupported languages. Recognises:
+/// - Identifiers and numbers
+/// - Double-quoted string literals (with backslash escapes, no newline)
+/// - Line comments starting with `//` or `#`
+public struct GenericLexer: Highlighter {
+    public init() {}
+
+    public func tokenize(_ bytes: [UInt8]) -> [HighlightSpan] {
+        lex(bytes, range: 0 ..< bytes.count)
+    }
+
+    public func tokenizeRange(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] {
+        let expanded = expandRange(range, in: bytes)
+        return lex(bytes, range: expanded)
+    }
+
+    private func lex(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] {
+        var spans: [HighlightSpan] = []
+        spans.reserveCapacity(range.count / 8)
+        var i = range.lowerBound
+        let end = range.upperBound
+
+        while i < end {
+            let b = bytes[i]
+
+            if isWhitespace(b) { i &+= 1; continue }
+
+            // Line comment // or #
+            if (b == fslash && i &+ 1 < end && bytes[i &+ 1] == fslash) || b == hash {
+                let start = i
+                while i < end && bytes[i] != newline { i &+= 1 }
+                spans.append(HighlightSpan(range: start ..< i, token: .comment))
+                continue
+            }
+
+            // Block comment /* */
+            if b == fslash && i &+ 1 < end && bytes[i &+ 1] == star {
+                let start = i
+                i &+= 2
+                while i &+ 1 < end {
+                    if bytes[i] == star && bytes[i &+ 1] == fslash { i &+= 2; break }
+                    i &+= 1
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .comment))
+                continue
+            }
+
+            // String literal
+            if b == dquote {
+                let start = i
+                i &+= 1
+                while i < end {
+                    let c = bytes[i]
+                    if c == bslash && i &+ 1 < end { i &+= 2; continue }
+                    if c == dquote { i &+= 1; break }
+                    if c == newline { break }
+                    i &+= 1
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .string))
+                continue
+            }
+
+            // Number
+            if isDigit(b) {
+                let start = i
+                while i < end && (isDigit(bytes[i]) || bytes[i] == 0x2E) { i &+= 1 }
+                spans.append(HighlightSpan(range: start ..< i, token: .number))
+                continue
+            }
+
+            // Identifier
+            if isAlpha(b) {
+                let start = i
+                while i < end && isAlphaNum(bytes[i]) { i &+= 1 }
+                spans.append(HighlightSpan(range: start ..< i, token: .variable))
+                continue
+            }
+
+            i &+= 1
+        }
+
+        return resolveSpans(spans)
+    }
+}
+
+// MARK: — Highlighter factory
+
+/// Return the appropriate Highlighter for the given language.
+public func makeHighlighter(for language: Language) -> any Highlighter {
+    switch language.id {
+    case .swift:          return SwiftLexer()
+    case .json:           return JsonLexer()
+    case .c, .cpp, .objc: return CLexer()
+    case .generic:        return GenericLexer()
+    }
+}

@@ -1,0 +1,87 @@
+import AppKit
+import BufferKit
+
+@MainActor
+public final class GutterView: NSView {
+    weak var documentView: DocumentView?
+    var metrics: ViewportMetrics?
+    var primaryCaretLine: () -> Int = { 0 }
+    weak var markerProvider: GutterMarkerProvider?
+
+    override public var isFlipped: Bool { true }
+
+    // Match the editor font size so line heights align.
+    let font: NSFont = NSFont(name: "SFMono-Regular", size: 11)
+        ?? NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    let markerLaneWidth: CGFloat = 14
+    let padding: CGFloat = 8
+
+    var requiredWidth: CGFloat {
+        // At least 3-digit width + lanes + padding; updates as doc grows.
+        let lc = documentView?.cachedLineCount ?? 1
+        let digits = max(3, Int(floor(log10(Double(max(1, lc)))) + 1))
+        let charW = ("0" as NSString).size(withAttributes: [.font: font]).width
+        return markerLaneWidth + CGFloat(digits) * charW + padding * 2
+    }
+
+    override public func draw(_ dirtyRect: NSRect) {
+        guard let m = metrics else { return }
+        let dv = documentView
+        // Use a slightly lighter gutter background that adapts to the appearance.
+        NSColor.controlBackgroundColor.setFill()
+        bounds.fill()
+
+        // Right-edge separator — 1px, subtle.
+        let sep = NSBezierPath()
+        sep.move(to: NSPoint(x: bounds.maxX - 0.5, y: bounds.minY))
+        sep.line(to: NSPoint(x: bounds.maxX - 0.5, y: bounds.maxY))
+        NSColor.separatorColor.setStroke()
+        sep.lineWidth = 1
+        sep.stroke()
+
+        let scrollView = dv?.enclosingScrollView
+        let clip = scrollView?.contentView
+        let visRect = clip?.bounds ?? .zero
+        let lc = max(dv?.cachedLineCount ?? 1, 1)   // always show at least line 1
+        let ss = dv?.scrollScale ?? 1
+
+        let lineRange = m.visibleLineRange(visibleRect: visRect, lineCount: lc, scrollScale: ss, overdraw: 1)
+        let caretLine = primaryCaretLine()
+
+        let numAttrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor.tertiaryLabelColor
+        ]
+        let caretAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont(name: "SFMono-Regular", size: 11).map { NSFontManager.shared.convert($0, toHaveTrait: .boldFontMask) }
+                ?? NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold),
+            .foregroundColor: NSColor.labelColor
+        ]
+
+        for line in lineRange {
+            let y = m.frameY(forLine: line, scrollScale: ss) - (clip?.bounds.minY ?? 0)
+            let lh = m.lineHeight
+
+            if line == caretLine {
+                let band = NSRect(x: 0, y: y, width: bounds.width - 1, height: lh)
+                NSColor.selectedTextBackgroundColor.withAlphaComponent(0.12).setFill()
+                band.fill()
+            }
+
+            let label = "\(line + 1)" as NSString
+            let attrs = line == caretLine ? caretAttrs : numAttrs
+            let size = label.size(withAttributes: attrs)
+            let x = bounds.maxX - padding - size.width
+            let ty = y + (lh - size.height) / 2
+            label.draw(at: NSPoint(x: x, y: ty), withAttributes: attrs)
+
+            if let mp = markerProvider {
+                for marker in mp.markers(forLine: line) {
+                    let ms = (marker.symbol as NSString).size(withAttributes: numAttrs)
+                    let mx = markerLaneWidth / 2 - ms.width / 2
+                    (marker.symbol as NSString).draw(at: NSPoint(x: mx, y: ty), withAttributes: [.font: font, .foregroundColor: marker.color])
+                }
+            }
+        }
+    }
+}

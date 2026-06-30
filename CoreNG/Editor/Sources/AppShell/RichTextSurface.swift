@@ -1,0 +1,44 @@
+import AppKit
+import BufferKit
+import HighlightKit
+import ProfileKit
+
+@MainActor
+final class RichTextSurface: EditingSurface {
+    let kind: SurfaceKind = .rich
+    private let editor: CodeEditorView
+
+    var onSelectionChange: ((Int, Int) -> Void)?
+    var onTextChange: (() -> Void)?
+
+    init(text: String, language: Language?, dark: Bool) {
+        editor = CodeEditorView()
+        editor.string = text
+        editor.setSyntax(language: language, dark: dark)
+        editor.onSelectionChanged = { [weak self] line, col, _ in
+            self?.onSelectionChange?(line, col)
+        }
+        editor.onTextChanged = { [weak self] in self?.onTextChange?() }
+    }
+
+    var view: NSView { editor }
+
+    func setSyntax(language: Language?, dark: Bool) { editor.setSyntax(language: language, dark: dark) }
+
+    var selection: (line: Int, column: Int) { (1, 1) }
+
+    func saveSnapshot() async -> SaveSource { .string(editor.string) }
+
+    func performFind() {
+        let probe = NSMenuItem()
+        probe.tag = NSTextFinder.Action.showFindInterface.rawValue
+        editor.textView.performTextFinderAction(probe)
+    }
+
+    func undo() { editor.textView.undoManager?.undo() }
+    func redo() { editor.textView.undoManager?.redo() }
+    func focus() { editor.focusEditor() }
+
+    var textView: NSTextView { editor.textView }
+    var string: String { editor.string }
+}

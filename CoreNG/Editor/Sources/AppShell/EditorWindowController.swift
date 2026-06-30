@@ -1,0 +1,672 @@
+import AppKit
+import RenderKit
+import FileKit
+import BufferKit
+import HighlightKit
+import ProfileKit
+import HostKit
+import SearchKit
+import EditKit
+
+enum SaveReview { case save, discard, cancel }
+
+final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWindowRestoration {
+    var fileURL: URL?
+    var displayName: String?
+    var onClose: () -> Void = {}
+    var isDirty: Bool { window?.isDocumentEdited ?? false }
+    weak var coordinator: OpenCoordinator?
+    private var openResult: OpenResult?
+    // Kept for HostKit (RenderKit untouched)
+    private(set) var renderView: DocumentRenderView? = nil
+    private var fileWatcher: FileWatcher?
+    private var watchTask: Task<Void, Never>?
+    private var statusStrip: StatusStripView?
+    private var inlineBanner: InlineBannerView?
+    private var policy: Policy?
+
+    // Active editing surface (either RichTextSurface or ViewportSurface)
+    private var surface: (any EditingSurface)?
+
+    // Native docked sidebars (Navigator | Editor | Inspector) via NSSplitViewController.
+    private var leftPanel: SidePanelViewController?
+    private var rightPanel: SidePanelViewController?
+    private var splitVC: NSSplitViewController?
+    private var leftItem: NSSplitViewItem?
+    private var rightItem: NSSplitViewItem?
+
+    // HostKit per-document context
+    private(set) var docContext: DocumentContext?
+    private var lifecycleTask: Task<Void, Never>?
+    private var themeTask: Task<Void, Never>?
+    private var autosaveTask: Task<Void, Never>?
+    private var inspectorToken: MountToken?
+
+    // Language tracked for theme changes
+    private var currentLanguage: Language?
+
+    static func empty(coordinator: OpenCoordinator) -> EditorWindowController {
+        make(url: nil, displayName: nil, coordinator: coordinator)
+    }
+
+    static func forFile(url: URL, coordinator: OpenCoordinator) -> EditorWindowController {
+        make(url: url, displayName: nil, coordinator: coordinator)
+    }
+
+    static func forFile(url: URL, displayName: String, coordinator: OpenCoordinator) -> EditorWindowController {
+        make(url: url, displayName: displayName, coordinator: coordinator)
+    }
+
+    private static func make(url: URL?, displayName: String?, coordinator: OpenCoordinator) -> EditorWindowController {
+        let title = displayName ?? url?.lastPathComponent ?? "Untitled"
+        let w = makeWindow(title: title)
+        w.representedURL = url
+        let wc = EditorWindowController(window: w)
+        wc.coordinator = coordinator
+        wc.fileURL = url
+        wc.displayName = displayName
+        w.delegate = wc
+        w.setFrameAutosaveName("EditorWindow")
+        if w.frame.width < 680 || w.frame.height < 460 {
+            w.setContentSize(NSSize(width: 1000, height: 700))
+        }
+        w.center()
+        wc.setupToolbar(w)
+        Task { @MainActor in await wc.loadContent(url: url) }
+        return wc
+    }
+
+    private static func makeWindow(title: String) -> NSWindow {
+        let w = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 650),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        w.title = title
+        w.isRestorable = true
+        w.restorationClass = EditorWindowController.self
+        w.identifier = NSUserInterfaceItemIdentifier("EditorWindow")
+        w.styleMask.insert(.fullSizeContentView)
+        w.titlebarAppearsTransparent = true
+        w.titleVisibility = .visible
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.minSize = NSSize(width: 680, height: 460)
+        return w
+    }
+
+    private func loadContent(url: URL?) async {
+        var result: OpenResult? = nil
+        var builtSurface: (any EditingSurface)? = nil
+        var lang: Language? = nil
+
+        if let url {
+            do {
+                let svc = FileService()
+                let r = try await svc.open(url)
+                result = r
+                openResult = r
+                let profile = Profiler.profile(open: r)
+                let pol = resolvePolicy(for: profile)
+                policy = pol
+
+                lang = Language.forFileName(url.lastPathComponent) ?? Language.forExtension(url.pathExtension)
+                currentLanguage = lang
+
+                let appearance = window?.effectiveAppearance
+                let appCtx = coordinator?.appContext
+                let isDark: Bool
+                if let tp = appCtx?.theme {
+                    isDark = tp.current == .defaultDark
+                } else {
+                    isDark = appearance?.name == NSAppearance.Name.darkAqua
+                }
+
+                let surfKind = SurfaceRouter.kind(for: pol)
+                if surfKind == .rich {
+                    // Bounded read — only for files that resolve to rich tier (small)
+                    let byteLen = await r.buffer.byteLength
+                    var text = ""
+                    if byteLen > 0, let bytes = try? await r.buffer.read(byteRange: 0..<byteLen) {
+                        text = String(bytes: bytes, encoding: .utf8) ?? String(decoding: bytes, as: UTF8.self)
+                    }
+                    builtSurface = RichTextSurface(text: text, language: lang, dark: isDark)
+                } else {
+                    // Viewport branch: never reads 0..<byteLength
+                    builtSurface = ViewportSurface(buffer: r.buffer, policy: pol, language: lang, dark: isDark)
+                }
+
+                let (stream, watcher) = makeFileWatcher(url: url)
+                fileWatcher = watcher
+                watchTask?.cancel()
+                watchTask = Task { [weak self] in
+                    for await change in stream {
+                        await MainActor.run { self?.handleFileChange(change) }
+                    }
+                }
+
+                let langName = lang?.name
+                await MainActor.run {
+                    self.statusStrip?.update(from: r.metadata, policy: pol)
+                    if let n = langName { self.statusStrip?.updateLanguage(n) }
+                }
+            } catch {
+                await MainActor.run { self.showOpenError(error) }
+            }
+        }
+
+        // Fallback to rich surface with empty text if no URL or open failed
+        if builtSurface == nil {
+            let appearance = window?.effectiveAppearance
+            let isDark = appearance?.name == NSAppearance.Name.darkAqua
+            builtSurface = RichTextSurface(text: "", language: lang, dark: isDark)
+        }
+
+        await MainActor.run { self.buildUI(surface: builtSurface!, openResult: result, language: lang) }
+    }
+
+    @MainActor
+    private func buildUI(surface sf: any EditingSurface, openResult: OpenResult?, language: Language?) {
+        guard let w = window else { return }
+
+        self.surface = sf
+
+        let banner = InlineBannerView()
+        self.inlineBanner = banner
+        banner.isHidden = true
+
+        let strip = StatusStripView()
+        self.statusStrip = strip
+        if let r = openResult { strip.update(from: r.metadata, policy: policy) }
+        if let n = language?.name { strip.updateLanguage(n) }
+        if let ms = AppDelegate.launchMillis { strip.setLaunch(ms: ms) }
+        strip.updateSurfaceKind(sf.kind)
+
+        // Wire surface callbacks
+        sf.onSelectionChange = { [weak strip] line, col in
+            strip?.updateCaret(line: line, col: col, selLen: 0)
+        }
+        sf.onTextChange = { [weak self, weak w] in
+            w?.isDocumentEdited = true
+            // Inspector stats require an O(n) document scan; only recompute while
+            // the panel is actually visible (it is collapsed by default, so the
+            // typing hot path stays allocation-free). Toggling it open refreshes.
+            guard let self, self.rightItem?.isCollapsed == false else { return }
+            self.refreshInspector()
+        }
+
+        // Wire viewport strip + window to LiveEditController if viewport surface
+        if let vp = sf as? ViewportSurface, let w = window {
+            vp.wireStatus(strip, window: w)
+        }
+
+        // Center editor pane: banner (top) + editor + flush docked status bar (bottom).
+        let editorView = sf.view
+        editorView.translatesAutoresizingMaskIntoConstraints = false
+        let centerStack = NSStackView(views: [banner, editorView, strip])
+        centerStack.orientation = .vertical
+        centerStack.spacing = 0
+        centerStack.distribution = .fill
+        banner.setContentHuggingPriority(.required, for: .vertical)
+        banner.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
+        editorView.setContentHuggingPriority(.defaultLow, for: .vertical)
+        strip.setContentHuggingPriority(.required, for: .vertical)
+        strip.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
+
+        let centerVC = NSViewController()
+        let centerContainer = NSView()
+        centerVC.view = centerContainer
+        centerStack.translatesAutoresizingMaskIntoConstraints = false
+        centerContainer.addSubview(centerStack)
+        NSLayoutConstraint.activate([
+            centerStack.topAnchor.constraint(equalTo: centerContainer.safeAreaLayoutGuide.topAnchor),
+            centerStack.leadingAnchor.constraint(equalTo: centerContainer.leadingAnchor),
+            centerStack.trailingAnchor.constraint(equalTo: centerContainer.trailingAnchor),
+            centerStack.bottomAnchor.constraint(equalTo: centerContainer.bottomAnchor),
+        ])
+
+        // Native 3-pane split: flush sidebars the editor lays out *between*.
+        let left = SidePanelViewController(title: "Navigator")
+        let right = SidePanelViewController(title: "Inspector")
+        self.leftPanel = left
+        self.rightPanel = right
+
+        let split = NSSplitViewController()
+        let li = NSSplitViewItem(sidebarWithViewController: left)
+        li.canCollapse = true; li.minimumThickness = 180; li.maximumThickness = 360
+        let ci = NSSplitViewItem(viewController: centerVC)
+        ci.holdingPriority = .defaultLow   // center absorbs resize slack
+        let ri = NSSplitViewItem(sidebarWithViewController: right)
+        ri.canCollapse = true; ri.minimumThickness = 200; ri.maximumThickness = 420
+        split.addSplitViewItem(li)
+        split.addSplitViewItem(ci)
+        split.addSplitViewItem(ri)
+        li.isCollapsed = true   // collapsed by default; editor full-width on open
+        ri.isCollapsed = true
+        split.splitView.autosaveName = "EditorSplit"
+        self.splitVC = split
+        self.leftItem = li
+        self.rightItem = ri
+        w.contentViewController = split
+
+        left.setNavigatorItem(symbol: "doc.text", text: displayName ?? fileURL?.lastPathComponent ?? "Untitled")
+        refreshInspector()
+
+        sf.focus()
+
+        // HostKit DocumentContext
+        if let appCtx = coordinator?.appContext {
+            let buffer = openResult?.buffer ?? DocumentBuffer.empty()
+            let editSession = EditSession(buffer: buffer)
+            let search = SearchSession(buffer: buffer, session: editSession)
+            let ctx = appCtx.makeDocumentContext(buffer: buffer, editor: editSession, search: search)
+            self.docContext = ctx
+
+            themeTask?.cancel()
+            themeTask = Task { [weak self] in
+                for await newTheme in appCtx.theme.changes {
+                    await MainActor.run {
+                        guard let self, let sf = self.surface else { return }
+                        let dark = newTheme == .defaultDark
+                        sf.setSyntax(language: self.currentLanguage, dark: dark)
+                    }
+                }
+            }
+
+            wireStatusChips(appCtx: appCtx)
+            ctx.lifecycle.emit(.didOpen)
+
+            lifecycleTask?.cancel()
+            lifecycleTask = Task { [weak self] in
+                for await event in ctx.lifecycle.events {
+                    guard let self else { break }
+                    switch event {
+                    case .autosaveTick: await MainActor.run { [weak self] in self?.performAutosave() }
+                    default: break
+                    }
+                }
+            }
+
+            if ProcessInfo.processInfo.environment["EDITOR_DEMO_ADDON"] == "1" {
+                DemoAddon.wireDocument(ctx: ctx, wc: self)
+            }
+        }
+    }
+
+    @MainActor
+    private func wireStatusChips(appCtx: AppContext) {
+        guard let strip = statusStrip else { return }
+        let chips = appCtx.status.allChips()
+        strip.updateHostChips(chips)
+        Task { [weak strip] in
+            for await _ in appCtx.status.changes {
+                let updated = appCtx.status.allChips()
+                await MainActor.run { strip?.updateHostChips(updated) }
+            }
+        }
+    }
+
+    @MainActor
+    private func performAutosave() {
+        guard let url = fileURL, let sf = surface else { return }
+        Task.detached {
+            let snap = await sf.saveSnapshot()
+            switch snap {
+            case .string(let text):
+                let data = Data(text.utf8)
+                try? data.write(to: AutosaveStore.url(for: url), options: .atomic)
+            case .buffer:
+                break // viewport autosave: skip (PRP-13 will handle streaming autosave)
+            }
+        }
+    }
+
+    @MainActor
+    private func handleFileChange(_ change: FileChange) {
+        switch change {
+        case .modified, .deleted, .renamed:
+            inlineBanner?.showExternalChange(
+                onReload: { [weak self] in self?.reloadFromDisk() },
+                onKeep: { [weak self] in self?.inlineBanner?.hide() }
+            )
+        case .attributesChanged:
+            break
+        }
+    }
+
+    @MainActor
+    func reloadFromDisk() {
+        guard let url = fileURL else { return }
+        inlineBanner?.hide()
+        Task { await loadContent(url: url) }
+    }
+
+    func windowWillClose(_ n: Notification) {
+        docContext?.lifecycle.emit(.willClose)
+        lifecycleTask?.cancel()
+        themeTask?.cancel()
+        autosaveTask?.cancel()
+        if let token = inspectorToken { docContext?.surfaces.unmount(token) }
+        watchTask?.cancel()
+        onClose()
+    }
+
+    func windowShouldClose(_ s: NSWindow) -> Bool {
+        guard isDirty else { return true }
+        Task { @MainActor in
+            let r = await presentSaveReview()
+            switch r {
+            case .save:
+                do {
+                    try await saveDocument()
+                    s.close()
+                } catch { showSaveError(error) }
+            case .discard: s.close()
+            case .cancel: break
+            }
+        }
+        return false
+    }
+
+    func presentSaveReview() async -> SaveReview {
+        await withCheckedContinuation { cont in
+            let alert = NSAlert()
+            alert.messageText = "Save changes to \"\(fileURL?.lastPathComponent ?? "Untitled")\"?"
+            alert.informativeText = "Your changes will be lost if you don't save them."
+            alert.addButton(withTitle: "Save")
+            alert.addButton(withTitle: "Don't Save")
+            alert.addButton(withTitle: "Cancel")
+            if let w = window {
+                alert.beginSheetModal(for: w) { r in
+                    switch r {
+                    case .alertFirstButtonReturn: cont.resume(returning: .save)
+                    case .alertSecondButtonReturn: cont.resume(returning: .discard)
+                    default: cont.resume(returning: .cancel)
+                    }
+                }
+            } else {
+                switch alert.runModal() {
+                case .alertFirstButtonReturn: cont.resume(returning: .save)
+                case .alertSecondButtonReturn: cont.resume(returning: .discard)
+                default: cont.resume(returning: .cancel)
+                }
+            }
+        }
+    }
+
+    func saveDocument() async throws {
+        guard let url = fileURL else {
+            try await saveAs(); return
+        }
+        guard let sf = surface else {
+            try await saveAs(); return
+        }
+        docContext?.lifecycle.emit(.willSave)
+        let snap = await sf.saveSnapshot()
+        switch snap {
+        case .string(let text):
+            let data = Data(text.utf8)
+            try data.write(to: url, options: .atomic)
+        case .buffer(let buf):
+            // Stream piece table to AtomicWriter in chunks — never a giant String
+            let chunkSize = 256 * 1024
+            let total = await buf.byteLength
+            let dir = url.deletingLastPathComponent()
+            let tmp = dir.appendingPathComponent(".\(UUID().uuidString).tmp")
+            guard let stream = OutputStream(url: tmp, append: false) else {
+                throw FileKitError.saveFailed(url, posixErrno: 0)
+            }
+            stream.open()
+            var off = 0
+            var writeErr: Error? = nil
+            while off < total {
+                let end = min(off + chunkSize, total)
+                let bytes: [UInt8]
+                do { bytes = try await buf.read(byteRange: off..<end) }
+                catch { writeErr = error; break }
+                let written = bytes.withUnsafeBytes { ptr -> Int in
+                    guard let base = ptr.baseAddress else { return 0 }
+                    return stream.write(base.assumingMemoryBound(to: UInt8.self), maxLength: ptr.count)
+                }
+                if written < 0 { writeErr = FileKitError.saveFailed(url, posixErrno: 0); break }
+                off = end
+            }
+            stream.close()
+            if let err = writeErr {
+                try? FileManager.default.removeItem(at: tmp)
+                throw err
+            }
+            try FileManager.default.moveItem(at: tmp, to: url)
+        }
+        window?.isDocumentEdited = false
+        docContext?.lifecycle.emit(.didSave)
+    }
+
+    @objc func saveCurrentDocument() {
+        Task { try? await saveDocument() }
+    }
+
+    @objc func revertCurrentDocument() {
+        guard let url = fileURL else { return }
+        Task { await loadContent(url: url) }
+        window?.isDocumentEdited = false
+    }
+
+    private func saveAs() async throws {
+        guard let w = window else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = fileURL?.lastPathComponent ?? "Untitled"
+        let response = await withCheckedContinuation { cont in
+            panel.beginSheetModal(for: w) { cont.resume(returning: $0) }
+        }
+        guard response == .OK, let url = panel.url else { return }
+        fileURL = url
+        window?.title = url.lastPathComponent
+        window?.representedURL = url
+        try await saveDocument()
+    }
+
+    @objc func toggleSoftWrap() {}
+
+    @objc func toggleLeftPanel(_ sender: Any?) {
+        guard let li = leftItem else { return }
+        li.animator().isCollapsed.toggle()
+    }
+
+    @objc func toggleRightPanel(_ sender: Any?) {
+        guard let ri = rightItem else { return }
+        let willExpand = ri.isCollapsed
+        ri.animator().isCollapsed.toggle()
+        if willExpand { refreshInspector() }
+    }
+
+    func refreshInspector() {
+        guard let right = rightPanel else { return }
+        // For rich surface we have the full string; for viewport use buffer metadata only
+        var lines = 0; var words = 0; var chars = 0
+        if let rich = surface as? RichTextSurface {
+            let s = rich.string
+            let nl = s.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
+            lines = s.isEmpty ? 0 : (s.hasSuffix("\n") ? nl : nl + 1)
+            words = s.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }).count
+            chars = s.count
+        } else if let r = openResult {
+            // viewport: use metadata byte count as proxy (line count will be async, skip for now)
+            chars = r.metadata.byteCount
+        }
+        let enc = openResult?.metadata.encoding.displayName ?? "UTF-8"
+        let lang = currentLanguage?.name ?? "Plain Text"
+        right.setInspectorRows([
+            ("Lines", lines > 0 ? "\(lines)" : "—"),
+            ("Words", words > 0 ? "\(words)" : "—"),
+            ("Characters", "\(chars)"),
+            ("Encoding", enc),
+            ("Language", lang),
+        ])
+    }
+
+    private func showOpenError(_ e: Error) {
+        let alert = NSAlert(error: e)
+        if let w = window { alert.beginSheetModal(for: w, completionHandler: nil) }
+        else { alert.runModal() }
+    }
+
+    func showSaveError(_ e: Error) {
+        let alert = NSAlert(error: e)
+        if let w = window { alert.beginSheetModal(for: w, completionHandler: nil) }
+        else { alert.runModal() }
+    }
+
+    override func encodeRestorableState(with coder: NSCoder) {
+        super.encodeRestorableState(with: coder)
+        if let url = fileURL, let bm = try? url.bookmarkData() {
+            coder.encode(bm, forKey: "urlBookmark")
+        }
+    }
+
+    static func restoreWindow(withIdentifier id: NSUserInterfaceItemIdentifier,
+                              state: NSCoder,
+                              completionHandler done: @escaping (NSWindow?, Error?) -> Void) {
+        guard let bm = state.decodeObject(forKey: "urlBookmark") as? Data else {
+            done(nil, nil); return
+        }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: bm, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else {
+            done(nil, nil); return
+        }
+        Task { @MainActor in
+            if let del = AppDelegate.shared {
+                del.openCoordinator.open(url: url)
+                done(nil, nil)
+            } else {
+                done(nil, nil)
+            }
+        }
+    }
+
+    // Kept for HostKit/RenderKit compilation; surfaces own their views, so no editor is exposed here.
+    var codeEditor: CodeEditorView? { nil }
+}
+
+// MARK: — Native unified toolbar (Apple HIG)
+
+extension EditorWindowController: NSToolbarDelegate {
+    private static let tbNew = NSToolbarItem.Identifier("new")
+    private static let tbOpen = NSToolbarItem.Identifier("open")
+    private static let tbSave = NSToolbarItem.Identifier("save")
+    private static let tbFind = NSToolbarItem.Identifier("find")
+    private static let tbAppearance = NSToolbarItem.Identifier("appearance")
+    private static let tbPalette = NSToolbarItem.Identifier("palette")
+    private static let tbLeft = NSToolbarItem.Identifier("toggleLeft")
+    private static let tbRight = NSToolbarItem.Identifier("toggleRight")
+
+    func setupToolbar(_ w: NSWindow) {
+        let tb = NSToolbar(identifier: "EditorToolbar")
+        tb.delegate = self
+        tb.displayMode = .iconOnly
+        tb.allowsUserCustomization = true
+        tb.autosavesConfiguration = true
+        w.toolbar = tb
+        w.toolbarStyle = .unified
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, .flexibleSpace, Self.tbFind, Self.tbAppearance, Self.tbPalette, Self.tbRight]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [Self.tbLeft, Self.tbRight, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbFind, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        let app = AppDelegate.shared
+        switch id {
+        case Self.tbLeft:       return tbItem(id, "Navigator", "sidebar.leading", self, #selector(toggleLeftPanel(_:)))
+        case Self.tbRight:      return tbItem(id, "Inspector", "sidebar.trailing", self, #selector(toggleRightPanel(_:)))
+        case Self.tbNew:        return tbItem(id, "New", "doc.badge.plus", app, #selector(AppDelegate.newDocument(_:)))
+        case Self.tbOpen:       return tbItem(id, "Open", "folder", app, #selector(AppDelegate.openDocument(_:)))
+        case Self.tbSave:       return tbItem(id, "Save", "square.and.arrow.down", self, #selector(saveCurrentDocument))
+        case Self.tbFind:       return tbItem(id, "Find", "magnifyingglass", self, #selector(showFindBar(_:)))
+        case Self.tbAppearance: return tbItem(id, "Toggle Appearance", "circle.lefthalf.filled", app, #selector(AppDelegate.toggleDarkMode(_:)))
+        case Self.tbPalette:    return tbItem(id, "Command Palette", "command", app, #selector(AppDelegate.togglePalette(_:)))
+        default:                return nil
+        }
+    }
+
+    private func tbItem(_ id: NSToolbarItem.Identifier, _ label: String, _ symbol: String,
+                        _ target: AnyObject?, _ action: Selector) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = label
+        item.paletteLabel = label
+        item.toolTip = label
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        item.target = target
+        item.action = action
+        item.isBordered = true
+        return item
+    }
+
+    @objc func showFindBar(_ sender: Any?) {
+        surface?.performFind()
+    }
+}
+
+// DecorationAdapter — kept for HostKit/RenderKit compilation; no-op when render view absent
+final class DecorationAdapter: ViewportDecorationSource {
+    private let store: DecorationStore
+
+    init(store: DecorationStore) { self.store = store }
+
+    func decorations(inByteRange range: Range<Int>) -> [RenderDecoration] {
+        store.decorations(in: range).map { resolved in
+            RenderDecoration(
+                range: resolved.range,
+                kind: mapKind(resolved.kind),
+                id: AnyHashable(resolved.id)
+            )
+        }
+    }
+
+    private func mapKind(_ kind: DecorationKind) -> RenderDecorationKind {
+        switch kind {
+        case .gutterMarker(let sym, let tint):
+            return .gutterMarker(symbolName: sym, tint: tint)
+        case .inlineRun(let style):
+            switch style {
+            case .underline: return .inlineRun(tint: ThemeColor(r: 0.3, g: 0.6, b: 1.0, a: 0.8))
+            case .strikethrough: return .inlineRun(tint: ThemeColor(r: 0.8, g: 0.2, b: 0.2, a: 0.8))
+            case .highlight(let c): return .inlineRun(tint: c)
+            }
+        case .leftBorder(let tint):
+            return .leftBorder(tint: tint)
+        case .background(let tint):
+            return .background(tint: tint)
+        }
+    }
+}
+
+// DecorationClickRecognizer — kept for compilation; wired to render view only when present
+@MainActor
+final class DecorationClickRecognizer: NSClickGestureRecognizer {
+    private weak var dv: DocumentView?
+    private let onHit: @MainActor (RenderDecoration) -> Void
+
+    init(documentView: DocumentView, onHit: @escaping @MainActor (RenderDecoration) -> Void) {
+        self.dv = documentView
+        self.onHit = onHit
+        super.init(target: nil, action: nil)
+        target = self
+        action = #selector(handleClick(_:))
+        numberOfClicksRequired = 1
+        delaysPrimaryMouseButtonEvents = false
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func handleClick(_ sender: NSClickGestureRecognizer) {
+        guard let dv else { return }
+        let pt = sender.location(in: dv)
+        if let deco = dv.decoration(at: pt) { onHit(deco) }
+    }
+}

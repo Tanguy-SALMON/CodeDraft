@@ -1,0 +1,175 @@
+import AppKit
+
+enum MainMenuBuilder {
+    static func build(delegate: AppDelegate) -> NSMenu {
+        let main = NSMenu()
+        main.addItem(appMenu())
+        main.addItem(fileMenu(delegate))
+        main.addItem(editMenu())
+        main.addItem(findMenu())
+        main.addItem(formatMenu(delegate))
+        main.addItem(viewMenu(delegate))
+        main.addItem(windowMenu())
+        main.addItem(helpMenu())
+        return main
+    }
+
+    private static func appMenu() -> NSMenuItem {
+        let m = NSMenu()
+        m.addItem(mi("About TextCore", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "", []))
+        m.addItem(.separator())
+        let svc = NSMenu(title: "Services")
+        NSApp.servicesMenu = svc
+        let si = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
+        si.submenu = svc
+        m.addItem(si)
+        m.addItem(.separator())
+        m.addItem(mi("Hide TextCore", #selector(NSApplication.hide(_:)), "h"))
+        m.addItem(mi("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
+        m.addItem(mi("Show All", #selector(NSApplication.unhideAllApplications(_:)), "", []))
+        m.addItem(.separator())
+        m.addItem(mi("Quit TextCore", #selector(NSApplication.terminate(_:)), "q"))
+        return wrap("TextCore", m)
+    }
+
+    private static func fileMenu(_ del: AppDelegate) -> NSMenuItem {
+        let m = NSMenu(title: "File")
+        let newItem = NSMenuItem(title: "New", action: #selector(AppDelegate.newDocument(_:)), keyEquivalent: "n")
+        newItem.target = del
+        m.addItem(newItem)
+        let openItem = NSMenuItem(title: "Open…", action: #selector(AppDelegate.openDocument(_:)), keyEquivalent: "o")
+        openItem.target = del
+        m.addItem(openItem)
+        let recentSub = NSMenu(title: "Open Recent")
+        recentSub.addItem(NSMenuItem(title: "Clear Menu", action: #selector(NSDocumentController.clearRecentDocuments(_:)), keyEquivalent: ""))
+        let recentItem = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
+        recentItem.submenu = recentSub
+        m.addItem(recentItem)
+        m.addItem(.separator())
+        m.addItem(mi("Close", #selector(NSWindow.performClose(_:)), "w"))
+        m.addItem(mi("Save", #selector(EditorWindowController.saveCurrentDocument), "s"))
+        m.addItem(mi("Save As…", #selector(NSSavePanel.ok(_:)), "s", [.command, .shift]))
+        m.addItem(.separator())
+        m.addItem(mi("Revert to Saved", #selector(EditorWindowController.revertCurrentDocument), "", []))
+        return wrap("File", m)
+    }
+
+    private static func editMenu() -> NSMenuItem {
+        let m = NSMenu(title: "Edit")
+        m.addItem(mi("Undo", Selector(("undo:")), "z"))
+        m.addItem(mi("Redo", Selector(("redo:")), "z", [.command, .shift]))
+        m.addItem(.separator())
+        m.addItem(mi("Cut", #selector(NSText.cut(_:)), "x"))
+        m.addItem(mi("Copy", #selector(NSText.copy(_:)), "c"))
+        m.addItem(mi("Paste", #selector(NSText.paste(_:)), "v"))
+        m.addItem(mi("Delete", #selector(NSText.delete(_:)), "", []))
+        m.addItem(mi("Select All", #selector(NSResponder.selectAll(_:)), "a"))
+        return wrap("Edit", m)
+    }
+
+    private static func findMenu() -> NSMenuItem {
+        let m = NSMenu(title: "Find")
+        m.addItem(mi("Find…", Selector(("performFindPanelAction:")), "f"))
+        m.addItem(mi("Find Next", Selector(("findNext:")), "g"))
+        m.addItem(mi("Find Previous", Selector(("findPrevious:")), "g", [.command, .shift]))
+        m.addItem(mi("Use Selection for Find", Selector(("useSelectionForFind:")), "e"))
+        m.addItem(mi("Find and Replace…", Selector(("performFindPanelAction:")), "f", [.command, .option]))
+        return wrap("Find", m)
+    }
+
+    private static func viewMenu(_ del: AppDelegate) -> NSMenuItem {
+        let m = NSMenu(title: "View")
+        m.addItem(mi("Toggle Line Numbers", Selector(("toggleLineNumbers:")), "", []))
+        m.addItem(mi("Toggle Soft Wrap", #selector(EditorWindowController.toggleSoftWrap), "", []))
+        m.addItem(.separator())
+
+        // Quick one-shortcut dark-mode switcher (⌃⌘D)
+        let toggleDark = NSMenuItem(title: "Toggle Dark Mode", action: #selector(AppDelegate.toggleDarkMode(_:)), keyEquivalent: "d")
+        toggleDark.keyEquivalentModifierMask = [.command, .control]
+        toggleDark.target = del
+        m.addItem(toggleDark)
+        m.addItem(.separator())
+
+        // Appearance submenu
+        let appSub = NSMenu(title: "Appearance")
+        let sysItem = NSMenuItem(title: "System", action: #selector(AppDelegate.setAppearanceSystem(_:)), keyEquivalent: "")
+        sysItem.target = del
+        let lightItem = NSMenuItem(title: "Light", action: #selector(AppDelegate.setAppearanceLight(_:)), keyEquivalent: "")
+        lightItem.target = del
+        let darkItem = NSMenuItem(title: "Dark", action: #selector(AppDelegate.setAppearanceDark(_:)), keyEquivalent: "")
+        darkItem.target = del
+        appSub.addItem(sysItem)
+        appSub.addItem(lightItem)
+        appSub.addItem(darkItem)
+        let appItem = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: "")
+        appItem.submenu = appSub
+        m.addItem(appItem)
+        m.addItem(.separator())
+
+        let palItem = NSMenuItem(title: "Command Palette…", action: #selector(AppDelegate.togglePalette(_:)), keyEquivalent: "p")
+        palItem.keyEquivalentModifierMask = [.command, .shift]
+        palItem.target = del
+        m.addItem(palItem)
+        m.addItem(.separator())
+        m.addItem(mi("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
+        return wrap("View", m)
+    }
+
+    private static func windowMenu() -> NSMenuItem {
+        let m = NSMenu(title: "Window")
+        NSApp.windowsMenu = m
+        m.addItem(mi("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
+        m.addItem(mi("Zoom", #selector(NSWindow.performZoom(_:)), "", []))
+        m.addItem(.separator())
+        m.addItem(mi("Bring All to Front", #selector(NSApplication.arrangeInFront(_:)), "", []))
+        return wrap("Window", m)
+    }
+
+    private static func helpMenu() -> NSMenuItem {
+        let m = NSMenu(title: "Help")
+        NSApp.helpMenu = m
+        m.addItem(mi("TextCore Help", Selector(("showHelp:")), "?"))
+        return wrap("Help", m)
+    }
+
+    private static func formatMenu(_ del: AppDelegate) -> NSMenuItem {
+        let fontSub = NSMenu(title: "Font")
+
+        let bigger = NSMenuItem(title: "Bigger", action: #selector(AppDelegate.increaseEditorFont(_:)), keyEquivalent: "+")
+        bigger.keyEquivalentModifierMask = [.command]; bigger.target = del
+        let smaller = NSMenuItem(title: "Smaller", action: #selector(AppDelegate.decreaseEditorFont(_:)), keyEquivalent: "-")
+        smaller.keyEquivalentModifierMask = [.command]; smaller.target = del
+        let reset = NSMenuItem(title: "Default Size", action: #selector(AppDelegate.resetEditorFont(_:)), keyEquivalent: "0")
+        reset.keyEquivalentModifierMask = [.command]; reset.target = del
+        fontSub.addItem(bigger); fontSub.addItem(smaller); fontSub.addItem(reset)
+        fontSub.addItem(.separator())
+
+        let curFam = EditorFontStore.currentFamily()
+        for fam in EditorFontStore.monospacedFamilies() {
+            let it = NSMenuItem(title: fam, action: #selector(AppDelegate.setEditorFontFamily(_:)), keyEquivalent: "")
+            it.target = del
+            it.representedObject = fam
+            it.state = (fam == curFam) ? .on : .off
+            it.attributedTitle = NSAttributedString(string: fam, attributes: [.font: EditorFontStore.font(family: fam, size: 13)])
+            fontSub.addItem(it)
+        }
+
+        let m = NSMenu(title: "Format")
+        let fontItem = NSMenuItem(title: "Font", action: nil, keyEquivalent: "")
+        fontItem.submenu = fontSub
+        m.addItem(fontItem)
+        return wrap("Format", m)
+    }
+
+    private static func mi(_ t: String, _ sel: Selector, _ key: String, _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+        let i = NSMenuItem(title: t, action: sel, keyEquivalent: key)
+        i.keyEquivalentModifierMask = mods
+        return i
+    }
+
+    private static func wrap(_ t: String, _ sub: NSMenu) -> NSMenuItem {
+        let i = NSMenuItem(title: t, action: nil, keyEquivalent: "")
+        i.submenu = sub
+        return i
+    }
+}

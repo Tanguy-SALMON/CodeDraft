@@ -1,0 +1,52 @@
+import AppKit
+import BufferKit
+import EditKit
+import HighlightKit
+import ProfileKit
+import RenderKit
+
+@MainActor
+final class ViewportSurface: EditingSurface {
+    let kind: SurfaceKind = .viewport
+    private let render: DocumentRenderView
+    private let lec: LiveEditController
+    private let buf: DocumentBuffer
+
+    var onSelectionChange: ((Int, Int) -> Void)? {
+        didSet { lec.onSelectionChange = onSelectionChange }
+    }
+    var onTextChange: (() -> Void)? {
+        didSet { lec.onTextChange = onTextChange }
+    }
+
+    init(buffer: DocumentBuffer, policy: Policy, language: Language?, dark: Bool) {
+        let theme: Theme = dark ? .defaultDark : .defaultLight
+        let rv = DocumentRenderView(buffer: buffer, theme: theme)
+        let sess = EditSession(buffer: buffer)
+        let ctrl = LiveEditController(editor: sess, render: rv, buffer: buffer)
+        rv.editingDelegate = ctrl
+        self.render = rv
+        self.lec = ctrl
+        self.buf = buffer
+    }
+
+    var view: NSView { render }
+
+    func setSyntax(language: Language?, dark: Bool) {
+        render.applyTheme(dark ? .defaultDark : .defaultLight)
+    }
+
+    var selection: (line: Int, column: Int) { (1, 1) }
+
+    func saveSnapshot() async -> SaveSource { .buffer(buf) }
+
+    func performFind() {}
+    func undo() { (render.scrollView.documentView as? DocumentView)?.undo(nil) }
+    func redo() { (render.scrollView.documentView as? DocumentView)?.redo(nil) }
+    func focus() { render.focusEditor() }
+
+    func wireStatus(_ strip: StatusStripView, window: NSWindow) {
+        lec.statusStrip = strip
+        lec.window = window
+    }
+}
