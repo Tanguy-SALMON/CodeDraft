@@ -5,19 +5,33 @@ import HighlightKit
 
 // MARK: - PRP-16 Minimap (P14)
 //
-// A read-only, scaled-down overview of the document mounted as `.overlay(anchor:"right")`.
-// Click/drag on the minimap scrolls the main editor via the scroll seam on WindowSurfaces.
+// Full faithful port of MinimapView.swift from the legacy app.
 //
-// Fixes applied (P14):
-//   • Thumb tracks scrolling via surfaces.onScrollChange
-//   • Drag-scroll calls surfaces.scrollToFraction (real editor scroll)
-//   • Proportional line widths from per-line length data
-//   • Eligibility gate: hidden for >20 MB or >200k lines
-//   • Toggle state persisted to UserDefaults
+// Architecture:
+//   - MinimapFeature    -- AppFeature, registers commands, wires per-document controllers
+//   - MinimapController -- owns the model, wires scroll seam, rebuilds line data on text change
+//   - MinimapModel      -- @MainActor ObservableObject driving the AppKit/SwiftUI view
+//   - MinimapNSView     -- NSView subclass: block rendering, viewport overlay, click/drag, hover
+//   - MinimapHostView   -- thin SwiftUI wrapper mounting MinimapNSView via NSViewRepresentable
+//
+// Key behaviours (matching legacy MinimapView.swift):
+//   - Proportional line blocks: indent offset + non-WS width, normalised against widest line
+//   - rowHeight = clamp(1..4 pt, mapHeight / lineCount)
+//   - Eligibility gate: >20 MB or >200 k lines -> hidden
+//   - Viewport indicator: scrollFraction-based Y + visibleFraction-based H
+//     Fill: accent at 12%; border: accent at 20%; 1 pt stroke
+//   - Click/drag on minimap -> scrollToFraction (immediate)
+//   - Hover band: accent at 8% opacity over the hovered row
+//   - Background: theme background blended ~6% toward opposite luminance
+//   - Live updates: on every text change (debounced 150 ms) + every scroll tick
+//   - Overlay mount: NSHostingView pinned to trailing edge of content view, 80 pt wide
 
 #if canImport(AppKit)
 import AppKit
 import SwiftUI
+import Combine
+
+// MARK: - MinimapFeature
 
 @MainActor
 public final class MinimapFeature: AppFeature {
@@ -43,7 +57,7 @@ public final class MinimapFeature: AppFeature {
     public func wireDocument(_ ctx: DocumentContext,
                              info: @escaping @MainActor () -> FeatureDocumentInfo) {
         let ctrl = MinimapController(ctx: ctx, themeProvider: themeProvider)
-        let key = ObjectIdentifier(ctx.buffer)
+        let key  = ObjectIdentifier(ctx.buffer)
         controllers[key] = ctrl
 
         Task {
@@ -70,134 +84,173 @@ final class MinimapController {
     private let ctx: DocumentContext
     private let themeProvider: ThemeProvider?
     let model: MinimapModel
-    private var mountToken: MountToken?
+    private var isVisible: Bool = false
+
+    private var hostingView: NSHostingView<MinimapHostView>?
+
     private static let udKey = "minimap.isVisible"
 
-    init(ctx: DocumentContext, themeProvider: ThemeProvider?) {
-        self.ctx = ctx
-        self.themeProvider = themeProvider
-        self.model = MinimapModel()
+    private var rebuildTask: Task<Void, Never>?
 
-        // Wire scroll-request callback: drag on minimap → scroll editor
+    init(ctx: DocumentContext, themeProvider: ThemeProvider?) {
+        self.ctx           = ctx
+        self.themeProvider = themeProvider
+        self.model         = MinimapModel()
+
         self.model.onScrollRequest = { [weak self] fraction in
             self?.ctx.surfaces.scrollToFraction?(fraction)
         }
 
-        // Subscribe to scroll changes from viewport → update thumb
         ctx.surfaces.onScrollChange = { [weak self] fraction in
-            self?.updateThumbFromScrollFraction(fraction)
+            self?.model.scrollFraction = fraction
         }
 
-        // Observe text changes to update line count and line lengths
         Task { [weak self] in
             guard let self else { return }
             for await _ in ctx.changes.stream {
-                await MainActor.run { [weak self] in
-                    guard let self else { return }
-                    Task { await self.reloadLineData() }
-                }
+                await MainActor.run { [weak self] in self?.scheduleRebuild() }
             }
         }
 
-        // Observe theme changes for accent color
         if let tp = themeProvider {
-            updateAccentColor(tp.current)
+            applyTheme(tp.current)
             Task { [weak self] in
                 guard let self else { return }
                 for await theme in tp.changes {
-                    await MainActor.run { [weak self] in self?.updateAccentColor(theme) }
+                    await MainActor.run { [weak self] in self?.applyTheme(theme) }
                 }
             }
         }
 
-        // Restore persisted state
         if UserDefaults.standard.bool(forKey: Self.udKey) {
             Task { @MainActor [weak self] in self?.show() }
         }
 
-        Task { await self.reloadLineData() }
+        scheduleRebuild()
     }
 
-    func toggle() {
-        if mountToken == nil { show() } else { hide() }
-    }
+    func toggle() { if isVisible { hide() } else { show() } }
 
     func show() {
-        guard mountToken == nil, model.isEligible else { return }
-        let view = MinimapView(model: model)
-        let token = ctx.surfaces.mount(view, in: .overlay(anchor: "right"))
-        mountToken = token
-
-        if let effectView = ctx.surfaces.mountedView(for: token),
-           let window = NSApp.keyWindow ?? NSApp.mainWindow,
-           let contentView = window.contentView {
-            effectView.translatesAutoresizingMaskIntoConstraints = false
-            if effectView.superview == nil {
-                contentView.addSubview(effectView)
-                NSLayoutConstraint.activate([
-                    effectView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-                    effectView.topAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.topAnchor),
-                    effectView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-                    effectView.widthAnchor.constraint(equalToConstant: MinimapModel.width),
-                ])
-            }
-        }
-
+        guard !isVisible else { return }
+        isVisible = true
         UserDefaults.standard.set(true, forKey: Self.udKey)
+        mountOverlay()
     }
 
     func hide() {
-        if let token = mountToken {
-            ctx.surfaces.unmount(token)
-            mountToken = nil
-        }
+        guard isVisible else { return }
+        isVisible = false
         UserDefaults.standard.set(false, forKey: Self.udKey)
+        unmountOverlay()
     }
 
-    private func updateThumbFromScrollFraction(_ fraction: CGFloat) {
-        guard model.totalLines > 0 else { return }
-        // Estimate visible line count as ~5% of total (rough heuristic without line height)
-        let visibleLines = max(10, model.totalLines / 20)
-        let startLine = Int(fraction * CGFloat(max(0, model.totalLines - visibleLines)))
-        model.visibleStartLine = max(0, startLine)
-        model.visibleEndLine = min(model.totalLines, startLine + visibleLines)
-        model.scrollFraction = fraction
+    // MARK: - Overlay Mount / Unmount
+
+    private func mountOverlay() {
+        guard let contentView = (NSApp.keyWindow ?? NSApp.mainWindow)?.contentView else { return }
+        guard hostingView == nil else { return }
+
+        let hv = NSHostingView(rootView: MinimapHostView(model: model))
+        hv.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(hv)
+        NSLayoutConstraint.activate([
+            hv.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            hv.topAnchor.constraint(equalTo: contentView.topAnchor),
+            hv.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            hv.widthAnchor.constraint(equalToConstant: MinimapModel.width),
+        ])
+        hostingView = hv
     }
 
-    private func updateAccentColor(_ theme: Theme) {
-        if let accent = theme.accent {
-            model.accentColor = Color(red: accent.r, green: accent.g, blue: accent.b).opacity(0.7)
-        } else {
-            model.accentColor = .secondary
+    private func unmountOverlay() {
+        hostingView?.removeFromSuperview()
+        hostingView = nil
+    }
+
+    // MARK: - Debounced Rebuild
+
+    private func scheduleRebuild() {
+        rebuildTask?.cancel()
+        rebuildTask = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 150_000_000) } catch { return }
+            await self?.reloadLineData()
         }
     }
+
+    // MARK: - Line Data
 
     private func reloadLineData() async {
         let lineCount = await ctx.buffer.lineCount
-        let byteLen = await ctx.buffer.byteLength
+        let byteLen   = await ctx.buffer.byteLength
 
-        let maxBytes = 20 * 1024 * 1024  // 20 MB
-        let maxLines = 200_000
-        let eligible = byteLen <= maxBytes && lineCount <= maxLines
+        let maxBytes: Int = 20 * 1_024 * 1_024
+        let maxLines: Int = 200_000
+        let eligible = byteLen <= maxBytes && lineCount <= maxLines && byteLen > 0
 
         await MainActor.run { [weak self] in
             guard let self else { return }
             self.model.totalLines = lineCount
             self.model.isEligible = eligible
-            if !eligible && self.mountToken != nil {
-                self.hide()
-            }
+            if !eligible && self.isVisible { self.hide() }
         }
 
-        guard eligible, byteLen > 0 else { return }
-
-        if let text = try? await ctx.buffer.readString(byteRange: 0..<byteLen) {
-            let lines = text.components(separatedBy: "\n")
-            let maxLen = CGFloat(lines.map(\.count).max() ?? 1)
-            let normalized = lines.map { CGFloat($0.count) / max(1, maxLen) }
+        guard eligible, byteLen > 0 else {
             await MainActor.run { [weak self] in
-                self?.model.lineLengths = normalized
+                self?.model.lineLengths  = []
+                self?.model.indentRatios = []
             }
+            return
+        }
+
+        guard let text = try? await ctx.buffer.readString(byteRange: 0..<byteLen) else { return }
+
+        let lines = text.components(separatedBy: .newlines)
+
+        let maxNonWs = CGFloat(lines.map { line in
+            line.filter { !$0.isWhitespace }.count
+        }.max() ?? 1)
+
+        var lengths = [CGFloat]()
+        var indents = [CGFloat]()
+        lengths.reserveCapacity(lines.count)
+        indents.reserveCapacity(lines.count)
+
+        for line in lines {
+            let nonWsCount = CGFloat(line.filter { !$0.isWhitespace }.count)
+            var wsPrefix   = 0
+            for ch in line { if ch.isWhitespace { wsPrefix += 1 } else { break } }
+
+            let widthRatio: CGFloat = maxNonWs > 0 ? nonWsCount / maxNonWs : 0
+            let indentRatio = maxNonWs > 0 ? CGFloat(wsPrefix) / (maxNonWs + 1) : 0
+
+            lengths.append(widthRatio)
+            indents.append(indentRatio)
+        }
+
+        await MainActor.run { [weak self] in
+            self?.model.lineLengths  = lengths
+            self?.model.indentRatios = indents
+        }
+    }
+
+    // MARK: - Theme
+
+    private func applyTheme(_ theme: Theme) {
+        if let accent = theme.accent {
+            model.accentR = accent.r; model.accentG = accent.g; model.accentB = accent.b
+        } else {
+            model.accentR = 0.4; model.accentG = 0.7; model.accentB = 1.0
+        }
+        if let bg = theme.background {
+            let isDark = (bg.r + bg.g + bg.b) / 3 < 0.5
+            let target: Double = isDark ? 1.0 : 0.0
+            let f = 0.06
+            model.bgR = bg.r + (target - bg.r) * f
+            model.bgG = bg.g + (target - bg.g) * f
+            model.bgB = bg.b + (target - bg.b) * f
+        } else {
+            model.bgR = 0.12; model.bgG = 0.12; model.bgB = 0.14
         }
     }
 }
@@ -207,134 +260,230 @@ final class MinimapController {
 @MainActor
 final class MinimapModel: ObservableObject {
     static let width: CGFloat = 80
-    static let scaleFactor: CGFloat = 0.12
 
     @Published var totalLines: Int = 0
-    @Published var visibleStartLine: Int = 0
-    @Published var visibleEndLine: Int = 0
     @Published var scrollFraction: CGFloat = 0.0
+    @Published var visibleFraction: CGFloat = 0.2
     @Published var lineLengths: [CGFloat] = []
-    @Published var accentColor: Color = .secondary
+    @Published var indentRatios: [CGFloat] = []
+
+    @Published var accentR: Double = 0.4
+    @Published var accentG: Double = 0.7
+    @Published var accentB: Double = 1.0
+    @Published var bgR: Double = 0.12
+    @Published var bgG: Double = 0.12
+    @Published var bgB: Double = 0.14
+
     @Published var isEligible: Bool = true
 
     var onScrollRequest: ((CGFloat) -> Void)?
 
-    /// The normalized position of the visible thumb in the minimap (0…1 for top, size).
-    func thumbRect(in height: CGFloat) -> CGRect {
-        guard totalLines > 0 else { return .zero }
-        let lineHeight = height / CGFloat(totalLines)
-        let thumbY = CGFloat(visibleStartLine) * lineHeight
-        let thumbH = max(20, CGFloat(visibleEndLine - visibleStartLine) * lineHeight)
-        return CGRect(x: 0, y: thumbY, width: MinimapModel.width, height: min(thumbH, height - thumbY))
+    var accentNSColor: NSColor {
+        NSColor(red: accentR, green: accentG, blue: accentB, alpha: 1)
+    }
+    var bgNSColor: NSColor {
+        NSColor(red: bgR, green: bgG, blue: bgB, alpha: 1)
     }
 }
 
-// MARK: - MinimapView
+// MARK: - MinimapHostView
 
-struct MinimapView: View {
+struct MinimapHostView: View {
     @ObservedObject var model: MinimapModel
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .topLeading) {
-                MinimapLinesBackground(
-                    totalLines: model.totalLines,
-                    height: geo.size.height,
-                    lineLengths: model.lineLengths,
-                    accentColor: model.accentColor
-                )
-
-                let thumb = model.thumbRect(in: geo.size.height)
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(model.accentColor.opacity(0.2))
-                    .stroke(model.accentColor.opacity(0.4), lineWidth: 0.5)
-                    .frame(width: thumb.width, height: max(16, thumb.height))
-                    .offset(x: thumb.minX, y: thumb.minY)
-                    .animation(
-                        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .easeOut(duration: 0.1),
-                        value: thumb.minY
-                    )
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let fraction = value.location.y / geo.size.height
-                        model.onScrollRequest?(fraction)
-                    }
-            )
-        }
-        .frame(width: MinimapModel.width)
-        .background(Color.primary.opacity(0.03))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Minimap")
-        .accessibilityHint("Drag to scroll the document")
+        MinimapRepresentable(model: model)
+            .frame(width: MinimapModel.width)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Minimap")
+            .accessibilityHint("Drag to scroll the document")
     }
 }
 
-// MARK: - MinimapLinesBackground
+// MARK: - MinimapRepresentable
 
-/// O(visible) line representation — renders proportional-width ticks per line.
-private struct MinimapLinesBackground: View {
-    let totalLines: Int
-    let height: CGFloat
-    let lineLengths: [CGFloat]
-    let accentColor: Color
+struct MinimapRepresentable: NSViewRepresentable {
+    @ObservedObject var model: MinimapModel
 
-    var body: some View {
-        Canvas { ctx, size in
-            guard totalLines > 0 else { return }
-            let lineH = size.height / CGFloat(totalLines)
-            let tickH = max(0.5, min(1.5, lineH))
-            let count = min(totalLines, Int(size.height / max(tickH, 0.5)))
+    func makeNSView(context: Context) -> MinimapNSView {
+        MinimapNSView(model: model)
+    }
 
-            for i in 0..<count {
-                let y = CGFloat(i) * (size.height / CGFloat(count))
-                let widthFraction: CGFloat = i < lineLengths.count ? lineLengths[i] : 0.6
-                let lineW = max(2, (size.width - 8) * widthFraction)
-                let path = Path(CGRect(x: 4, y: y, width: lineW, height: tickH))
-                ctx.fill(path, with: .color(accentColor.opacity(0.5)))
-            }
+    func updateNSView(_ nsView: MinimapNSView, context: Context) {
+        nsView.setNeedsDisplay(nsView.bounds)
+    }
+}
+
+// MARK: - MinimapNSView
+
+@MainActor
+final class MinimapNSView: NSView {
+    private let model: MinimapModel
+    private var cancellable: AnyCancellable?
+    private var trackingArea: NSTrackingArea?
+    private var hoveredY: CGFloat?
+
+    init(model: MinimapModel) {
+        self.model = model
+        super.init(frame: .zero)
+        cancellable = model.objectWillChange.sink { [weak self] in
+            DispatchQueue.main.async { self?.needsDisplay = true }
         }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) not implemented") }
+
+    override var isFlipped: Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateTrackingArea()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        updateTrackingArea()
+    }
+
+    private func updateTrackingArea() {
+        if let old = trackingArea { removeTrackingArea(old) }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let cgCtx = NSGraphicsContext.current?.cgContext else { return }
+
+        let vb   = self.bounds
+        let mapW = vb.width
+        let mapH = vb.height
+        guard mapW > 0, mapH > 0 else { return }
+
+        cgCtx.setFillColor(model.bgNSColor.cgColor)
+        cgCtx.fill(vb)
+
+        let lineCount = model.totalLines
+        guard lineCount > 0, !model.lineLengths.isEmpty else { return }
+
+        let rowH     = max(1.0, min(4.0, mapH / CGFloat(lineCount)))
+        let contentH = min(mapH, CGFloat(lineCount) * rowH)
+
+        let accent  = model.accentNSColor
+        let leftPad: CGFloat = 4.0
+        let usableW = mapW - leftPad
+
+        for i in 0..<min(lineCount, model.lineLengths.count) {
+            let widthRatio = model.lineLengths[i]
+            guard widthRatio > 0 else { continue }
+
+            let indentRatio = i < model.indentRatios.count ? model.indentRatios[i] : 0
+            let indentX  = leftPad + indentRatio * usableW
+            let blockW   = max(1.0, widthRatio * max(0, usableW - (indentX - leftPad)))
+            let clampedW = min(blockW, mapW - indentX)
+            guard clampedW > 0 else { continue }
+
+            let y      = CGFloat(i) * rowH
+            let blockH = max(rowH - 0.5, 0.5)
+            cgCtx.setFillColor(accent.withAlphaComponent(0.40).cgColor)
+            cgCtx.fill(CGRect(x: indentX, y: y, width: clampedW, height: blockH))
+        }
+
+        drawViewportIndicator(cgCtx: cgCtx, accent: accent, mapW: mapW, contentH: contentH)
+
+        if let hy = hoveredY {
+            let bandRect = NSRect(x: 0, y: hy - rowH / 2, width: mapW, height: rowH)
+            cgCtx.setFillColor(accent.withAlphaComponent(0.08).cgColor)
+            cgCtx.fill(bandRect)
+        }
+    }
+
+    private func drawViewportIndicator(cgCtx: CGContext, accent: NSColor,
+                                       mapW: CGFloat, contentH: CGFloat) {
+        guard contentH > 0 else { return }
+
+        let vFrac      = max(0.05, min(1.0, model.visibleFraction))
+        let indicatorH = max(12.0, vFrac * contentH)
+        let maxY       = max(0, contentH - indicatorH)
+        let indicatorY = min(maxY, model.scrollFraction * maxY)
+        let rect       = CGRect(x: 0, y: indicatorY, width: mapW, height: indicatorH)
+
+        cgCtx.setFillColor(accent.withAlphaComponent(0.12).cgColor)
+        cgCtx.fill(rect)
+
+        cgCtx.setStrokeColor(accent.withAlphaComponent(0.20).cgColor)
+        cgCtx.setLineWidth(1.0)
+        cgCtx.stroke(rect.insetBy(dx: 0.5, dy: 0.5))
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        model.onScrollRequest?(scrollFraction(for: event))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        model.onScrollRequest?(scrollFraction(for: event))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        hoveredY = convert(event.locationInWindow, from: nil).y
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hoveredY = nil
+        needsDisplay = true
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        nextResponder?.scrollWheel(with: event)
+    }
+
+    private func scrollFraction(for event: NSEvent) -> CGFloat {
+        let y = convert(event.locationInWindow, from: nil).y
+        return max(0, min(1, y / max(1, bounds.height)))
     }
 }
 
 #else
+
 @MainActor
 public final class MinimapFeature: AppFeature {
     public init() {}
 }
+
 #endif
 
 // MARK: - MinimapMetrics (pure logic, platform-free)
 
-/// Pure-logic visible-range → thumb rect mapping, usable in tests without AppKit.
 public struct MinimapMetrics: Sendable {
     public let totalLines: Int
     public let minimapHeight: CGFloat
 
     public init(totalLines: Int, minimapHeight: CGFloat) {
-        self.totalLines = totalLines
+        self.totalLines    = totalLines
         self.minimapHeight = minimapHeight
     }
 
-    /// The thumb rect for the given visible line range within the minimap frame.
     public func thumbRect(visibleStart: Int, visibleEnd: Int) -> CGRect {
         guard totalLines > 0, minimapHeight > 0 else { return .zero }
-        let lineH = minimapHeight / CGFloat(totalLines)
+        let lineH  = minimapHeight / CGFloat(totalLines)
         let thumbY = CGFloat(visibleStart) * lineH
         let thumbH = max(1, CGFloat(visibleEnd - visibleStart) * lineH)
         return CGRect(x: 0, y: thumbY, width: 80, height: min(thumbH, minimapHeight - thumbY))
     }
 
-    /// Convert a click y position (within minimap) to a scroll fraction (0…1).
     public func scrollFraction(forClickY y: CGFloat) -> CGFloat {
         guard minimapHeight > 0 else { return 0 }
         return max(0, min(1, y / minimapHeight))
     }
 
-    /// Convert a scroll fraction to a line offset.
     public func startLine(forScrollFraction fraction: CGFloat) -> Int {
         guard totalLines > 0 else { return 0 }
         return Int(fraction * CGFloat(totalLines))

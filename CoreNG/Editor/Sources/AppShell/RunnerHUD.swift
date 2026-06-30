@@ -34,7 +34,6 @@ enum RunnerHUD {
         weak var weakHosting: NSHostingView<HUDView>?
 
         let content = HUDView(symbol: symbol, message: message, isError: isError) {
-            // onDismiss: called after the SwiftUI fade-out completes.
             guard let hosting = weakHosting else { return }
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.01
@@ -52,11 +51,92 @@ enum RunnerHUD {
             hosting.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -44),
         ])
     }
+
+
+    /// Presents a persistent progress HUD inside `host`, anchored bottom-center.
+    ///
+    /// Unlike `show(in:symbol:message:)`, this HUD does NOT auto-dismiss — the caller
+    /// is responsible for calling `dismiss()` on the returned token when the operation
+    /// completes (success or failure). Designed for external tool runs that may take
+    /// a second or more (e.g. formatters, extractors).
+    ///
+    /// Reduce-Motion: the spinner respects `NSAccessibility.isReduceMotionEnabled`
+    /// automatically (via NSProgressIndicator) — no explicit check needed.
+    ///
+    /// - Parameters:
+    ///   - host:    The view to overlay — typically the window's `contentView`.
+    ///   - message: One-line status message, e.g. "Formatting…".
+    /// - Returns: A `FormatProgressToken` the caller must `dismiss()` when done.
+    @MainActor
+    @discardableResult
+    static func showProgress(in host: NSView, message: String) -> FormatProgressToken {
+
+        let controller = ProgressHUDController()
+
+        let content = ProgressHUDView(message: message, controller: controller)
+        let hosting = NSHostingView(rootView: content)
+        hosting.translatesAutoresizingMaskIntoConstraints = false
+
+        host.addSubview(hosting)
+        NSLayoutConstraint.activate([
+            hosting.centerXAnchor.constraint(equalTo: host.centerXAnchor),
+            hosting.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -44),
+        ])
+
+        let dismiss: @MainActor () -> Void = { [weak hosting] in
+            controller.dismiss()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                hosting?.removeFromSuperview()
+            }
+        }
+
+        return FormatProgressToken(dismiss: dismiss)
+    }
 }
 
-// MARK: - HUDView
 
-/// The SwiftUI body of the runner HUD.  Matches legacy `RunnerHUDView` exactly.
+// MARK: - Progress Controller
+
+/// Observable controller that signals when the progress HUD should dismiss.
+@Observable
+@MainActor
+final class ProgressHUDController {
+
+    var isDismissed: Bool = false
+
+    fileprivate init() {}
+
+    fileprivate func dismiss() {
+        self.isDismissed = true
+    }
+}
+
+
+// MARK: - Progress Token
+
+/// Opaque handle returned by `RunnerHUD.showProgress(in:message:)`.
+/// Call `dismiss()` when the operation finishes to fade out and remove the HUD.
+@MainActor
+final class FormatProgressToken {
+
+    private let _dismiss: @MainActor () -> Void
+    private var dismissed = false
+
+    fileprivate init(dismiss: @escaping @MainActor () -> Void) {
+        self._dismiss = dismiss
+    }
+
+    /// Fades the progress HUD out and removes it. Safe to call multiple times.
+    func dismiss() {
+        guard !dismissed else { return }
+        dismissed = true
+        _dismiss()
+    }
+}
+
+
+// MARK: - Result HUD View
+
 private struct HUDView: View {
 
     let symbol: String
@@ -68,7 +148,6 @@ private struct HUDView: View {
 
     private var tint: Color {
         if isError { return .red }
-        // Use the live theme accent (swizzled via NSColor.setThemeAccentColor in AppShell).
         return Color(nsColor: .controlAccentColor)
     }
 
@@ -101,16 +180,90 @@ private struct HUDView: View {
                 shown = true
             }
             Task { @MainActor in
-                // Dwell: 1.7 s normal, 2.6 s error (matches legacy exactly)
                 try? await Task.sleep(for: .seconds(isError ? 2.6 : 1.7))
                 withAnimation(.easeInOut(duration: 0.28)) {
                     shown = false
                 }
-                // Wait for the fade to complete before tearing down the view
                 try? await Task.sleep(for: .seconds(0.32))
                 onDismiss()
             }
         }
     }
+}
+
+
+// MARK: - Progress HUD View
+
+/// Persistent progress HUD shown while an external tool is running.
+private struct ProgressHUDView: View {
+
+    let message: String
+    let controller: ProgressHUDController
+
+    @State private var isShown = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var accent: Color { Color(nsColor: .controlAccentColor) }
+
+    var body: some View {
+
+        HStack(spacing: 9) {
+            if reduceMotion {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(accent.opacity(0.75))
+            } else {
+                ProgressIndicatorView()
+                    .frame(width: 12, height: 12)
+            }
+
+            Text(message)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background {
+            Capsule(style: .continuous).fill(.ultraThinMaterial)
+        }
+        .overlay {
+            Capsule(style: .continuous).stroke(accent.opacity(0.28), lineWidth: 0.5)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+        .scaleEffect(isShown ? 1 : 0.92)
+        .opacity(isShown ? 1 : 0)
+        .fixedSize()
+        .onAppear {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.74)) {
+                isShown = true
+            }
+        }
+        .onChange(of: controller.isDismissed) { _, isDismissed in
+            if isDismissed {
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    isShown = false
+                }
+            }
+        }
+    }
+}
+
+
+// MARK: - Spinner (AppKit NSProgressIndicator bridged to SwiftUI)
+
+private struct ProgressIndicatorView: NSViewRepresentable {
+
+    func makeNSView(context: Context) -> NSProgressIndicator {
+        let indicator = NSProgressIndicator()
+        indicator.style = .spinning
+        indicator.controlSize = .small
+        indicator.isIndeterminate = true
+        indicator.startAnimation(nil)
+        return indicator
+    }
+
+    func updateNSView(_ nsView: NSProgressIndicator, context: Context) {}
 }
 #endif
