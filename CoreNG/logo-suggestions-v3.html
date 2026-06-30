@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeDraft — Logo: C + Dot Positions</title>
+<style>
+  :root{ --bg:#f5f5f7; --fg:#1d1d1f; --muted:#86868b; --line:#e3e3e6; --card:#fff; }
+  [data-theme="dark"]{ --bg:#0a0a0c; --fg:#f5f5f7; --muted:#8d8d93; --line:#262629; --card:#161618; }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--bg);color:var(--fg);
+    font:400 15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;padding:56px 28px 96px;transition:background .3s,color .3s}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  h1{font:600 34px/1.1 -apple-system,"SF Pro Display",sans-serif;letter-spacing:-.02em;margin:0}
+  .sub{color:var(--muted);margin:10px 0 0;max-width:660px}
+  .toggle{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:980px;
+    padding:9px 16px;font-size:13px;cursor:pointer;transition:.2s}
+  .toggle:hover{transform:translateY(-1px)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));gap:30px 26px;margin-top:46px}
+  .card{display:flex;flex-direction:column;align-items:center;text-align:center}
+  .iconwrap{width:188px;height:188px;
+    filter:drop-shadow(0 22px 34px rgba(20,40,90,.26)) drop-shadow(0 3px 8px rgba(0,0,0,.18));
+    transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+  .card:hover .iconwrap{transform:translateY(-6px) scale(1.015)}
+  .tile{position:relative;width:188px;height:188px;overflow:hidden}
+  .tile .layer{position:absolute;inset:0}
+  .tile svg.glyph{position:absolute;inset:0;width:100%;height:100%}
+  .gloss{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 42%);pointer-events:none}
+  .meta{margin-top:18px}
+  .num{font-size:12px;color:var(--muted);letter-spacing:.04em}
+  .name{font:600 16px/1.25 -apple-system,sans-serif;letter-spacing:-.01em;margin:3px 0 4px}
+  .desc{font-size:12.5px;color:var(--muted);max-width:200px;margin:0 auto}
+  .dockwrap{margin-top:84px;text-align:center}
+  .dockwrap h2{font:600 19px/1 -apple-system,sans-serif;margin:0 0 20px}
+  .dock{display:inline-flex;gap:14px;align-items:flex-end;padding:14px 20px;
+    background:rgba(150,150,160,.16);border:1px solid var(--line);border-radius:26px;backdrop-filter:blur(20px)}
+  .dock .iconwrap{width:62px;height:62px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.22))}
+  .dock .tile{width:62px;height:62px}
+  .dock .d{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+  .dock .d:hover{transform:translateY(-10px) scale(1.18)}
+  footer{margin-top:80px;color:var(--muted);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:26px}
+  code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12px;background:var(--card);padding:2px 6px;border-radius:6px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>C + Dot — Position Studies</h1>
+      <p class="sub">Same identity you liked — dark squircle, white <b>C</b>, cyan <b>#1afad9</b> square dots.
+      Only the <b>placement of the letter and the dots</b> changes, and the two are always kept clearly
+      apart (no overlap, no merging).</p>
+    </div>
+    <button class="toggle" id="themeBtn">◐ Page appearance</button>
+  </header>
+  <div class="grid" id="grid"></div>
+  <div class="dockwrap"><h2>In the Dock</h2><div class="dock" id="dock"></div></div>
+  <footer>Live SVG. Pick one → it maps to <code>CoreNG/Tools/gen-midnight-icon.swift</code>.</footer>
+</div>
+<script>
+function squircle(size,n=5,steps=88){const c=size/2,p=[];for(let i=0;i<=steps;i++){const t=2*Math.PI*i/steps,ct=Math.cos(t),st=Math.sin(t);
+  const x=c+c*Math.sign(ct)*Math.pow(Math.abs(ct),2/n),y=c+c*Math.sign(st)*Math.pow(Math.abs(st),2/n);p.push((i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2));}return p.join(' ')+' Z';}
+const SQ188=squircle(188),SQ62=squircle(62);
+const W='#ffffff',CY='#1afad9',BL='#1742d1';
+
+// rounded-square dot (keeps the existing dot shape)
+function dot(x,y,color,s=15){return `<rect x="${x-s/2}" y="${y-s/2}" width="${s}" height="${s}" rx="${s*0.32}" fill="${color}"/>`;}
+function dots(list,color,s=15){return list.map(([x,y])=>dot(x,y,color,s)).join('');}
+// open "C": center (cx,cy), radius r, vertical half-gap h, stroke w. Opening faces right.
+function C(cx,cy,r,h,w=17,color=W){const ex=cx+Math.sqrt(r*r-h*h);
+  return `<path d="M${ex.toFixed(1)} ${cy-h} A${r} ${r} 0 1 0 ${ex.toFixed(1)} ${cy+h}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;}
+
+const defs=`<defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${CY}"/><stop offset="1" stop-color="${BL}"/></linearGradient></defs>`;
+
+const CONCEPTS=[
+ {name:'Colon',  desc:'C + two stacked dots — reads like “C:”. Clean vertical rhythm.',
+  g:()=>C(80,100,36,27)+dots([[150,82],[150,118]],CY)},
+ {name:'Period', desc:'C followed by a single low dot — a quiet “C.” full-stop.',
+  g:()=>C(80,100,36,27)+dot(150,122,CY)},
+ {name:'Tittle', desc:'One dot floating high-right, like an accent over the letter.',
+  g:()=>C(82,104,36,27)+dot(150,62,CY)},
+ {name:'In-Mouth', desc:'A single dot nestled in the C’s opening — cradled, never touching.',
+  g:()=>C(78,100,38,30)+dot(108,100,CY)},
+ {name:'Trail',  desc:'Three dots fall away on a diagonal — motion from the letter.',
+  g:()=>C(78,98,34,25)+dots([[132,86],[150,105],[168,124]],CY,13)},
+ {name:'Echo',   desc:'Dots mirror the C’s curve — a small reverse-arc answering it.',
+  g:()=>C(78,100,34,26)+dots([[140,82],[156,100],[140,118]],CY,13)},
+ {name:'Stack',  desc:'C up top, a row of dots beneath — a stacked, badge-like mark.',
+  g:()=>C(100,74,28,21)+dots([[78,138],[100,138],[122,138]],W,14).replace(/fill="#ffffff"/,'fill="'+CY+'"')},
+ {name:'Bullet', desc:'C beside three evenly stacked dots — like a tidy list.',
+  g:()=>C(72,100,32,24)+dot(150,76,W)+dot(150,100,CY)+dot(150,124,W)},
+ {name:'Solo',   desc:'A big, clean C with one cyan dot floating off its mouth.',
+  g:()=>C(90,100,44,32,20)+dot(156,100,CY,16)},
+];
+
+function bgDark(){return `<div class="layer" style="background:radial-gradient(120% 100% at 50% 0%,#26262e,#0f0f13 72%)"></div>`;}
+function tile(g,sqPath){return `<div class="iconwrap"><div class="tile" style="clip-path:path('${sqPath}')">
+  ${bgDark()}<svg class="glyph" viewBox="0 0 200 200">${defs}${g()}</svg><div class="gloss"></div></div></div>`;}
+
+document.getElementById('grid').innerHTML=CONCEPTS.map((c,i)=>`<div class="card">${tile(c.g,SQ188)}
+  <div class="meta"><div class="num">${String(i+1).padStart(2,'0')}</div>
+  <div class="name">${c.name}</div><div class="desc">${c.desc}</div></div></div>`).join('');
+document.getElementById('dock').innerHTML=CONCEPTS.map(c=>`<div class="d">${tile(c.g,SQ62)}</div>`).join('');
+document.getElementById('themeBtn').onclick=()=>{const c=document.documentElement.getAttribute('data-theme');
+  document.documentElement.setAttribute('data-theme',c==='dark'?'light':'dark');};
+</script>
+</body>
+</html>
