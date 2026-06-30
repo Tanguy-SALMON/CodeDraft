@@ -96,6 +96,22 @@ Each planned or in-progress feature has a PRP (Product Requirements Proposal) in
 | 29 | Paste-to-Draft — paste a snippet → auto-detect language + auto-name from content (Unix slug) + save to draft archive + runner-ready | Done |
 | 30 | Chat Input Ergonomics — keyboard-first chat box (`ChatInputTextView`, NSTextView-backed): Enter=send / ⇧⏎=newline, ⌘↩ send, ↑↓ prompt history, Esc/Stop cancel, per-tab draft+history+waiting, auto-grow, a11y | Done (#8 drop-to-@context deferred) |
 
+### Core-Rewrite & Port series (40–48)
+
+The new performance-first editor core (CoreNG, vendored at `CoreNG/Editor`, source `../CodeTest`) replaces the CotEditor-derived core while keeping this folder as home. PRPs 40–43 are the spec/audit/plan; 44–48 are the per-wave port playbooks.
+
+| # | Doc | Status |
+|---|-----|--------|
+| 40 | New Editor Core — clean-room functional spec (lineage-free; perf targets P1–P12) | Done (spec) |
+| 41 | Feature-Port Audit — 30 features → GLUE/REWRITE/HYBRID/NATIVE → 9 HostKit seams (the **checklist**) | Done (audit) |
+| 42 | New-Core Good Ideas — back-port shortlist (launch badge done) | Done (notes) |
+| 43 | Feature-Port Playbook — locked decisions, sync model, GLUE/REWRITE recipes, Waves 0–4 (the **how**) | Active |
+| 44 | Wave 0 — `Features` target + `FeatureBootstrap` + Drafts silent-close + ⌘⇧K search (seam proof) | Planned |
+| 45 | Wave 1 — GLUE features (favorites, runners, extraction, paste, chat, semantic, drop-to-open) | Planned |
+| 46 | Wave 2 — HYBRID (themes, reformat) | Planned |
+| 47 | Wave 3 — REWRITE (change-markers keystone, minimap, find/replace, multi-cursor, results, grid) | Planned |
+| 48 | Wave 4 — package CoreNG as `CodeDraft.app`, parity pass, flip default, retire old core | Planned |
+
 ---
 
 ## Branch Conventions
