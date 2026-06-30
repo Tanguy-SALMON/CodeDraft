@@ -125,7 +125,10 @@ private struct ExtractionInterceptor: OpenInterceptor {
         // 1. Known office formats → OfficeExtractor (takes priority over archive classification
         //    so .docx/.xlsx/.pptx go through the office path, not NGArchiveExtractor).
         if Self.officeExtensions.contains(ext) {
-            guard let text = await OfficeExtractor.extract(url: url) else { return nil }
+            await MainActor.run { ExtractionHUD.shared.show(filename: url.lastPathComponent) }
+            let text = await OfficeExtractor.extract(url: url)
+            await MainActor.run { ExtractionHUD.shared.hide() }
+            guard let text else { return nil }
             return writeTemp(content: text,
                              name: baseName(url) + "-extracted",
                              ext: outputExt(for: ext),
@@ -135,7 +138,9 @@ private struct ExtractionInterceptor: OpenInterceptor {
         // 2. Archive kinds → NGArchiveExtractor → open the best focus file.
         let kind = NGBinaryClassifier.classify(url)
         if kind.isArchive {
+            await MainActor.run { ExtractionHUD.shared.show(filename: url.lastPathComponent) }
             let result = await NGArchiveExtractor().extract(url, kind: kind)
+            await MainActor.run { ExtractionHUD.shared.hide() }
             switch result {
             case .success(_, let focusFile):
                 return .openText(focusFile)

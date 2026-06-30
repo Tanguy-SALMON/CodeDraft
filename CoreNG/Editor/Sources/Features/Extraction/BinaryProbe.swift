@@ -63,7 +63,8 @@ public enum BinaryProbe {
     public static func hexDumpFallback(url: URL, kind: String) -> String {
         let attrs = (try? FileManager.default.attributesOfItem(atPath: url.path)) ?? [:]
         let size = (attrs[.size] as? Int) ?? 0
-        let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
+        // Match legacy format exactly: "<N> bytes" (not ByteCountFormatter humanised strings)
+        let sizeStr = "\(size) bytes"
         let magic = magicHex(url)
 
         let data: Data
@@ -78,11 +79,12 @@ public enum BinaryProbe {
             ? "(unreadable)"
             : hexDump(data)
 
+        // Match legacy format exactly: single-space after each label
         return """
-        File:   \(url.lastPathComponent)
-        Size:   \(sizeStr)
-        Kind:   \(kind)
-        Magic:  \(magic)
+        File: \(url.lastPathComponent)
+        Size: \(sizeStr)
+        Kind: \(kind)
+        Magic: \(magic)
 
         --- First \(data.count) bytes (hex + ASCII) ---
         \(dumpSection)

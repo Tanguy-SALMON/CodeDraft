@@ -72,14 +72,12 @@ public struct NGArchiveExtractor: Sendable {
             extractOK = await runTar(source: url, destination: dest, flags: "xf")
         case .xar:
             extractOK = await runDitto(source: url, destination: dest)
-        case .rar, .sevenZip:
-            // ditto first (handles some formats), tar as last resort
-            let dittoOK = await runDitto(source: url, destination: dest)
-            if dittoOK {
-                extractOK = true
-            } else {
-                extractOK = await runTar(source: url, destination: dest, flags: "xf")
-            }
+        case .rar:
+            // Try unrar (Homebrew/user-installed) first; fall back to a descriptive note.
+            extractOK = await runRar(source: url, destination: dest)
+        case .sevenZip:
+            // Try 7z (Homebrew/user-installed) first; fall back to a descriptive note.
+            extractOK = await run7z(source: url, destination: dest)
         default:
             // Not an archive — shouldn't reach here
             extractOK = false
@@ -295,6 +293,75 @@ public struct NGArchiveExtractor: Sendable {
                 cont.resume(returning: (try? data.write(to: output)) != nil)
             }
         }
+    }
+
+    @discardableResult
+    private func runRar(source: URL, destination: URL) async -> Bool {
+        // Resolve unrar via common install paths (Homebrew arm64 / x86_64 / user-local)
+        let candidates = [
+            "/opt/homebrew/bin/unrar",
+            "/usr/local/bin/unrar",
+            "/usr/bin/unrar",
+        ]
+        if let unrar = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
+            let r = await ExtractionProcessRunner.run(executable: unrar,
+                                                      arguments: ["x", "-y", source.path, destination.path + "/"])
+            if r.exitCode == 0 { return true }
+        }
+        // No unrar available — write a descriptive note and report failure
+        let noteURL = destination.appendingPathComponent("_open_failed.txt")
+        let magic = NGArchiveExtractor.magicHexString(of: source)
+        let note = """
+        Could not extract: \(source.lastPathComponent)
+        Magic (first bytes): \(magic)
+        Tried: unrar
+
+        To open this RAR file, try:
+          - Install unrar via Homebrew: brew install rar
+          - The Unarchiver (free, Mac App Store) supports RAR and many more
+          - Keka is another excellent free archiver
+        """
+        try? note.write(to: noteURL, atomically: true, encoding: .utf8)
+        return false
+    }
+
+    @discardableResult
+    private func run7z(source: URL, destination: URL) async -> Bool {
+        // Resolve 7z via common install paths
+        let candidates = [
+            "/opt/homebrew/bin/7z",
+            "/usr/local/bin/7z",
+            "/opt/homebrew/bin/7za",
+            "/usr/local/bin/7za",
+        ]
+        if let sevenZ = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
+            let r = await ExtractionProcessRunner.run(executable: sevenZ,
+                                                      arguments: ["x", source.path, "-o" + destination.path, "-y"])
+            if r.exitCode == 0 { return true }
+        }
+        // No 7z available — write a descriptive note and report failure
+        let noteURL = destination.appendingPathComponent("_open_failed.txt")
+        let magic = NGArchiveExtractor.magicHexString(of: source)
+        let note = """
+        Could not extract: \(source.lastPathComponent)
+        Magic (first bytes): \(magic)
+        Tried: 7z
+
+        To open this 7-Zip file, try:
+          - Install p7zip via Homebrew: brew install p7zip
+          - The Unarchiver (free, Mac App Store) supports 7z and many more
+          - Keka is another excellent free archiver
+        """
+        try? note.write(to: noteURL, atomically: true, encoding: .utf8)
+        return false
+    }
+
+    /// Returns the first 8 bytes of `url` as a hex string (e.g. "50 4B 03 04 ..."), or "n/a".
+    private static func magicHexString(of url: URL) -> String {
+        guard let fh = try? FileHandle(forReadingFrom: url) else { return "n/a" }
+        defer { try? fh.close() }
+        let data = (try? fh.read(upToCount: 8)) ?? Data()
+        return data.map { String(format: "%02X", $0) }.joined(separator: " ")
     }
 
     // MARK: - Failure note
