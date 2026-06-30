@@ -61,6 +61,8 @@ enum OfficeExtractor {
             return await extractZipDocument(url: url, kind: .presentation)
         case "doc", "xls", "ppt":
             return await extractLegacyOffice(url: url)
+        case "pages", "numbers", "key":
+            return await extractIWork(url: url)
         default:
             return nil
         }
@@ -258,6 +260,54 @@ enum OfficeExtractor {
         return "Could not extract from \(url.lastPathComponent) (\(fmt)).\ntextutil exit: \(r.exitCode)\(errNote)\nSuggestion: export as .docx/.xlsx/.pptx."
     }
 
+    // MARK: iWork
+
+    private static func extractIWork(url: URL) async -> String? {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ng-iwork-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        guard (try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)) != nil else {
+            return "[Could not create temp dir for iWork extraction]"
+        }
+        let r = await ExtractionProcessRunner.run(
+            executable: "/usr/bin/ditto",
+            arguments: ["-xk", url.path, tmp.path])
+        guard r.exitCode == 0 else {
+            return "[ditto failed on iWork package: \(r.stderr)]"
+        }
+        // Legacy iWork (pre-2013): index.xml
+        let legacyXML = tmp.appendingPathComponent("index.xml")
+        if FileManager.default.fileExists(atPath: legacyXML.path),
+           let text = try? String(contentsOf: legacyXML, encoding: .utf8) {
+            return text
+        }
+        // Modern iWork (.iwa Snappy protobuf): unsupported, return instructions
+        let ext = url.pathExtension.lowercased()
+        let appName: String
+        switch ext {
+        case "numbers": appName = "Numbers"
+        case "key":     appName = "Keynote"
+        default:        appName = "Pages"
+        }
+        let exportHint: String
+        switch ext {
+        case "numbers": exportHint = "CSV"
+        case "key":     exportHint = "PDF"
+        default:        exportHint = "Word or PDF"
+        }
+        return """
+        iWork document: \(url.lastPathComponent)
+        Format: Modern \(appName) (.iwa binary — Apple proprietary)
+
+        Cannot extract text without Apple's SDK.
+
+        To get readable text:
+          1. Open in \(appName) on macOS.
+          2. File → Export To → \(exportHint).
+          3. Re-open the exported file in CodeDraft.
+        """
+    }
+
     // MARK: Helpers
 
     static func runXML(_ data: Data, _ delegate: XMLParserDelegate) {
@@ -282,17 +332,51 @@ enum OfficeExtractor {
 
 final class WordOOXMLDelegate: NSObject, XMLParserDelegate {
     var paragraphs: [String] = []
+    var hasMarkupElements: Bool = false
     private var text = ""; private var inBody = false; private var inRun = false
+    // Heading/list tracking
+    private var inPPr = false; private var currentHeadingLevel: Int? = nil; private var currentIsList = false
 
     func parser(_ p: XMLParser, didStartElement e: String, namespaceURI: String?,
                 qualifiedName: String?, attributes: [String: String] = [:]) {
-        if e == "body" { inBody = true } else if e == "r" { inRun = true }
+        if e == "body" { inBody = true }
+        else if e == "r" { inRun = true }
+        else if e == "pPr", inBody { inPPr = true }
+        else if e == "pStyle", inPPr {
+            let val = (attributes["val"] ?? attributes["w:val"] ?? "").lowercased()
+            if val.hasPrefix("heading") {
+                // "heading1" → 1, "heading 1" → 1
+                let numStr = val.replacingOccurrences(of: "heading", with: "").trimmingCharacters(in: .whitespaces)
+                currentHeadingLevel = Int(numStr) ?? 2
+                hasMarkupElements = true
+            } else if val == "h1" { currentHeadingLevel = 1; hasMarkupElements = true }
+            else if val == "h2" { currentHeadingLevel = 2; hasMarkupElements = true }
+            else if val == "h3" { currentHeadingLevel = 3; hasMarkupElements = true }
+            else if val == "h4" || val == "h5" || val == "h6" { currentHeadingLevel = 4; hasMarkupElements = true }
+            else if val == "listparagraph" { currentIsList = true; hasMarkupElements = true }
+        } else if e == "numPr", inPPr { currentIsList = true; hasMarkupElements = true }
     }
     func parser(_ p: XMLParser, foundCharacters s: String) { if inRun { text += s } }
     func parser(_ p: XMLParser, didEndElement e: String, namespaceURI: String?, qualifiedName: String?) {
         if e == "r" { inRun = false }
+        else if e == "pPr" { inPPr = false }
         else if e == "p", inBody {
-            paragraphs.append(text.trimmingCharacters(in: .whitespacesAndNewlines)); text = ""
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let level = currentHeadingLevel {
+                let prefix: String
+                switch level {
+                case 1:  prefix = "# "
+                case 2:  prefix = "## "
+                case 3:  prefix = "### "
+                default: prefix = "#### "
+                }
+                paragraphs.append(prefix + trimmed)
+            } else if currentIsList {
+                paragraphs.append("- " + trimmed)
+            } else {
+                paragraphs.append(trimmed)
+            }
+            text = ""; currentHeadingLevel = nil; currentIsList = false
         }
     }
 }

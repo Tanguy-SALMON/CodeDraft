@@ -24,6 +24,7 @@ private struct ExtractionInterceptor: OpenInterceptor {
         "xlsx", "xlsm", "xltx", "xltm", "ods", "ots",
         "pptx", "pptm", "potx", "potm", "odp", "otp",
         "doc", "xls", "ppt",
+        "pages", "numbers", "key",
     ]
 
     func intercept(_ url: URL) async -> OpenOutcome? {
