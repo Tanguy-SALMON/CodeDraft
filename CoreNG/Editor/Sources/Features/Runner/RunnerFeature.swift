@@ -70,7 +70,11 @@ public final class RunnerFeature: AppFeature {
             } else {
                 url = nil
             }
-            guard let url else { return }
+            guard let url else {
+                Log.runner.error("runFrontDocument: no runnable URL (keyWindow=\(NSApp.keyWindow?.title ?? "nil", privacy: .public))")
+                return
+            }
+            Log.runner.info("runFrontDocument: resolved \(url.lastPathComponent, privacy: .public)")
 
             let (firstLine, syntaxName) = await self.probe(url: url)
             let defaultAppIsSelf = self.isEditorDefaultApp(for: url)
