@@ -9,6 +9,18 @@ Report in bullet point, one line each. Bold key concept.
 
 ## Building
 
+**Two apps, two separate build scripts — don't mix them up:**
+
+| | **LEGACY app** (old core) | **NEW app** (CoreNG core) |
+|---|---|---|
+| Core | CotEditor-derived (TextKit/NSDocument) | clean-room, performance-first (SwiftPM) |
+| Build from | repo root | `CoreNG/` |
+| Script | `./build_app.sh` (wraps `xcodebuild`) | `cd CoreNG && make app` (wraps `swift build`, → `./CoreNG/build.sh`) |
+| Output | `./CodeDraft.app` | `./CoreNG/CodeDraft.app` |
+| Status | currently shipping | feature port in progress (PRPs 40–48, `plan.md`) |
+
+### Legacy app (the one still shipping)
+
 ```bash
 ./build_app.sh --debug --no-launch   # fast debug build, no launch
 ./build_app.sh --debug               # debug build + auto-launch
@@ -16,9 +28,23 @@ Report in bullet point, one line each. Bold key concept.
 ./build_app.sh                       # release build + auto-launch
 ```
 
-Output: `./CodeDraft.app` (project root), full products in `./build/`.
+Output: `./CodeDraft.app` (project root), full products in `./build/`. Clean: `rm -rf build/ CodeDraft.app`
 
-Clean: `rm -rf build/ CodeDraft.app`
+> **Why the script says `-scheme CotEditor`:** the Xcode **target/scheme** keeps the upstream name
+> `CotEditor` on purpose (cosmetic only — the product is fully CodeDraft). It is **not** dead code; see
+> the "Naming split" note below. Renaming it is ~60 `project.pbxproj` refs for no gain.
+
+### New app (CoreNG)
+
+```bash
+cd CoreNG
+make run        # fastest loop — swift run TextCore (no bundle)
+make app        # release CodeDraft.app, signed, launched
+make install    # → /Applications
+make notarize   # Developer-ID sign + notarize + staple
+```
+
+Output: `./CoreNG/CodeDraft.app`. Full build/sign/notarize guide: `CoreNG/DEPLOY.md`.
 
 **First-time setup:** if SwiftLint fails on first clone, delete the stale package cache:
 ```bash

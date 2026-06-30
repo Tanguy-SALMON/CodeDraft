@@ -1,7 +1,18 @@
 #!/usr/bin/env bash
 #
+# ============================================================================
+#  NEW APP  —  the CoreNG performance-first core (SwiftPM, no Xcode project)
+# ============================================================================
+#
 # build.sh — build, bundle, sign (and optionally notarize / install / launch)
-#            CodeDraft.app from the CoreNG SwiftPM package.
+#            CodeDraft.app from the CoreNG SwiftPM package (Editor/).
+#
+#   >>> This is the NEW core. The OLD CotEditor-derived app builds with a
+#   >>> DIFFERENT script at the repo root:
+#   >>>     ../build_app.sh                # legacy Xcode build
+#
+# Output of THIS script:  ./CoreNG/CodeDraft.app   (new core)
+# Output of the old one:  ./CodeDraft.app          (legacy, repo root)
 #
 # The fast path for daily dev:
 #   ./build.sh                 # release build → CodeDraft.app, signed, launched
@@ -27,6 +38,11 @@ set -euo pipefail
 cd "$(dirname "$0")"                       # → CoreNG/
 REPO_ROOT="$(cd .. && pwd)"
 PKG_DIR="$PWD/Editor"
+
+echo "============================================================"
+echo " NEW app build (CoreNG performance-first core, SwiftPM)"
+echo " Legacy app?  ->  ../build_app.sh"
+echo "============================================================"
 
 # ----- flags ------------------------------------------------------------------
 CONFIG="release"

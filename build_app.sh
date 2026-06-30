@@ -1,7 +1,18 @@
 #!/usr/bin/env bash
 #
-# Build CodeDraft.app — wraps xcodebuild, ad-hoc signs the result,
-# and launches the app automatically.
+# ============================================================================
+#  LEGACY APP  —  the original CotEditor-derived core (Xcode project)
+# ============================================================================
+#
+# Builds the CURRENT shipping CodeDraft.app from the Xcode project
+# (CodeDraft.xcodeproj), ad-hoc signs it, and launches it.
+#
+#   >>> This is the OLD core (TextKit / NSDocument, forked from CotEditor).
+#   >>> The NEW performance-first core (CoreNG) builds with a DIFFERENT script:
+#   >>>     cd CoreNG && make app          # or: ./CoreNG/build.sh
+#
+# Output of THIS script:  ./CodeDraft.app          (legacy build, repo root)
+# Output of the new one:  ./CoreNG/CodeDraft.app   (new core)
 #
 # Usage:
 #   ./build_app.sh                  # Release build, auto-launch
@@ -10,12 +21,14 @@
 #   ./build_app.sh --install        # build, copy into /Applications, launch from there
 #   ./build_app.sh --debug --no-launch
 #
-# Output:
-#   ./CodeDraft.app   — ready to run or drag to /Applications
-#
 set -euo pipefail
 
 cd "$(dirname "$0")"
+
+echo "============================================================"
+echo " LEGACY app build (old CotEditor-derived core, Xcode)"
+echo " New core?  ->  cd CoreNG && make app"
+echo "============================================================"
 
 # ----- flags ------------------------------------------------------------------
 CONFIG="Release"
@@ -36,6 +49,11 @@ for arg in "$@"; do
 done
 
 # ----- config -----------------------------------------------------------------
+# NOTE: "CotEditor" is the Xcode TARGET/SCHEME name — an intentional cosmetic
+# leftover from the upstream fork, NOT dead code. The product it builds is fully
+# CodeDraft (PRODUCT_NAME=CodeDraft, bundle id com.codedraft.CodeDraft, module
+# CodeDraft). Renaming the scheme = ~60 project.pbxproj refs + scheme/test-target
+# churn for zero functional gain, so it deliberately stays. (See CLAUDE.md.)
 SCHEME="CotEditor"
 PROJECT="CodeDraft.xcodeproj"
 APP_NAME="CodeDraft"
