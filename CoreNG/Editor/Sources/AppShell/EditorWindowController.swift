@@ -23,6 +23,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     private var fileWatcher: FileWatcher?
     private var watchTask: Task<Void, Never>?
     private var statusStrip: StatusStripView?
+    private weak var pinToolbarItem: NSToolbarItem?
     private var inlineBanner: InlineBannerView?
     private var policy: Policy?
 
@@ -561,6 +562,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
 extension EditorWindowController: NSToolbarDelegate {
     private static let tbLogo = NSToolbarItem.Identifier("logo")
+    private static let tbPin = NSToolbarItem.Identifier("pin")
     private static let tbNew = NSToolbarItem.Identifier("new")
     private static let tbOpen = NSToolbarItem.Identifier("open")
     private static let tbSave = NSToolbarItem.Identifier("save")
@@ -570,7 +572,7 @@ extension EditorWindowController: NSToolbarDelegate {
     private static let tbLeft = NSToolbarItem.Identifier("toggleLeft")
 
     func setupToolbar(_ w: NSWindow) {
-        let tb = NSToolbar(identifier: "EditorToolbarV2")  // bumped so the logo item appears in saved layouts
+        let tb = NSToolbar(identifier: "EditorToolbarV3")  // bumped so new items (logo, pin) appear in saved layouts
         tb.delegate = self
         tb.displayMode = .iconOnly
         tb.allowsUserCustomization = true
@@ -580,11 +582,11 @@ extension EditorWindowController: NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, .flexibleSpace, Self.tbFind, Self.tbAppearance, Self.tbPalette]
+        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, .flexibleSpace, Self.tbFind, Self.tbPin, Self.tbAppearance, Self.tbPalette]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbFind, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
+        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbFind, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -592,6 +594,7 @@ extension EditorWindowController: NSToolbarDelegate {
         let app = AppDelegate.shared
         switch id {
         case Self.tbLogo:       return logoItem(id)
+        case Self.tbPin:        return pinItem(id)
         case Self.tbLeft:       return tbItem(id, "Navigator", "sidebar.leading", self, #selector(toggleLeftPanel(_:)))
         case Self.tbNew:        return tbItem(id, "New", "doc.badge.plus", app, #selector(AppDelegate.newDocument(_:)))
         case Self.tbOpen:       return tbItem(id, "Open", "folder", app, #selector(AppDelegate.openDocument(_:)))
@@ -601,6 +604,31 @@ extension EditorWindowController: NSToolbarDelegate {
         case Self.tbPalette:    return tbItem(id, "Command Palette", "command", app, #selector(AppDelegate.togglePalette(_:)))
         default:                return nil
         }
+    }
+
+    /// Pin-on-Top toolbar button — click to float this window above other apps, click to unpin.
+    /// Shows a filled pin while pinned.
+    private func pinItem(_ id: NSToolbarItem.Identifier) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = "Pin on Top"
+        item.paletteLabel = "Pin on Top"
+        item.toolTip = "Keep this window above other apps"
+        item.image = NSImage(systemSymbolName: "pin", accessibilityDescription: "Pin on Top")
+        item.target = self
+        item.action = #selector(togglePin(_:))
+        item.isBordered = true
+        pinToolbarItem = item
+        return item
+    }
+
+    /// Toggles whether this window floats above other apps, and reflects it in the button.
+    @objc func togglePin(_ sender: Any?) {
+        guard let w = window else { return }
+        let pinned = (w.level != .floating)
+        w.level = pinned ? .floating : .normal
+        pinToolbarItem?.image = NSImage(
+            systemSymbolName: pinned ? "pin.fill" : "pin",
+            accessibilityDescription: "Pin on Top")
     }
 
     /// The CodeDraft logo (the app icon) shown at the leading edge of the toolbar.
