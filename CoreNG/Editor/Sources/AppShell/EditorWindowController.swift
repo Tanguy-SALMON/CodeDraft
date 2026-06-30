@@ -84,9 +84,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             defer: false
         )
         w.title = title
-        w.isRestorable = true
-        w.restorationClass = EditorWindowController.self
-        w.identifier = NSUserInterfaceItemIdentifier("EditorWindow")
+        // Windows are managed by OpenCoordinator, not AppKit state restoration.
+        // The previous restoration wiring (restoreWindow → done(nil,nil) for an
+        // untitled doc) was a fragile half-path AppKit invoked on every bundle
+        // launch; we manage/reopen windows ourselves (Recents), so leave it off.
+        w.isRestorable = false
         w.styleMask.insert(.fullSizeContentView)
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .visible
