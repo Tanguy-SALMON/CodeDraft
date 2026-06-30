@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeDraft — Midnight Logo Variations</title>
+<style>
+  :root{ --bg:#f5f5f7; --fg:#1d1d1f; --muted:#86868b; --line:#e3e3e6; --card:#fff; }
+  [data-theme="dark"]{ --bg:#0a0a0c; --fg:#f5f5f7; --muted:#8d8d93; --line:#262629; --card:#161618; }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--bg);color:var(--fg);
+    font:400 15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;padding:56px 28px 96px;transition:background .3s,color .3s}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  h1{font:600 34px/1.1 -apple-system,"SF Pro Display",sans-serif;letter-spacing:-.02em;margin:0}
+  .sub{color:var(--muted);margin:10px 0 0;max-width:640px}
+  .toggle{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:980px;
+    padding:9px 16px;font-size:13px;cursor:pointer;transition:.2s}
+  .toggle:hover{transform:translateY(-1px)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));gap:30px 26px;margin-top:46px}
+  .card{display:flex;flex-direction:column;align-items:center;text-align:center}
+  .iconwrap{width:188px;height:188px;
+    filter:drop-shadow(0 22px 34px rgba(20,40,90,.26)) drop-shadow(0 3px 8px rgba(0,0,0,.18));
+    transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+  .card:hover .iconwrap{transform:translateY(-6px) scale(1.015)}
+  .tile{position:relative;width:188px;height:188px;overflow:hidden}
+  .tile .layer{position:absolute;inset:0}
+  .tile svg.glyph{position:absolute;inset:0;width:100%;height:100%}
+  .gloss{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 42%);pointer-events:none}
+  .meta{margin-top:18px}
+  .num{font-size:12px;color:var(--muted);letter-spacing:.04em}
+  .name{font:600 16px/1.25 -apple-system,sans-serif;letter-spacing:-.01em;margin:3px 0 4px}
+  .desc{font-size:12.5px;color:var(--muted);max-width:200px;margin:0 auto}
+  .dockwrap{margin-top:84px;text-align:center}
+  .dockwrap h2{font:600 19px/1 -apple-system,sans-serif;margin:0 0 20px}
+  .dock{display:inline-flex;gap:14px;align-items:flex-end;padding:14px 20px;
+    background:rgba(150,150,160,.16);border:1px solid var(--line);border-radius:26px;backdrop-filter:blur(20px)}
+  .dock .iconwrap{width:62px;height:62px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.22))}
+  .dock .tile{width:62px;height:62px}
+  .dock .d{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+  .dock .d:hover{transform:translateY(-10px) scale(1.18)}
+  footer{margin-top:80px;color:var(--muted);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:26px}
+  code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12px;background:var(--card);padding:2px 6px;border-radius:6px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Midnight — Logo Variations</h1>
+      <p class="sub">All built on the chosen <b>Midnight</b> mark (dark squircle · white “C + code-grid” ·
+      cyan <b>#1afad9</b> accent). Same identity, different glyph treatments — pick a refinement.</p>
+    </div>
+    <button class="toggle" id="themeBtn">◐ Page appearance</button>
+  </header>
+  <div class="grid" id="grid"></div>
+  <div class="dockwrap"><h2>In the Dock</h2><div class="dock" id="dock"></div></div>
+  <footer>Live SVG. Pick one → it maps to <code>CoreNG/Tools/gen-midnight-icon.swift</code> (the icon generator).</footer>
+</div>
+<script>
+function squircle(size,n=5,steps=88){const c=size/2,p=[];for(let i=0;i<=steps;i++){const t=2*Math.PI*i/steps,ct=Math.cos(t),st=Math.sin(t);
+  const x=c+c*Math.sign(ct)*Math.pow(Math.abs(ct),2/n),y=c+c*Math.sign(st)*Math.pow(Math.abs(st),2/n);p.push((i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2));}return p.join(' ')+' Z';}
+const SQ188=squircle(188),SQ62=squircle(62);
+const W='#ffffff',CY='#1afad9',BL='#1742d1';
+
+// rounded blocks
+function blocks(coords,s,color){return coords.map(([x,y])=>`<rect x="${x-s/2}" y="${y-s/2}" width="${s}" height="${s}" rx="${s*0.32}" fill="${color}"/>`).join('');}
+// open "C" arc, opening right
+function arc(color,w=20){return `<path d="M126 70 A34 34 0 1 0 126 130" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>`;}
+// whole group is nudged for optical balance (matches the generator)
+function G(inner){return `<g transform="translate(-8,-3)">${inner}</g>`;}
+const grid6=[[112,72],[140,72],[112,100],[140,100],[112,128],[140,128]];
+
+const GLYPHS={
+  baseline:()=>G(arc(W)+blocks(grid6,15,W)+blocks([[158,72]],15,CY)),
+  cyanC:   ()=>G(arc(CY)+blocks(grid6,15,W)+blocks([[158,72]],15,W)),
+  minimal: ()=>G(arc(W,22)+blocks([[120,100],[148,100]],16,W)+blocks([[120,72]],16,CY)),
+  caret:   ()=>G(arc(W)+blocks([[112,72],[140,72],[112,100],[140,100],[112,128],[140,128]],15,W)+
+                `<rect x="155" y="63" width="8" height="20" rx="4" fill="${CY}"/>`),
+  dense:   ()=>G(arc(W)+blocks([[110,76],[130,76],[150,76],[110,100],[130,100],[150,100]],12,W)+blocks([[150,124]],12,CY)),
+  gradAccent:()=>G(arc(W)+blocks(grid6,15,W)+`<rect x="150.5" y="64.5" width="15" height="15" rx="5" fill="url(#cg)"/>`),
+  twotone: ()=>G(arc(W)+blocks(grid6,15,CY)),
+  outline: ()=>G(arc(W,12)+blocks(grid6,16,W)+blocks([[158,72]],16,CY)),
+  pixelC:  ()=>G(blocks([[96,70],[80,86],[74,104],[74,124],[84,142],[102,150],
+                          [120,72],[120,100],[120,128],[148,72],[148,100],[148,128]],15,W)
+                 +blocks([[176,72]],15,CY)),
+};
+
+const CONCEPTS=[
+ {key:'baseline', name:'Midnight (current)', desc:'The chosen mark, unchanged — for reference.'},
+ {key:'minimal',  name:'Minimal',  desc:'Bolder C, two dots, one cyan. Reads crisp at 16px (menu bar).'},
+ {key:'cyanC',    name:'Cyan C',   desc:'The C itself in cyan; grid + accent white. More color, same shape.'},
+ {key:'caret',    name:'Caret',    desc:'Accent becomes a tall caret bar — a nod to “draft / editing”.'},
+ {key:'dense',    name:'Dense Grid', desc:'A tighter 3×2 dot field — reads more like “code”.'},
+ {key:'gradAccent',name:'Gradient Accent', desc:'Accent block as a cyan→blue gradient. Subtle depth.'},
+ {key:'twotone',  name:'Two-Tone', desc:'White C, full cyan grid. Punchier, still calm.'},
+ {key:'outline',  name:'Outline C', desc:'Thinner C stroke + larger blocks. Lighter, airier.'},
+ {key:'pixelC',   name:'Pixel C',  desc:'The C built from blocks too — a fully dot-matrix mark.'},
+];
+
+const defs=`<defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="${CY}"/><stop offset="1" stop-color="${BL}"/></linearGradient></defs>`;
+function bgDark(){return `<div class="layer" style="background:radial-gradient(120% 100% at 50% 0%,#26262e,#0f0f13 72%)"></div>`;}
+function tile(key,sqPath){return `<div class="iconwrap"><div class="tile" style="clip-path:path('${sqPath}')">
+  ${bgDark()}<svg class="glyph" viewBox="0 0 200 200">${defs}${GLYPHS[key]()}</svg><div class="gloss"></div></div></div>`;}
+
+document.getElementById('grid').innerHTML=CONCEPTS.map((c,i)=>`<div class="card">${tile(c.key,SQ188)}
+  <div class="meta"><div class="num">${String(i+1).padStart(2,'0')}</div>
+  <div class="name">${c.name}</div><div class="desc">${c.desc}</div></div></div>`).join('');
+document.getElementById('dock').innerHTML=CONCEPTS.map(c=>`<div class="d">${tile(c.key,SQ62)}</div>`).join('');
+document.getElementById('themeBtn').onclick=()=>{const c=document.documentElement.getAttribute('data-theme');
+  document.documentElement.setAttribute('data-theme',c==='dark'?'light':'dark');};
+</script>
+</body>
+</html>
