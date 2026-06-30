@@ -58,26 +58,53 @@ public enum RunService {
     }
 
     /// Opens a command in the chosen terminal. Uses `open -a` so the system resolves
-    /// the bundle for us — no hardcoded application paths.
+    /// the bundle for us -- no hardcoded application paths.
     private static func openInTerminal(command: String, terminal: TerminalChoice) async -> String {
-        let appName: String
         switch terminal {
-        case .terminal:  appName = "Terminal"
-        case .iterm:     appName = "iTerm"
-        case .ghostty:   appName = "Ghostty"
-        case .automatic: appName = "Terminal"  // fallback, should be resolved before this call
+        case .terminal, .automatic:
+            return await launchViaCommandFile(command: command)
+        case .iterm:
+            let script = terminalAppleScript(command: command, terminalApp: .iterm)
+            let result = await runAppleScript(script)
+            if result.exitCode == 0 { return "Launched in iTerm" }
+            _ = await runProcess(executable: "/usr/bin/open", arguments: ["-a", "iTerm"])
+            return "Opened iTerm (could not pass command)"
+        case .ghostty:
+            return await launchInGhostty(command: command)
         }
+    }
 
-        // Use AppleScript to send the command to the terminal app.
-        let script = terminalAppleScript(command: command, terminalApp: terminal)
-        let result = await runAppleScript(script)
-        if result.exitCode == 0 {
-            return "Launched in \(appName)"
-        } else {
-            // Fallback: `open -a Terminal` — pops a new window without running the command.
-            _ = await runProcess(executable: "/usr/bin/open", arguments: ["-a", appName])
-            return "Opened \(appName) (could not pass command)"
+    /// Writes the command to a self-deleting `.command` file and opens it in Terminal.app.
+    /// Avoids all AppleScript string-escaping issues -- paths with spaces, quotes, or any
+    /// special characters are written verbatim to the file.
+    private static func launchViaCommandFile(command: String) async -> String {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString).command")
+        let escapedPath = tmp.path.replacingOccurrences(of: "\"", with: "\\\"")
+        let script = "#!/bin/bash\n\(command)\nrm -f \"\(escapedPath)\"\n"
+        do {
+            try script.write(to: tmp, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: Int16(0o755))],
+                ofItemAtPath: tmp.path
+            )
+        } catch {
+            return "Failed to write launcher: \(error.localizedDescription)"
         }
+        let code = await runProcess(executable: "/usr/bin/open", arguments: ["-a", "Terminal", tmp.path])
+        return code == 0 ? "Launched in Terminal" : "Opened Terminal (could not run command)"
+    }
+
+    /// Launches a command in Ghostty via CLI args (avoids the broken keystroke AppleScript).
+    private static func launchInGhostty(command: String) async -> String {
+        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        let code = await runProcess(
+            executable: "/usr/bin/open",
+            arguments: ["-a", "Ghostty", "--args", shell, "-c", command]
+        )
+        if code == 0 { return "Launched in Ghostty" }
+        _ = await runProcess(executable: "/usr/bin/open", arguments: ["-a", "Ghostty"])
+        return "Opened Ghostty (could not pass command)"
     }
 
     // MARK: - AppleScript helpers
