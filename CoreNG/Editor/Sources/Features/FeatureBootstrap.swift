@@ -62,6 +62,13 @@ public extension AppFeature {
             // Wave 2
             ThemesFeature(),
             ReformatFeature(),
+            // Wave 3
+            ChangeMarkersFeature(),
+            FindFeature(),
+            FindMultiFeature(),
+            FindResultsFeature(),
+            MinimapFeature(),
+            EditorGridFeature(),
         ]
     }
 
