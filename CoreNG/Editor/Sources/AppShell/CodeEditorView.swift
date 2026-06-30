@@ -112,6 +112,24 @@ final class LineNumberRulerView: NSRulerView {
 // MARK: — CodeEditorView
 
 @MainActor
+/// An editor text view that OPENS dropped files instead of inserting their path.
+/// Faithful port of CodeDraft v1: override `readSelection(from:type:)`, and when the
+/// pasteboard is a file drag, hand the URLs to the open handler and return `true`.
+final class DropOpenTextView: NSTextView {
+    var onDropFiles: (([URL]) -> Void)?
+
+    override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        if pboard.name == .drag,
+           let urls = pboard.readObjects(forClasses: [NSURL.self],
+                                         options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !urls.isEmpty {
+            onDropFiles?(urls)
+            return true
+        }
+        return super.readSelection(from: pboard, type: type)
+    }
+}
+
 final class CodeEditorView: NSView {
     let scrollView: NSScrollView
     private(set) var textView: NSTextView
@@ -137,11 +155,18 @@ final class CodeEditorView: NSView {
     }
 
     override init(frame: NSRect) {
-        // scrollableTextView() returns a correctly-sized scroll view + text view
-        // (proper container/resizing wiring) — manual setup is error-prone.
-        let sv = NSTextView.scrollableTextView()
-        let tv = sv.documentView as! NSTextView
+        // TextKit-1 editor text view that intercepts file drops (see DropOpenTextView).
+        let tv = DropOpenTextView(frame: .zero)
         Self.configure(tv)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.textContainer?.widthTracksTextView = true
+        tv.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+
+        let sv = NSScrollView(frame: .zero)
+        sv.documentView = tv
         sv.hasVerticalScroller = true
         sv.hasHorizontalScroller = false
         sv.autohidesScrollers = true
@@ -164,29 +189,10 @@ final class CodeEditorView: NSView {
         setupObservers(tv: tv, sv: sv)
         tv.delegate = self
 
-        // Drop-to-open: the text view would otherwise insert a dropped file's PATH.
-        // Drop file types from it so a file drop falls through to this editor view,
-        // which routes the URL to "open". Keep `.string` so dragging text in still works.
-        tv.unregisterDraggedTypes()
-        tv.registerForDraggedTypes([.string])
-        registerForDraggedTypes([.fileURL])
+        // Drop-to-open: a file dropped on the editor OPENS it (not insert-its-path).
+        tv.onDropFiles = { [weak self] urls in self?.onDropFiles?(urls) }
     }
     required init?(coder: NSCoder) { fatalError() }
-
-    // MARK: Drop-to-open
-    override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation {
-        droppedFileURLs(s).isEmpty ? [] : .copy
-    }
-    override func performDragOperation(_ s: NSDraggingInfo) -> Bool {
-        let urls = droppedFileURLs(s)
-        guard !urls.isEmpty else { return false }
-        onDropFiles?(urls)
-        return true
-    }
-    private func droppedFileURLs(_ s: NSDraggingInfo) -> [URL] {
-        (s.draggingPasteboard.readObjects(forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
-    }
 
     private static func configure(_ tv: NSTextView) {
         let editorFont = EditorFontStore.current()
