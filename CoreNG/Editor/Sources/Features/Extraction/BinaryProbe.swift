@@ -57,16 +57,77 @@ public enum BinaryProbe {
     }
 
     public static func readableFallback(url: URL) -> String {
+        return hexDumpFallback(url: url, kind: kindLabel(url))
+    }
+
+    public static func hexDumpFallback(url: URL, kind: String) -> String {
         let attrs = (try? FileManager.default.attributesOfItem(atPath: url.path)) ?? [:]
         let size = (attrs[.size] as? Int) ?? 0
-        let mod = (attrs[.modificationDate] as? Date).map {
-            ISO8601DateFormatter().string(from: $0)
-        } ?? "unknown"
-        let ext = url.pathExtension.isEmpty ? "unknown" : url.pathExtension.uppercased()
         let sizeStr = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
-        let name = url.lastPathComponent
-        let path = url.path
-        return "Binary file: \(name)\nType: \(ext)\nSize: \(sizeStr)\nModified: \(mod)\nPath: \(path)\n\nThis file is not displayable as plain text."
+        let magic = magicHex(url)
+
+        let data: Data
+        if let fh = try? FileHandle(forReadingFrom: url) {
+            data = (try? fh.read(upToCount: 4096)) ?? Data()
+            try? fh.close()
+        } else {
+            data = Data()
+        }
+
+        let dumpSection = data.isEmpty
+            ? "(unreadable)"
+            : hexDump(data)
+
+        return """
+        File:   \(url.lastPathComponent)
+        Size:   \(sizeStr)
+        Kind:   \(kind)
+        Magic:  \(magic)
+
+        --- First \(data.count) bytes (hex + ASCII) ---
+        \(dumpSection)
+        """
+    }
+
+    private static func magicHex(_ url: URL) -> String {
+        guard let fh = try? FileHandle(forReadingFrom: url) else { return "n/a" }
+        defer { try? fh.close() }
+        let data = (try? fh.read(upToCount: 8)) ?? Data()
+        return data.map { String(format: "%02X", $0) }.joined(separator: " ")
+    }
+
+    private static func hexDump(_ data: Data) -> String {
+        let bytesPerRow = 16
+        var lines: [String] = []
+        var offset = 0
+        while offset < data.count {
+            let end = min(offset + bytesPerRow, data.count)
+            let row = data.subdata(in: offset..<end)
+            let hex = row.map { String(format: "%02X", $0) }.joined(separator: " ")
+            let ascii = row.map { ($0 >= 0x20 && $0 < 0x7F) ? String(UnicodeScalar($0)) : "." }.joined()
+            let hexPadded = hex.padding(toLength: bytesPerRow * 3 - 1, withPad: " ", startingAt: 0)
+            lines.append(String(format: "%04X:  %@  %@", offset, hexPadded, ascii))
+            offset += bytesPerRow
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func kindLabel(_ url: URL) -> String {
+        let ext = url.pathExtension.lowercased()
+        switch ext {
+        case "png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "tif", "ico", "heic", "heif":
+            return "image"
+        case "mp3", "aac", "m4a", "flac", "wav", "ogg", "opus":
+            return "audio"
+        case "mp4", "mov", "avi", "mkv", "webm":
+            return "video"
+        case "o", "a", "dylib", "so":
+            return "object/library"
+        case "db", "sqlite", "sqlite3":
+            return "database"
+        default:
+            return "binary"
+        }
     }
 
     private static func isKnownTextExtension(_ ext: String) -> Bool {
