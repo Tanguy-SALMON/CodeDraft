@@ -256,8 +256,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         ci.holdingPriority = .defaultLow   // center absorbs resize slack
         split.addSplitViewItem(li)
         split.addSplitViewItem(ci)
-        li.isCollapsed = true   // collapsed by default; editor full-width on open
-        split.splitView.autosaveName = "EditorSplitV2"
+        li.isCollapsed = true   // file mode: navigator hidden, editor full-width
+        // No autosaveName — a saved expanded state would override the collapse above.
+        // (Restore this once folder/project mode actually populates the navigator.)
         self.splitVC = split
         self.leftItem = li
         w.contentViewController = split

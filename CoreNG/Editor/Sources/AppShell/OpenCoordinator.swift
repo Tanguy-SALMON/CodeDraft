@@ -10,6 +10,12 @@ final class OpenCoordinator {
     var appContext: AppContext?
 
     func open(url: URL) {
+        // Folders aren't openable as text (project/folder mode is not built yet).
+        // Drop the directory silently instead of letting FileKit fail with "FileKitError 0".
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            NSSound.beep()
+            return
+        }
         if let ex = controllers.first(where: { $0.fileURL == url }) {
             present(ex); return
         }
