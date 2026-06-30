@@ -56,6 +56,9 @@ public extension AppFeature {
             FavoritesFeature(),
             ExtractionFeature(),
             ChatFeature(),
+            RunnerFeature(),
+            PasteToDraftFeature(),
+            SemanticFeature(),
         ]
     }
 
