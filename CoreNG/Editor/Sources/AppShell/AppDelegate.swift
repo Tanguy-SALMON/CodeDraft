@@ -77,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let dark = ProcessInfo.processInfo.environment["EDITOR_RENDER_DARK"] == "1"
             if dark { NSApp.appearance = NSAppearance(named: .darkAqua) }
             if ProcessInfo.processInfo.environment["EDITOR_RENDER_PANELS"] == "1" {
-                wc.toggleLeftPanel(nil); wc.toggleRightPanel(nil)
+                wc.toggleLeftPanel(nil)
             }
             w.layoutIfNeeded()
             try? await Task.sleep(for: .milliseconds(700))

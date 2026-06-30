@@ -29,12 +29,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     // Active editing surface (either RichTextSurface or ViewportSurface)
     private var surface: (any EditingSurface)?
 
-    // Native docked sidebars (Navigator | Editor | Inspector) via NSSplitViewController.
+    // Native docked sidebars (Navigator | Editor) via NSSplitViewController.
     private var leftPanel: SidePanelViewController?
-    private var rightPanel: SidePanelViewController?
     private var splitVC: NSSplitViewController?
     private var leftItem: NSSplitViewItem?
-    private var rightItem: NSSplitViewItem?
 
     // HostKit per-document context
     private(set) var docContext: DocumentContext?
@@ -195,13 +193,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         sf.onSelectionChange = { [weak strip] line, col in
             strip?.updateCaret(line: line, col: col, selLen: 0)
         }
-        sf.onTextChange = { [weak self, weak w] in
+        sf.onTextChange = { [weak w] in
             w?.isDocumentEdited = true
-            // Inspector stats require an O(n) document scan; only recompute while
-            // the panel is actually visible (it is collapsed by default, so the
-            // typing hot path stays allocation-free). Toggling it open refreshes.
-            guard let self, self.rightItem?.isCollapsed == false else { return }
-            self.refreshInspector()
         }
 
         // Drop a file onto the editor → open it (interceptors run, e.g. office/binary extraction).
@@ -254,30 +247,22 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
         // Native 3-pane split: flush sidebars the editor lays out *between*.
         let left = SidePanelViewController(title: "Navigator")
-        let right = SidePanelViewController(title: "Inspector")
         self.leftPanel = left
-        self.rightPanel = right
 
         let split = NSSplitViewController()
         let li = NSSplitViewItem(sidebarWithViewController: left)
         li.canCollapse = true; li.minimumThickness = 180; li.maximumThickness = 360
         let ci = NSSplitViewItem(viewController: centerVC)
         ci.holdingPriority = .defaultLow   // center absorbs resize slack
-        let ri = NSSplitViewItem(sidebarWithViewController: right)
-        ri.canCollapse = true; ri.minimumThickness = 200; ri.maximumThickness = 420
         split.addSplitViewItem(li)
         split.addSplitViewItem(ci)
-        split.addSplitViewItem(ri)
         li.isCollapsed = true   // collapsed by default; editor full-width on open
-        ri.isCollapsed = true
-        split.splitView.autosaveName = "EditorSplit"
+        split.splitView.autosaveName = "EditorSplitV2"
         self.splitVC = split
         self.leftItem = li
-        self.rightItem = ri
         w.contentViewController = split
 
         left.setNavigatorItem(symbol: "doc.text", text: displayName ?? fileURL?.lastPathComponent ?? "Untitled")
-        refreshInspector()
 
         sf.focus()
 
@@ -502,38 +487,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         li.animator().isCollapsed.toggle()
     }
 
-    @objc func toggleRightPanel(_ sender: Any?) {
-        guard let ri = rightItem else { return }
-        let willExpand = ri.isCollapsed
-        ri.animator().isCollapsed.toggle()
-        if willExpand { refreshInspector() }
-    }
-
-    func refreshInspector() {
-        guard let right = rightPanel else { return }
-        // For rich surface we have the full string; for viewport use buffer metadata only
-        var lines = 0; var words = 0; var chars = 0
-        if let rich = surface as? RichTextSurface {
-            let s = rich.string
-            let nl = s.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
-            lines = s.isEmpty ? 0 : (s.hasSuffix("\n") ? nl : nl + 1)
-            words = s.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }).count
-            chars = s.count
-        } else if let r = openResult {
-            // viewport: use metadata byte count as proxy (line count will be async, skip for now)
-            chars = r.metadata.byteCount
-        }
-        let enc = openResult?.metadata.encoding.displayName ?? "UTF-8"
-        let lang = currentLanguage?.name ?? "Plain Text"
-        right.setInspectorRows([
-            ("Lines", lines > 0 ? "\(lines)" : "—"),
-            ("Words", words > 0 ? "\(words)" : "—"),
-            ("Characters", "\(chars)"),
-            ("Encoding", enc),
-            ("Language", lang),
-        ])
-    }
-
     private func showOpenError(_ e: Error) {
         let alert = NSAlert(error: e)
         if let w = window { alert.beginSheetModal(for: w, completionHandler: nil) }
@@ -587,7 +540,6 @@ extension EditorWindowController: NSToolbarDelegate {
     private static let tbAppearance = NSToolbarItem.Identifier("appearance")
     private static let tbPalette = NSToolbarItem.Identifier("palette")
     private static let tbLeft = NSToolbarItem.Identifier("toggleLeft")
-    private static let tbRight = NSToolbarItem.Identifier("toggleRight")
 
     func setupToolbar(_ w: NSWindow) {
         let tb = NSToolbar(identifier: "EditorToolbar")
@@ -600,11 +552,11 @@ extension EditorWindowController: NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, .flexibleSpace, Self.tbFind, Self.tbAppearance, Self.tbPalette, Self.tbRight]
+        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, .flexibleSpace, Self.tbFind, Self.tbAppearance, Self.tbPalette]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLeft, Self.tbRight, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbFind, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
+        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbFind, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -612,7 +564,6 @@ extension EditorWindowController: NSToolbarDelegate {
         let app = AppDelegate.shared
         switch id {
         case Self.tbLeft:       return tbItem(id, "Navigator", "sidebar.leading", self, #selector(toggleLeftPanel(_:)))
-        case Self.tbRight:      return tbItem(id, "Inspector", "sidebar.trailing", self, #selector(toggleRightPanel(_:)))
         case Self.tbNew:        return tbItem(id, "New", "doc.badge.plus", app, #selector(AppDelegate.newDocument(_:)))
         case Self.tbOpen:       return tbItem(id, "Open", "folder", app, #selector(AppDelegate.openDocument(_:)))
         case Self.tbSave:       return tbItem(id, "Save", "square.and.arrow.down", self, #selector(saveCurrentDocument))
