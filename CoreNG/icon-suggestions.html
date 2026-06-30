@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeDraft — Icon Concepts</title>
+<style>
+  :root{
+    --brand-top:#1afad9; --brand-bottom:#1742d1;
+    --bg:#f5f5f7; --fg:#1d1d1f; --muted:#86868b; --card:#ffffff; --line:#e3e3e6;
+  }
+  [data-theme="dark"]{
+    --bg:#0a0a0c; --fg:#f5f5f7; --muted:#8d8d93; --card:#161618; --line:#262629;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--fg);
+    font:400 15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased; padding:56px 28px 96px;
+    transition:background .3s ease,color .3s ease;
+  }
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:8px}
+  h1{font:600 34px/1.1 -apple-system,"SF Pro Display",sans-serif;letter-spacing:-.02em;margin:0}
+  .sub{color:var(--muted);margin:10px 0 0;max-width:640px}
+  .toggle{
+    border:1px solid var(--line);background:var(--card);color:var(--fg);
+    border-radius:980px;padding:9px 16px;font-size:13px;cursor:pointer;transition:.2s;
+  }
+  .toggle:hover{transform:translateY(-1px)}
+  .grid{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));
+    gap:30px 26px;margin-top:46px;
+  }
+  .card{display:flex;flex-direction:column;align-items:center;text-align:center}
+  .iconwrap{
+    width:188px;height:188px;
+    filter:drop-shadow(0 22px 34px rgba(20,40,90,.26)) drop-shadow(0 3px 8px rgba(0,0,0,.18));
+    transition:transform .35s cubic-bezier(.2,.7,.2,1);
+  }
+  .card:hover .iconwrap{transform:translateY(-6px) scale(1.015)}
+  .tile{position:relative;width:188px;height:188px;overflow:hidden}
+  .tile .layer{position:absolute;inset:0}
+  .tile .gloss{position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 42%);
+    mix-blend-mode:screen;pointer-events:none}
+  .tile svg.glyph{position:absolute;inset:0;width:100%;height:100%}
+  .meta{margin-top:18px}
+  .num{font-size:12px;color:var(--muted);letter-spacing:.04em}
+  .name{font:600 16px/1.25 -apple-system,sans-serif;letter-spacing:-.01em;margin:3px 0 4px}
+  .desc{font-size:12.5px;color:var(--muted);max-width:200px;margin:0 auto}
+  .tag{display:inline-block;margin-top:9px;font-size:10.5px;color:var(--muted);
+    border:1px solid var(--line);border-radius:980px;padding:3px 9px;letter-spacing:.03em}
+  /* Dock preview */
+  .dockwrap{margin-top:84px;text-align:center}
+  .dockwrap h2{font:600 19px/1 -apple-system,sans-serif;letter-spacing:-.01em;margin:0 0 20px;color:var(--fg)}
+  .dock{
+    display:inline-flex;gap:14px;align-items:flex-end;padding:14px 20px;
+    background:rgba(150,150,160,.16);border:1px solid var(--line);
+    border-radius:26px;backdrop-filter:blur(20px);
+  }
+  .dock .iconwrap{width:62px;height:62px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.22))}
+  .dock .tile{width:62px;height:62px}
+  .dock .d{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+  .dock .d:hover{transform:translateY(-10px) scale(1.18)}
+  footer{margin-top:80px;color:var(--muted);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:26px}
+  code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12px;background:var(--card);padding:2px 6px;border-radius:6px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>CodeDraft — Icon Concepts</h1>
+      <p class="sub">Ten directions evolved from the current mark (the <b>“C” + code-grid</b> on a dark
+      squircle with a halo), through the Apple HIG lens: true superellipse, layered depth, light from
+      the top, restrained palette. Brand gradient <b>#1afad9 → #1742d1</b>.</p>
+    </div>
+    <button class="toggle" id="themeBtn">◐ Toggle appearance</button>
+  </header>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="dockwrap">
+    <h2>In the Dock</h2>
+    <div class="dock" id="dock"></div>
+  </div>
+
+  <footer>
+    Concept previews rendered live as SVG + CSS. Pick a winner and it drops straight into
+    <code>CoreNG/build.sh</code>’s icon pipeline (export a 1024² PNG → <code>app-icon.png</code>).
+  </footer>
+</div>
+
+<script>
+/* ---------- Apple superellipse (squircle) clip path ---------- */
+function squircle(size, n=5, steps=88){
+  const c=size/2, pts=[];
+  for(let i=0;i<=steps;i++){
+    const t=2*Math.PI*i/steps, ct=Math.cos(t), st=Math.sin(t);
+    const x=c+c*Math.sign(ct)*Math.pow(Math.abs(ct),2/n);
+    const y=c+c*Math.sign(st)*Math.pow(Math.abs(st),2/n);
+    pts.push((i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2));
+  }
+  return pts.join(' ')+' Z';
+}
+const SQ188=squircle(188), SQ62=squircle(62);
+
+/* ---------- Glyphs (designed in a 200×200 field, scaled by the SVG) ---------- */
+// Rounded code-grid block helper
+function blocks(coords, s, color, op=1){
+  return coords.map(([x,y])=>`<rect x="${x-s/2}" y="${y-s/2}" width="${s}" height="${s}" rx="${s*0.32}" fill="${color}" opacity="${op}"/>`).join('');
+}
+// The lineage mark: open "C" arc + code grid
+function gCgrid(color, accent){
+  const grid=[[112,72],[140,72],[112,100],[140,100],[112,128],[140,128]];
+  return `
+    <path d="M126 70 A34 34 0 1 0 126 130" fill="none" stroke="${color}" stroke-width="20" stroke-linecap="round"/>
+    ${blocks(grid,15,color)}
+    ${accent?`<rect x="${168-7.5}" y="${72-7.5}" width="15" height="15" rx="5" fill="${accent}"/>`:''}`;
+}
+// Caret + text run (drafting)
+function gCaret(color, accent){
+  return `
+    ${blocks([[78,86],[104,86]],17,color,.9)}
+    ${blocks([[78,116],[104,116],[130,116]],17,color,.55)}
+    <rect x="146" y="66" width="9" height="74" rx="4.5" fill="${accent||color}"/>
+    <rect x="134" y="64" width="33" height="9" rx="4.5" fill="${accent||color}"/>
+    <rect x="134" y="133" width="33" height="9" rx="4.5" fill="${accent||color}"/>`;
+}
+// Draft sheet with folded corner + minimal lines
+function gSheet(color, accent){
+  return `
+    <path d="M62 50 H118 L150 82 V150 A0 0 0 0 1 150 150 H62 A0 0 0 0 1 62 150 Z" fill="${color}" opacity=".96"/>
+    <path d="M118 50 L150 82 H124 A6 6 0 0 1 118 76 Z" fill="${accent||'#cfe'}" opacity=".9"/>
+    ${blocks([[84,104]],0,'#000')}
+    <rect x="78" y="100" width="44" height="8" rx="4" fill="${accent||'#1742d1'}"/>
+    <rect x="78" y="118" width="58" height="8" rx="4" fill="${color==='#fff'?'#9fb0d8':'#fff'}" opacity=".5"/>
+    <rect x="78" y="136" width="36" height="8" rx="4" fill="${color==='#fff'?'#9fb0d8':'#fff'}" opacity=".5"/>`;
+}
+// Code brackets </> framing dots
+function gBrackets(color, accent){
+  return `
+    <path d="M86 70 L60 100 L86 130" fill="none" stroke="${color}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M134 70 L160 100 L134 130" fill="none" stroke="${color}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    ${blocks([[100,84],[120,84],[100,116],[120,116]],14,accent||color)}`;
+}
+// Concentric halo rings + center
+function gRings(color, accent){
+  return `
+    <circle cx="100" cy="100" r="46" fill="none" stroke="${color}" stroke-width="6" opacity=".35"/>
+    <circle cx="100" cy="100" r="32" fill="none" stroke="${color}" stroke-width="8" opacity=".6"/>
+    <path d="M118 84 A24 24 0 1 0 118 116" fill="none" stroke="${accent||color}" stroke-width="14" stroke-linecap="round"/>`;
+}
+// Monogram: big C cradling { }
+function gMono(color, accent){
+  return `
+    <path d="M138 64 A40 40 0 1 0 138 136" fill="none" stroke="${color}" stroke-width="22" stroke-linecap="round"/>
+    <path d="M120 84 q-9 0 -9 16 q0 16 -9 16" fill="none" stroke="${accent||color}" stroke-width="7" stroke-linecap="round" opacity=".95"/>
+    ${blocks([[150,100]],13,accent||color)}`;
+}
+
+/* ---------- Background renderers ---------- */
+function bgGradient(top,bottom,angle=140){
+  return `<div class="layer" style="background:linear-gradient(${angle}deg,${top},${bottom})"></div>`;
+}
+function bgDark(){
+  return `<div class="layer" style="background:radial-gradient(120% 100% at 50% 0%,#26262e,#0f0f13 70%)"></div>`;
+}
+function bgHalo(inner){ // rainbow conic glow with a dark inset panel (scale-agnostic)
+  return `
+    <div class="layer" style="background:conic-gradient(from 210deg,#ff5f6d,#ffc371,#f9f871,#52ffb8,#36d1ff,#5b6bff,#c86bff,#ff5f6d)"></div>
+    <div class="layer" style="clip-path:inset(10% round 27%);background:${inner}"></div>`;
+}
+function bgGlass(){
+  return `
+    <div class="layer" style="background:linear-gradient(160deg,#eaf6ff,#bcd6ff 60%,#9fb8ff)"></div>
+    <div class="layer" style="background:radial-gradient(80% 60% at 30% 18%,rgba(255,255,255,.85),rgba(255,255,255,0) 60%)"></div>`;
+}
+function bgAurora(){
+  return `<div class="layer" style="background:
+    radial-gradient(90% 80% at 15% 10%,#22d3c5,transparent 55%),
+    radial-gradient(90% 80% at 85% 20%,#7c5bff,transparent 55%),
+    radial-gradient(100% 90% at 70% 100%,#ff6fa3,transparent 55%),
+    linear-gradient(150deg,#1742d1,#0c1f5e)"></div>`;
+}
+
+/* ---------- The 10 concepts ---------- */
+const CONCEPTS=[
+  {name:'Halo',       tag:'lineage · refined',  desc:'The current mark, cleaned up: crisp C-grid on a dark squircle inside a rainbow halo.',
+   bg:()=>bgHalo("radial-gradient(120% 100% at 50% 0%,#26262e,#0f0f13 72%)"), glyph:()=>gCgrid('#ffffff')},
+  {name:'Brand',      tag:'brand gradient',     desc:'Pure cyan→blue identity. The mark in clean white. Calm, confident, unmistakable.',
+   bg:()=>bgGradient('#1afad9','#1742d1'), glyph:()=>gCgrid('#ffffff')},
+  {name:'Liquid Glass',tag:'Tahoe glass',       desc:'Frosted glass slab, top-lit, the mark in blue with a glossy edge. Very “new macOS”.',
+   bg:()=>bgGlass(), glyph:()=>gCgrid('#1742d1','#16b8c8'), gloss:true},
+  {name:'Midnight',   tag:'mono · dark',        desc:'Near-black squircle, the mark in white with a single cyan accent block. Pro, restrained.',
+   bg:()=>bgDark(), glyph:()=>gCgrid('#ffffff','#1afad9')},
+  {name:'Caret',      tag:'draft · typing',     desc:'A blinking caret over text runs — leans into “draft”. Editing, made literal.',
+   bg:()=>bgGradient('#2a6bff','#0c1f5e',155), glyph:()=>gCaret('#dfe9ff','#1afad9')},
+  {name:'Draft Sheet',tag:'document',           desc:'A page with a folded corner and a cyan first line. The most literal “draft”.',
+   bg:()=>bgGradient('#3aa0ff','#1742d1'), glyph:()=>gSheet('#ffffff','#bff1ff')},
+  {name:'Concentric', tag:'halo lineage',       desc:'The golden-halo heritage as cyan rings radiating from the C. Quiet, premium.',
+   bg:()=>bgDark(), glyph:()=>gRings('#36d1ff','#ffffff')},
+  {name:'Brackets',   tag:'code',               desc:'</> framing the code-grid dots. Says “code editor” at a glance.',
+   bg:()=>bgGradient('#1afad9','#1742d1'), glyph:()=>gBrackets('#ffffff','#bff1ff')},
+  {name:'Aurora',     tag:'expressive',         desc:'A soft, Apple-smooth aurora (teal→violet→pink) behind the white mark. Friendly, modern.',
+   bg:()=>bgAurora(), glyph:()=>gCgrid('#ffffff')},
+  {name:'Monogram',   tag:'mark',               desc:'A bold C cradling { } — a tight, scalable monogram on deep blue. Logo-grade.',
+   bg:()=>bgGradient('#1b4ad6','#0b1640',160), glyph:()=>gMono('#ffffff','#1afad9')},
+];
+
+/* ---------- Render ---------- */
+function tile(c, size, sqPath){
+  return `<div class="iconwrap"><div class="tile" style="clip-path:path('${sqPath}')">
+    ${c.bg()}
+    <svg class="glyph" viewBox="0 0 200 200">${c.glyph()}</svg>
+    ${c.gloss?'<div class="gloss"></div>':'<div class="gloss" style="opacity:.5"></div>'}
+  </div></div>`;
+}
+const grid=document.getElementById('grid');
+grid.innerHTML=CONCEPTS.map((c,i)=>`
+  <div class="card">
+    ${tile(c,188,SQ188)}
+    <div class="meta">
+      <div class="num">${String(i+1).padStart(2,'0')}</div>
+      <div class="name">${c.name}</div>
+      <div class="desc">${c.desc}</div>
+      <div class="tag">${c.tag}</div>
+    </div>
+  </div>`).join('');
+
+const dock=document.getElementById('dock');
+dock.innerHTML=CONCEPTS.map(c=>`<div class="d">${tile(c,62,SQ62)}</div>`).join('');
+
+/* theme toggle */
+const btn=document.getElementById('themeBtn');
+btn.onclick=()=>{
+  const cur=document.documentElement.getAttribute('data-theme');
+  document.documentElement.setAttribute('data-theme', cur==='dark'?'light':'dark');
+};
+</script>
+</body>
+</html>
