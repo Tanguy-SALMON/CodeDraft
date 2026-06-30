@@ -108,7 +108,9 @@ sed -e "s/@VERSION@/${VERSION}/g" \
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 # ----- 3. app icon (best-effort: app-icon.png → CodeDraft.icns) ---------------
-ICON_SRC="$REPO_ROOT/app-icon.png"
+# Prefer CoreNG's own icon (Midnight); fall back to the repo-root brand icon.
+ICON_SRC="$PWD/Resources/app-icon.png"
+[ -f "$ICON_SRC" ] || ICON_SRC="$REPO_ROOT/app-icon.png"
 if [ -f "$ICON_SRC" ] && command -v iconutil >/dev/null 2>&1; then
     step "Generating app icon"
     ICONSET="$(mktemp -d)/${APP_NAME}.iconset"; mkdir -p "$ICONSET"
