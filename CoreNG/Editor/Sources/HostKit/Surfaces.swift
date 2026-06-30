@@ -29,6 +29,10 @@ public final class WindowSurfaces {
     // Font seam: AppShell fills in, features consume
     public var currentFontSize: (() -> CGFloat)?  // returns editor's live font size (pt)
 
+    // Overlay seam: AppShell fills in (window contentView); features add plain overlay
+    // subviews directly (no visual-effect wrapping) for background decorations like the grid.
+    public var overlayContainerView: (() -> NSView?)?
+
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.
     // Parameters: (sfSymbolName, message). Error tinting is not exposed here — features

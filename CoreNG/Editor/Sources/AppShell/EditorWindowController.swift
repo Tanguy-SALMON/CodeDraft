@@ -336,6 +336,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 RunnerHUD.show(in: host, symbol: symbol, message: message)
             }
 
+            // Overlay seam: background decoration features (grid, etc.) add plain subviews here.
+            ctx.surfaces.overlayContainerView = { [weak w] in w?.contentView }
+
             // Wire scroll seam so features (Minimap, etc.) can track and drive scrolling.
             // ctx is a struct; capture ctx.surfaces (WindowSurfaces class) weakly instead.
             let surfaces = ctx.surfaces

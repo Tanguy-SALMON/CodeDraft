@@ -5,13 +5,17 @@ import HighlightKit
 // MARK: - PRP-3 Editor Grid (P15)
 //
 // Graph-paper `.background` decoration sized to font metrics.
-// Toggled by a Command (`grid.toggle`).
+// Faithful port of the legacy EditorTextView.drawEditorGrid(in:) implementation.
 //
-// Fixes applied (P15):
-//   • Square cells: both axes use line height (not charWidth×lineHeight mismatch)
-//   • Theme-aware color: faint tint of the theme accent (not hardcoded labelColor)
-//   • Font size from the surfaces.currentFontSize seam (not a 13pt literal)
-//   • Toggle state persisted to UserDefaults
+// Legacy behavior replicated:
+//   * UserDefaults key: "showsEditorGrid" (matches legacy DefaultKey)
+//   * Color: theme background blended 1/16 toward black (NSColor.blended API)
+//     Falls back to NSColor.windowBackgroundColor when no theme background is set.
+//   * Horizontal lines: full-width hairline rules at each line bottom.
+//     CoreNG approximates with uniform vSpacing = lineHeight (no layout manager).
+//   * Vertical lines: interval = lineHeight (square cells), offset by textContainerInset.
+//   * Overlay: plain NSHostingView, no NSVisualEffectView wrapping, below all subviews.
+//   * Update triggers: theme change updates color; mounted via overlayContainerView seam.
 
 #if canImport(AppKit)
 import AppKit
@@ -67,42 +71,53 @@ public final class EditorGridFeature: AppFeature {
 final class GridState {
     private let ctx: DocumentContext
     private let themeProvider: ThemeProvider?
-    private var mountToken: MountToken?
+    private var hostingView: NSHostingView<GridOverlayView>?
     private(set) var isEnabled: Bool = false
     private var metrics: GridMetrics
-    private var gridColor: Color = Color.primary.opacity(0.045)
-    private static let udKey = "grid.isVisible"
+    private var gridColor: NSColor
+
+    // Legacy DefaultKey raw value: "showsEditorGrid"
+    private static let udKey = "showsEditorGrid"
 
     init(ctx: DocumentContext, themeProvider: ThemeProvider?) {
         self.ctx = ctx
         self.themeProvider = themeProvider
         let fontSize = ctx.surfaces.currentFontSize?() ?? 13
         self.metrics = GridMetrics(fontSize: fontSize, square: true)
+        self.gridColor = GridState.computeGridColor(theme: themeProvider?.current)
 
-        // Apply current theme color
+        // Subscribe to theme changes to update grid color live
         if let tp = themeProvider {
-            updateColor(from: tp.current)
             Task { [weak self] in
                 guard let self else { return }
                 for await theme in tp.changes {
-                    await MainActor.run { [weak self] in self?.updateColor(from: theme) }
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.gridColor = GridState.computeGridColor(theme: theme)
+                        if self.isEnabled { self.refreshOverlayColor() }
+                    }
                 }
             }
         }
 
-        // Restore persisted state
+        // Restore persisted toggle state
         if UserDefaults.standard.bool(forKey: Self.udKey) {
             Task { @MainActor [weak self] in self?.enableGrid() }
         }
     }
 
-    private func updateColor(from theme: Theme) {
-        if let accent = theme.accent {
-            gridColor = Color(red: accent.r, green: accent.g, blue: accent.b).opacity(0.06)
+    // Legacy color: background blended 1/16 toward black.
+    // In CoreNG the text view is transparent (drawsBackground = false),
+    // so we use the window background color as the blend base.
+    private static func computeGridColor(theme: Theme?) -> NSColor {
+        let base: NSColor
+        if let bg = theme?.background {
+            base = NSColor(red: bg.r, green: bg.g, blue: bg.b, alpha: 1)
         } else {
-            gridColor = Color.primary.opacity(0.045)
+            base = .windowBackgroundColor
         }
-        if isEnabled { remountOverlay() }
+        return base.blended(withFraction: 1.0 / 16.0, of: .black)
+            ?? NSColor.systemGray.withAlphaComponent(0.06)
     }
 
     func toggleGrid() {
@@ -120,39 +135,44 @@ final class GridState {
         guard isEnabled else { return }
         isEnabled = false
         UserDefaults.standard.set(false, forKey: Self.udKey)
-        if let token = mountToken {
-            ctx.surfaces.unmount(token)
-            mountToken = nil
-        }
+        removeOverlay()
     }
 
     private func mountOverlay() {
-        let view = GridOverlayView(metrics: metrics, gridColor: gridColor)
-        let token = ctx.surfaces.mount(view, in: .overlay(anchor: "background"))
-        mountToken = token
+        guard hostingView == nil else { return }
+        guard let container = ctx.surfaces.overlayContainerView?() else { return }
 
-        if let effectView = ctx.surfaces.mountedView(for: token),
-           let window = NSApp.keyWindow ?? NSApp.mainWindow,
-           let contentView = window.contentView {
-            effectView.translatesAutoresizingMaskIntoConstraints = false
-            if effectView.superview == nil {
-                contentView.addSubview(effectView, positioned: .below, relativeTo: contentView.subviews.first)
-                NSLayoutConstraint.activate([
-                    effectView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-                    effectView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-                    effectView.topAnchor.constraint(equalTo: contentView.topAnchor),
-                    effectView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-                ])
-            }
+        let overlayView = GridOverlayView(metrics: metrics, gridColor: Color(gridColor))
+        let hv = NSHostingView(rootView: overlayView)
+        hv.translatesAutoresizingMaskIntoConstraints = false
+        hv.wantsLayer = true
+        // Fully transparent background - the Canvas draws only the hairlines
+        hv.layer?.backgroundColor = NSColor.clear.cgColor
+
+        // Insert below all existing subviews so the grid sits behind the editor
+        if let first = container.subviews.first {
+            container.addSubview(hv, positioned: NSWindow.OrderingMode.below, relativeTo: first)
+        } else {
+            container.addSubview(hv)
         }
+        NSLayoutConstraint.activate([
+            hv.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            hv.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            hv.topAnchor.constraint(equalTo: container.topAnchor),
+            hv.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+        hostingView = hv
     }
 
-    private func remountOverlay() {
-        if let token = mountToken {
-            ctx.surfaces.unmount(token)
-            mountToken = nil
-        }
-        mountOverlay()
+    private func removeOverlay() {
+        hostingView?.removeFromSuperview()
+        hostingView = nil
+    }
+
+    /// Update the root view of the existing hosting view in-place (avoids full remount).
+    private func refreshOverlayColor() {
+        guard let hv = hostingView else { return }
+        hv.rootView = GridOverlayView(metrics: metrics, gridColor: Color(gridColor))
     }
 }
 
@@ -171,20 +191,29 @@ struct GridOverlayView: View {
                 guard hSpacing > 0, vSpacing > 0 else { return }
 
                 ctx.withCGContext { cgCtx in
-                    cgCtx.setStrokeColor(NSColor(gridColor).cgColor)
+                    let nsColor = NSColor(gridColor)
+                    cgCtx.setStrokeColor(nsColor.cgColor)
                     cgCtx.setLineWidth(0.5)
-                    var x: CGFloat = 0
-                    while x <= size.width {
-                        cgCtx.move(to: CGPoint(x: x, y: 0))
-                        cgCtx.addLine(to: CGPoint(x: x, y: size.height))
-                        x += hSpacing
-                    }
-                    var y: CGFloat = 0
+
+                    // Horizontal rules: uniform spacing = lineHeight (approximates
+                    // legacy per-line-fragment rules without layout manager access).
+                    var y: CGFloat = vSpacing
                     while y <= size.height {
                         cgCtx.move(to: CGPoint(x: 0, y: y))
                         cgCtx.addLine(to: CGPoint(x: size.width, y: y))
                         y += vSpacing
                     }
+
+                    // Vertical rules: origin offset = textContainerInset (8) + linePadding (5)
+                    // + 2pt aesthetic offset = 15pt; matches legacy originX = inset.x + linePadding + 2.
+                    let originX: CGFloat = 15
+                    var x: CGFloat = originX + hSpacing
+                    while x <= size.width {
+                        cgCtx.move(to: CGPoint(x: x, y: 0))
+                        cgCtx.addLine(to: CGPoint(x: x, y: size.height))
+                        x += hSpacing
+                    }
+
                     cgCtx.strokePath()
                 }
             }
@@ -205,6 +234,9 @@ public final class EditorGridFeature: AppFeature {
 // MARK: - GridMetrics (pure logic, platform-free, testable)
 
 /// Computes grid line spacing from font metrics. Testable without AppKit.
+///
+/// Legacy: column interval = line height (square cells).
+/// Line height = fontSize x lineHeightMultiple (1.30 in CodeEditorView).
 public struct GridMetrics: Sendable {
     /// Column spacing (horizontal gap between vertical grid lines).
     public let horizontalSpacing: CGFloat
@@ -217,12 +249,14 @@ public struct GridMetrics: Sendable {
     }
 
     /// Square cells: both axes use the line height so cells are visually square.
+    /// lineHeightMultiple of 1.30 matches CodeEditorView defaultParagraphStyle.
     public init(fontSize: CGFloat = 13, square: Bool = true) {
-        let lineHeight = round(fontSize * 1.30)  // ~16.9pt for 13pt
+        let lineHeight = round(fontSize * 1.30)  // ~16.9pt for 13pt, matches NSParagraphStyle
         if square {
             self.horizontalSpacing = lineHeight
             self.verticalSpacing = lineHeight
         } else {
+            // Non-square: char width ~0.60x font size, line height for rows
             self.horizontalSpacing = round(fontSize * 0.60)
             self.verticalSpacing = lineHeight
         }
