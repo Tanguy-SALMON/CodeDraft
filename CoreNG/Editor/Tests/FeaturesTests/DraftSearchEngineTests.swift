@@ -6,10 +6,10 @@ final class DraftSearchEngineTests: XCTestCase {
     private let engine = DraftSearchEngine()
 
     private func record(_ id: String, title: String, preview: String = "",
-                        ago: TimeInterval = 0) -> DraftRecord {
+                        tags: [String] = [], ago: TimeInterval = 0) -> DraftRecord {
         DraftRecord(id: id, title: title,
                     url: URL(fileURLWithPath: "/tmp/\(id).draft"),
-                    modified: Date(timeIntervalSinceNow: -ago), preview: preview)
+                    modified: Date(timeIntervalSinceNow: -ago), preview: preview, tags: tags)
     }
 
     func testExactBeatsPrefixBeatsContains() {
@@ -52,5 +52,25 @@ final class DraftSearchEngineTests: XCTestCase {
             record("b", title: "notes"),
         ]
         XCTAssertEqual(engine.search("sorts", in: records).first?.record.id, "a")
+    }
+
+    func testTagBoostsSearch() {
+        let records = [
+            record("a", title: "untitled", tags: ["#python"]),
+            record("b", title: "notes"),
+        ]
+        // Searching "python" should rank the draft with #python tag higher.
+        let ranked = engine.search("python", in: records)
+        XCTAssertEqual(ranked.first?.record.id, "a")
+    }
+
+    func testMultipleTagMatches() {
+        let records = [
+            record("a", title: "untitled", tags: ["#python", "#parsing"]),
+            record("b", title: "python-notes", tags: []),
+        ]
+        // Both have "python" match, but (a) has it as a tag so should rank higher.
+        let ranked = engine.search("python", in: records)
+        XCTAssertEqual(ranked.first?.record.id, "a")
     }
 }

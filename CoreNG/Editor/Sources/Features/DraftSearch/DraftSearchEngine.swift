@@ -67,6 +67,15 @@ public struct DraftSearchEngine: Sendable {
             }
         }
 
+        // 6. Tag match — boost if any tag contains the query term.
+        for tag in record.tags {
+            let normalizedTag = normalize(tag.hasPrefix("#") ? String(tag.dropFirst()) : tag)
+            if normalizedTag == q || normalizedTag.contains(q) {
+                s += 25
+                break  // Count each matching tag once
+            }
+        }
+
         return s
     }
 

@@ -12,13 +12,16 @@ public struct DraftRecord: Sendable, Identifiable, Hashable {
     public let modified: Date
     /// Short preview of the contents (first ~200 chars, single-spaced).
     public let preview: String
+    /// Auto-extracted tags (e.g., `["#python", "#parsing"]`).
+    public let tags: [String]
 
-    public init(id: String, title: String, url: URL, modified: Date, preview: String) {
+    public init(id: String, title: String, url: URL, modified: Date, preview: String, tags: [String] = []) {
         self.id = id
         self.title = title
         self.url = url
         self.modified = modified
         self.preview = preview
+        self.tags = tags
     }
 }
 
@@ -70,6 +73,21 @@ public final class DraftStore: @unchecked Sendable {
         }
     }
 
+    /// Write tags for a draft as a sidecar file (`<stem>.draft.tags`, one tag per line).
+    public func saveTags(_ tags: [String], for id: String) throws {
+        try lock.withLock {
+            guard !tags.isEmpty else {
+                // Delete sidecar if no tags.
+                let tagURL = directory.appendingPathComponent("\(id).draft.tags")
+                try? fm.removeItem(at: tagURL)
+                return
+            }
+            let tagURL = directory.appendingPathComponent("\(id).draft.tags")
+            let content = tags.joined(separator: "\n") + "\n"
+            try content.write(to: tagURL, atomically: true, encoding: .utf8)
+        }
+    }
+
     // MARK: Read
 
     /// All archived drafts, newest first.
@@ -88,8 +106,10 @@ public final class DraftStore: @unchecked Sendable {
                     let modified = values?.contentModificationDate ?? .distantPast
                     // Read a bounded prefix for the preview — never the whole file.
                     let preview = Self.previewString(of: url)
+                    // Read tags from sidecar file if present.
+                    let tags = Self.readTags(for: stem, in: directory)
                     return DraftRecord(id: stem, title: stem, url: url,
-                                       modified: modified, preview: preview)
+                                       modified: modified, preview: preview, tags: tags)
                 }
                 .sorted { $0.modified > $1.modified }
         }
@@ -103,7 +123,11 @@ public final class DraftStore: @unchecked Sendable {
 
     public func delete(id: String) {
         let url = directory.appendingPathComponent("\(id).draft")
-        lock.withLock { try? fm.removeItem(at: url) }
+        let tagURL = directory.appendingPathComponent("\(id).draft.tags")
+        lock.withLock {
+            try? fm.removeItem(at: url)
+            try? fm.removeItem(at: tagURL)
+        }
     }
 
     // MARK: Helpers
@@ -116,5 +140,15 @@ public final class DraftStore: @unchecked Sendable {
         let text = String(decoding: data, as: UTF8.self)
         let collapsed = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return String(collapsed.prefix(200))
+    }
+
+    /// Read tags from a sidecar file (`<stem>.draft.tags`), one per line.
+    private static func readTags(for id: String, in directory: URL) -> [String] {
+        let tagURL = directory.appendingPathComponent("\(id).draft.tags")
+        guard let content = try? String(contentsOf: tagURL, encoding: .utf8) else { return [] }
+        return content
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .map { String($0).trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
     }
 }

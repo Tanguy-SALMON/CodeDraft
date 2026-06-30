@@ -1,6 +1,7 @@
 import Foundation
 import BufferKit
 import HostKit
+import Features
 
 /// #27 Semantic Memory & Auto-Tags — on-device embeddings (lexical-gated) + auto-#tags.
 ///
@@ -86,14 +87,9 @@ private final class SemanticWatcher {
             return (embedded, autoTags)
         }.value
 
-        // Persist the auto-tags alongside the draft record (as metadata comment on the
-        // DraftStore — currently stored as a lightweight sidecar-free annotation).
-        // The tags are logged for now; a future PRP will surface them in the search UI.
+        // Persist the auto-tags alongside the draft record (as a sidecar file).
         if !tags.isEmpty {
-            let tagLine = tags.joined(separator: " ")
-            let context = docInfo.url?.lastPathComponent ?? docID
-            // Semantic update: not surfaced to UI in this iteration.
-            _ = (didEmbed, tagLine, context)
+            try? DraftStore.shared.saveTags(tags, for: docID)
         }
     }
 }
