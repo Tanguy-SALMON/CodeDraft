@@ -3008,6 +3008,84 @@
         </div>
     </section>
 
+    <!-- ENGINE / PERFORMANCE -->
+    <style>
+      #engine .eng-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;
+        letter-spacing:.04em;text-transform:uppercase;
+        background:linear-gradient(110deg,#1afad9,#1742d1);-webkit-background-clip:text;background-clip:text;color:transparent}
+      #engine .eng-eyebrow .dot{width:7px;height:7px;border-radius:50%;background:#1afad9;
+        box-shadow:0 0 0 4px color-mix(in srgb,#1afad9 22%,transparent);animation:engpulse 2.4s ease-in-out infinite}
+      @keyframes engpulse{0%,100%{opacity:.55;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
+      #engine h2{font:600 clamp(28px,4vw,42px)/1.08 -apple-system,"SF Pro Display",sans-serif;letter-spacing:-.025em;margin:14px 0 0}
+      #engine h2 .grad{background:linear-gradient(110deg,#1afad9,#3aa0ff,#1742d1);-webkit-background-clip:text;background-clip:text;color:transparent}
+      #engine .eng-lead{max-width:680px;margin:16px 0 0;font-size:16.5px;line-height:1.6;opacity:.72}
+      #engine .eng-lead strong{font-weight:600;opacity:1}
+      #engine .eng-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin-top:40px}
+      #engine .eng-card{position:relative;padding:24px 22px;border-radius:18px;
+        border:1px solid color-mix(in srgb,currentColor 12%,transparent);
+        background:color-mix(in srgb,currentColor 4%,transparent);
+        transition:transform .35s cubic-bezier(.2,.7,.2,1),border-color .35s,box-shadow .35s;overflow:hidden}
+      #engine .eng-card::before{content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;
+        background:radial-gradient(120% 120% at 0% 0%,color-mix(in srgb,#1afad9 16%,transparent),transparent 60%);transition:opacity .35s}
+      #engine .eng-card:hover{transform:translateY(-5px);border-color:color-mix(in srgb,#1afad9 45%,transparent);
+        box-shadow:0 18px 40px -22px color-mix(in srgb,#1742d1 70%,transparent)}
+      #engine .eng-card:hover::before{opacity:1}
+      #engine .eng-num{font:700 clamp(30px,3.6vw,40px)/1 -apple-system,"SF Pro Display",sans-serif;letter-spacing:-.03em;
+        background:linear-gradient(110deg,#1afad9,#1742d1);-webkit-background-clip:text;background-clip:text;color:transparent}
+      #engine .eng-num small{font-size:.5em;font-weight:600;letter-spacing:0;-webkit-text-fill-color:currentColor;opacity:.55;margin-left:3px}
+      #engine .eng-k{margin-top:10px;font-size:13.5px;font-weight:600;letter-spacing:-.01em}
+      #engine .eng-s{margin-top:3px;font-size:12.5px;opacity:.6;line-height:1.45}
+      #engine .eng-foot{margin-top:26px;font-size:12px;opacity:.5;max-width:620px}
+      @media (prefers-reduced-motion:reduce){#engine .eng-eyebrow .dot{animation:none}#engine .eng-card{transition:none}}
+    </style>
+    <section id="engine">
+        <div class="container">
+            <span class="eng-eyebrow"><span class="dot"></span>v2 · CoreNG engine</span>
+            <h2>Built from zero — for <span class="grad">raw speed.</span></h2>
+            <p class="eng-lead">Not a fork bolted onto an aging core. CodeDraft’s v2 engine was written from the
+            very first line with one priority: <strong>maximum performance</strong>. Text streams straight from a
+            memory-mapped piece table instead of being loaded whole — so <strong>launch is instant in most cases</strong>,
+            and even a <strong>1&nbsp;GB</strong> file opens before you blink.</p>
+
+            <div class="eng-grid">
+                <div class="eng-card">
+                    <div class="eng-num">Instant</div>
+                    <div class="eng-k">Launch</div>
+                    <div class="eng-s">Cold start under ~160&nbsp;ms; warm launches feel immediate.</div>
+                </div>
+                <div class="eng-card">
+                    <div class="eng-num">62<small>ms</small></div>
+                    <div class="eng-k">Open a 1&nbsp;GB file</div>
+                    <div class="eng-s">Streamed, not loaded — the window is ready almost instantly.</div>
+                </div>
+                <div class="eng-card">
+                    <div class="eng-num">~20<small>MB</small></div>
+                    <div class="eng-k">RAM for that 1&nbsp;GB file</div>
+                    <div class="eng-s">≈0.02× the file size resident — it never eats your memory.</div>
+                </div>
+                <div class="eng-card">
+                    <div class="eng-num">&lt;2<small>ms</small></div>
+                    <div class="eng-k">Keystroke latency</div>
+                    <div class="eng-s">At 1,000,000 lines. Typing stays glassy under load.</div>
+                </div>
+                <div class="eng-card">
+                    <div class="eng-num">60<small>fps</small></div>
+                    <div class="eng-k">Scroll a million lines</div>
+                    <div class="eng-s">Viewport-only rendering — no blank frames, no jank.</div>
+                </div>
+                <div class="eng-card">
+                    <div class="eng-num">&lt;25<small>ms</small></div>
+                    <div class="eng-k">Command palette</div>
+                    <div class="eng-s">Summon, search, act — faster than you can let go of the keys.</div>
+                </div>
+            </div>
+
+            <p class="eng-foot">Theoretical engineering targets, measured end-to-end on the headless engine
+            (Apple silicon). Real numbers vary with disk, file and machine — but the architecture is built so
+            the common case is always the fast case.</p>
+        </div>
+    </section>
+
     <!-- ANIMATED FEATURE ICONS -->
     <section id="motion">
         <div class="container">
