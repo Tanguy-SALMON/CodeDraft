@@ -119,9 +119,10 @@ struct FileTreeView: View {
     private var header: some View {
         HStack(spacing: 6) {
             if model.rootURL != nil {
-                Image(systemName: "folder.fill")
+                Image(systemName: "folder")
                     .font(.system(size: 11))
-                    .foregroundStyle(Color(nsColor: .controlAccentColor))
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(model.palette.folder)   // theme colour, not system blue
             }
             Text(model.rootURL?.lastPathComponent ?? "Navigator")
                 .font(.system(size: 12, weight: .semibold))
@@ -170,10 +171,12 @@ struct FileTreeView: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 22)   // compact default density
             // Row-selection highlight follows the active theme accent, not the system blue.
             .tint(model.palette.selection)
-            .animation(.easeInOut(duration: 0.18), value: selection)
             // Single click (or arrow-key selection) opens a file in place; folders just toggle.
+            // No selection animation: animating the whole outline on every selection is a
+            // needless main-thread cost on large trees.
             .onChange(of: selection) { newSel in
                 guard let url = newSel,
                       (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == false
@@ -236,7 +239,7 @@ private struct FileRow: View {
     var body: some View {
         HStack(spacing: 6) {
             icon
-                .frame(width: 16, height: 16)
+                .frame(width: 15, height: 15)
             Text(node.name)
                 .font(.system(size: 12))
                 .foregroundStyle(node.isHidden ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
@@ -244,7 +247,7 @@ private struct FileRow: View {
                 .truncationMode(.middle)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 1)
+        .padding(.vertical, 0)   // compact rows by default
         .opacity(node.isHidden ? 0.55 : 1)
     }
 
@@ -257,7 +260,8 @@ private struct FileRow: View {
                 .aspectRatio(contentMode: .fit)
         case .symbol:
             Image(systemName: FileRow.symbolName(for: node))
-                .font(.system(size: 12))
+                .font(.system(size: 12, weight: .regular))
+                .symbolRenderingMode(.monochrome)   // one flat colour per icon — no multicolour glyphs
                 .foregroundStyle(FileRow.symbolColor(for: node, palette: palette))
         }
     }
@@ -268,12 +272,13 @@ private struct FileRow: View {
         return img
     }
 
-    // Kind → SF Symbol (a compact, Xcode-navigator-like vocabulary).
+    // Kind → SF Symbol. One flat, uniform style for every row: all outline weights, no filled
+    // or brand glyphs (e.g. the Swift bird), so the column reads consistently — colour, not
+    // icon shape, carries the file-kind distinction.
     static func symbolName(for node: FileTreeNode) -> String {
-        if node.isDirectory { return node.isLoaded ? "folder.fill" : "folder" }
+        if node.isDirectory { return "folder" }   // always the flat outline folder (no .fill)
         switch node.ext {
-        case "swift":                                   return "swift"
-        case "py", "js", "mjs", "cjs", "ts", "tsx", "jsx",
+        case "swift", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx",
              "go", "rs", "rb", "java", "kt", "c", "h",
              "cpp", "cc", "hpp", "m", "mm", "cs", "php": return "chevron.left.forwardslash.chevron.right"
         case "json", "yaml", "yml", "toml", "plist",
