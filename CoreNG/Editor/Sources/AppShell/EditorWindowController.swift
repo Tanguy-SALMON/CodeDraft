@@ -218,7 +218,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
         // Drop a file onto the editor → open it (interceptors run, e.g. office/binary extraction).
         (sf as? RichTextSurface)?.onOpenFileURLs = { [weak self] urls in
-            for url in urls { self?.coordinator?.open(url: url) }
+            guard let self else { return }
+            for url in urls {
+                // Dropping a folder fills *this* window's navigator (legacy behaviour) rather
+                // than spawning a new window; files still route through the open pipeline.
+                if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                    self.showNavigator(root: url)
+                } else {
+                    self.coordinator?.open(url: url)
+                }
+            }
         }
 
         // Wire viewport strip + window to LiveEditController if viewport surface

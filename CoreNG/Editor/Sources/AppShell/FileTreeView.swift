@@ -70,11 +70,17 @@ struct FileTreeView: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Text((model.rootURL?.lastPathComponent ?? "Navigator").uppercased())
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+            if model.rootURL != nil {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(nsColor: .controlAccentColor))
+            }
+            Text(model.rootURL?.lastPathComponent ?? "Navigator")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.primary)
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .truncationMode(.tail)
+                .help(model.rootURL?.path ?? "")
             Spacer(minLength: 4)
             Menu {
                 Toggle("Show Hidden Files", isOn: $showHidden)
