@@ -1,6 +1,7 @@
 import AppKit
 import HostKit
 import Features
+import FileKit
 import RenderKit
 import HighlightKit
 
@@ -21,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
 
     let openCoordinator = OpenCoordinator()
-    private var paletteHotkeyMonitor: Any?
+    private var commandKeyDispatcher: CommandKeyDispatcher?
     private var statusController: StatusItemController!
 
     override init() {
@@ -62,8 +63,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenuBuilder.build(delegate: self)
         statusController = StatusItemController(coordinator: openCoordinator, appContext: appContext)
         PaletteController.shared.prepare(openCoordinator: openCoordinator, registry: appContext.commands)
-        installPaletteHotkeyMonitor()
         registerBuiltInCommands()
+        let dispatcher = CommandKeyDispatcher(registry: appContext.commands)
+        dispatcher.install()
+        commandKeyDispatcher = dispatcher
         checkAutosaveRecovery()
         // Re-apply the editor font to all open windows when Settings changes it.
         NotificationCenter.default.addObserver(forName: .editorFontChanged, object: nil, queue: .main) { [weak self] _ in
@@ -390,23 +393,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Open the standard macOS Settings window (⌘,).
     @objc func showSettings(_ s: Any? = nil) { SettingsWindowController.shared.show() }
 
-    /// Deterministic ⌘⇧P → Command Palette, independent of NSMenu key-equivalent matching
-    /// (lowercase/uppercase + .shift quirks). Case-insensitive; consumes the event when it fires.
-    private func installPaletteHotkeyMonitor() {
-        paletteHotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            if mods.contains(.command) {
-                Log.hotkeys.debug("local keyDown ⌘-combo: mods=\(mods.rawValue, privacy: .public) char=\(event.charactersIgnoringModifiers ?? "?", privacy: .public)")
-            }
-            if mods == [.command, .shift], event.charactersIgnoringModifiers?.lowercased() == "p" {
-                Log.hotkeys.info("⌘⇧P matched → PaletteController.toggle()")
-                PaletteController.shared.toggle()
-                return nil
-            }
-            return event
-        }
-        Log.hotkeys.info("palette hotkey monitor installed (⌘⇧P)")
-    }
 
     private func registerBuiltInCommands() {
         let reg = appContext.commands
