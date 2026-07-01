@@ -73,31 +73,34 @@ thesis is proven and the remaining steps are mechanical.
 
 ---
 
-## Fast-follow (same bridge, after review) — precise ranges
+## Fast-follow (same bridge) — precise ranges ✅ DONE (commit 591cf4f)
 
-### Step 4 — Precise per-edit ranges via NSTextStorageDelegate
-**File:** `AppShell/CodeEditorView.swift`
-- Set the text view's `textStorage?.delegate` and implement
-  `textStorage(_:didProcessEditing:range:changeInLength:)` to capture the edited UTF-16 range +
-  delta; convert to UTF-8 byte range (reuse the existing `utf8RangeToUTF16NSRange` logic,
-  inverted) and hand it to the controller.
-- Replace the coarse full-document `TextChange` with a precise one so **ChangeMarkers** paints
-  the right lines and **Minimap** invalidates only the changed region. Keep the full-replace
-  buffer mirror for now (or upgrade to incremental `insert`/`delete` if profiling shows need).
-- Re-run the ChangeMarkers + Minimap manual checks.
+### Step 4 — Precise per-edit ranges via NSTextStorageDelegate ✅
+**Files:** `AppShell/CodeEditorView.swift`, `RichTextSurface.swift`,
+`AppShell/EditorWindowController.swift`, `HostKit/TextChange.swift`
+- `CodeEditorView` sets `textStorage.delegate` and implements
+  `textStorage(_:didProcessEditing:range:changeInLength:)`, ignoring attribute-only passes
+  (syntax highlighting) and programmatic loads (`suppressEditEvents`); reports precise byte
+  metrics via a new `onEdit` seam.
+- `TextChange.fromEditedRange(...)` (HostKit, unit-tested) converts a UTF-16 edited range +
+  previous byte length → UTF-8 byte offsets (surrogate-safe), deriving removed bytes from the
+  net delta.
+- The controller accumulates precise changes and flushes them **after** the buffer mirror
+  updates (consistent read state), replacing the coarse whole-document event.
+- **Why it mattered:** the coarse event made PasteToDraft treat every keystroke as a giant
+  paste. Now typing never trips a capture; a real paste still does.
 
 ---
 
 ## Adjacent fixes (separate reviewable steps — NOT part of the proof)
 
-### B3 — Make WindowSurfaces.mount actually appear
-**File:** `HostKit/Surfaces.swift` (+ the overlay/inspector container seam in
-`EditorWindowController.swift:334-340`, which already exists for HUD/overlay).
-- `mount` currently builds the `NSHostingView` wrapper and stores/alpha-animates it but never
-  `addSubview`s it into a window region. Route each `SurfaceRegion` to a real container
-  (`.inspector` → a right-side pane, `.inlineBanner` → the existing `InlineBannerView` host,
-  `.overlay` → `overlayContainerView`). Verify the Chat inspector and any mounted panel become
-  visible.
+### B3 — Make WindowSurfaces.mount actually appear ❌ NOT NEEDED (verified)
+**Finding:** `mount` doesn't `addSubview`, but every *live* consumer already works around it by
+grabbing `mountedView(for:)` and adding it to `window.contentView` themselves —
+`FindFeature.swift:105-115` and `FindResultsFeature.swift:84-93`. So the missing `addSubview`
+breaks nothing today, and "fixing" `mount` centrally would **double-add** those views.
+Chat was the only consumer that might have relied on it, and Chat is parked. Revisit only if we
+later want mount to own placement — and then remove the per-feature workarounds in the same pass.
 
 ### B4 — Bridge CommandRegistry → NSMenu
 **File:** `AppShell/MainMenuBuilder.swift` (+ `HostKit/Command.swift`)
