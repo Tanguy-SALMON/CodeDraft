@@ -97,11 +97,17 @@ final class LineNumberRulerView: NSRulerView {
             }
         }
 
-        // Update width based on digit count
+        // Update width based on digit count. Deferred to the next run-loop turn: setting
+        // `ruleThickness` triggers an NSScrollView relayout, which can cascade (via a bounds-change
+        // notification) into SwiftUI/theme updates elsewhere — mutating layout while AppKit is
+        // still inside *this* display cycle crashes on macOS 26 (`_postWindowNeedsUpdateConstraints`).
         let digits = max(1, String(lineNumber).count)
         let needed = CGFloat(digits) * 8.5 + 14
         if abs(ruleThickness - needed) > 2 {
-            ruleThickness = needed
+            DispatchQueue.main.async { [weak self] in
+                guard let self, abs(self.ruleThickness - needed) > 2 else { return }
+                self.ruleThickness = needed
+            }
         }
     }
 
