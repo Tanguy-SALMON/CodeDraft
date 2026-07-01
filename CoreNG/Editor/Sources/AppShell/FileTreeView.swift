@@ -9,22 +9,32 @@ import HighlightKit
 /// part of the same world and retints the instant the theme changes.
 struct NavigatorPalette: Equatable {
     var folder, code, data, markup, image, doc, archive, media, shell, fallback: Color
+    /// The row-selection highlight — a vivid, on-theme accent (never the system blue).
+    var selection: Color
 
     /// System fallback (used before a theme is applied).
     static let system = NavigatorPalette(
         folder: Color(nsColor: .controlAccentColor), code: .teal, data: .brown, markup: .pink,
-        image: .green, doc: .secondary, archive: .gray, media: .purple, shell: .mint, fallback: .secondary)
+        image: .green, doc: .secondary, archive: .gray, media: .purple, shell: .mint, fallback: .secondary,
+        selection: Color(nsColor: .controlAccentColor))
 
     init(folder: Color, code: Color, data: Color, markup: Color, image: Color,
-         doc: Color, archive: Color, media: Color, shell: Color, fallback: Color) {
+         doc: Color, archive: Color, media: Color, shell: Color, fallback: Color, selection: Color) {
         self.folder = folder; self.code = code; self.data = data; self.markup = markup
         self.image = image; self.doc = doc; self.archive = archive; self.media = media
-        self.shell = shell; self.fallback = fallback
+        self.shell = shell; self.fallback = fallback; self.selection = selection
     }
 
     /// Map the theme's syntax-token colours onto file-kind icon roles.
     init(theme: Theme) {
         func c(_ t: ThemeColor) -> Color { Color(red: t.r, green: t.g, blue: t.b, opacity: t.a) }
+        // Nudge a colour toward white so the selection capsule reads as a bright, on-theme accent.
+        func vivid(_ t: ThemeColor) -> Color {
+            Color(red: min(1, t.r + (1 - t.r) * 0.18),
+                  green: min(1, t.g + (1 - t.g) * 0.18),
+                  blue: min(1, t.b + (1 - t.b) * 0.18),
+                  opacity: 1)
+        }
         folder   = theme.accent.map(c) ?? c(theme.caretColor)
         code     = c(theme.color(for: .keyword))
         data     = c(theme.color(for: .number))
@@ -35,6 +45,7 @@ struct NavigatorPalette: Equatable {
         media    = c(theme.color(for: .constant))
         shell    = c(theme.color(for: .function))
         fallback = c(theme.color(for: .variable))
+        selection = vivid(theme.accent ?? theme.caretColor)
     }
 }
 
@@ -159,9 +170,16 @@ struct FileTreeView: View {
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
+            // Row-selection highlight follows the active theme accent, not the system blue.
+            .tint(model.palette.selection)
             .animation(.easeInOut(duration: 0.18), value: selection)
-            // Open on Return for the current selection.
-            .onChange(of: selection) { _ in }
+            // Single click (or arrow-key selection) opens a file in place; folders just toggle.
+            .onChange(of: selection) { newSel in
+                guard let url = newSel,
+                      (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == false
+                else { return }
+                onOpen(url)
+            }
         } else {
             emptyState
         }

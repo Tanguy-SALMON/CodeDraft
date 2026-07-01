@@ -36,6 +36,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     private var pendingNavigatorRoot: URL?
     private var splitVC: NSSplitViewController?
     private var leftItem: NSSplitViewItem?
+    /// The center editor pane. Swapped in place when the user opens another file from the
+    /// navigator, so the folder tree (and its expansion) survives the switch.
+    private var centerItem: NSSplitViewItem?
 
     // HostKit per-document context
     private(set) var docContext: DocumentContext?
@@ -274,26 +277,36 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         ])
 
         // Native 3-pane split: flush sidebars the editor lays out *between*.
-        let navigator = FileTreeViewController()
-        navigator.onOpenFile = { [weak self] url in self?.coordinator?.open(url: url) }
-        self.navigatorVC = navigator
-
-        let split = NSSplitViewController()
-        let li = NSSplitViewItem(sidebarWithViewController: navigator)
-        li.canCollapse = true; li.minimumThickness = 180; li.maximumThickness = 360
+        // On the first build we create the split + navigator; on an in-place reload (the user
+        // clicked another file in the navigator) we keep the split and its navigator — with its
+        // expansion state intact — and swap only the center editor pane.
         let ci = NSSplitViewItem(viewController: centerVC)
         ci.holdingPriority = .defaultLow   // center absorbs resize slack
-        split.addSplitViewItem(li)
-        split.addSplitViewItem(ci)
-        li.isCollapsed = true   // file mode: navigator hidden, editor full-width
-        self.splitVC = split
-        self.leftItem = li
-        w.contentViewController = split
+        if let split = splitVC {
+            if let old = centerItem { split.removeSplitViewItem(old) }
+            split.addSplitViewItem(ci)
+            self.centerItem = ci
+        } else {
+            let navigator = FileTreeViewController()
+            navigator.onOpenFile = { [weak self] url in self?.openFromNavigator(url) }
+            self.navigatorVC = navigator
 
-        // Apply a folder root requested before the split existed (e.g. an opened archive).
-        if let root = pendingNavigatorRoot {
-            pendingNavigatorRoot = nil
-            showNavigator(root: root)
+            let split = NSSplitViewController()
+            let li = NSSplitViewItem(sidebarWithViewController: navigator)
+            li.canCollapse = true; li.minimumThickness = 180; li.maximumThickness = 360
+            split.addSplitViewItem(li)
+            split.addSplitViewItem(ci)
+            li.isCollapsed = true   // file mode: navigator hidden, editor full-width
+            self.splitVC = split
+            self.leftItem = li
+            self.centerItem = ci
+            w.contentViewController = split
+
+            // Apply a folder root requested before the split existed (e.g. an opened archive).
+            if let root = pendingNavigatorRoot {
+                pendingNavigatorRoot = nil
+                showNavigator(root: root)
+            }
         }
 
         sf.focus()
@@ -758,6 +771,51 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     @objc func toggleLeftPanel(_ sender: Any?) {
         guard let li = leftItem else { return }
         li.animator().isCollapsed.toggle()
+    }
+
+    /// Handle a click on a navigator row (legacy behaviour): a file opens *in this window's*
+    /// editor pane — the folder tree stays put — instead of spawning a new window. Runs the
+    /// open-router so office/binary files still extract; only true folders defer to the
+    /// coordinator (a folder row in the tree just expands and never reaches here).
+    func openFromNavigator(_ url: URL) {
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            showNavigator(root: url)
+            return
+        }
+        if url == fileURL { return }   // already showing it
+        guard let ctx = coordinator?.appContext else {
+            loadInPlace(url: url, displayName: nil)
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            switch await ctx.openRouter.route(url) {
+            case .openText(let u):
+                self.loadInPlace(url: u, displayName: nil)
+            case .openTransformed(let temp, let name, _):
+                self.loadInPlace(url: temp, displayName: name)
+            case .openFolder(let folder, let focus, let name):
+                self.coordinator?.openFolder(folder, focus: focus, displayName: name)
+            case .handled:
+                break
+            }
+        }
+    }
+
+    /// Replace this window's document with `url` in place, keeping the navigator. If another
+    /// window already shows the file, bring that one forward instead.
+    private func loadInPlace(url: URL, displayName name: String?) {
+        if let ex = coordinator?.controllers.first(where: { $0 !== self && $0.fileURL == url }) {
+            NSApp.activate(ignoringOtherApps: true)
+            ex.window?.makeKeyAndOrderFront(nil)
+            return
+        }
+        fileURL = url
+        displayName = name
+        window?.representedURL = url
+        window?.title = name ?? url.lastPathComponent
+        window?.isDocumentEdited = false
+        Task { await loadContent(url: url) }
     }
 
     /// Point the sidebar navigator at a folder and reveal it (animated). Safe to call before
