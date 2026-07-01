@@ -255,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applyEditorFontToAll() {
         let f = EditorFontStore.current()
-        for wc in openCoordinator.controllers { wc.codeEditor?.applyEditorFont(f) }
+        for wc in openCoordinator.controllers { wc.applyEditorFont(f) }  // rich + viewport tiers
         NSApp.mainMenu = MainMenuBuilder.build(delegate: self)  // refresh font checkmarks
     }
 

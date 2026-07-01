@@ -25,8 +25,11 @@ public final class DocumentView: NSView {
 
     public var config: PresentationConfig = PresentationConfig()
 
-    let editorFont: NSFont
+    var editorFont: NSFont
     var textAttrs: [NSAttributedString.Key: Any]
+
+    /// ⌘-scroll delta forwarded to the surface for live font zoom (nil = no handler).
+    public var onCommandScroll: ((CGFloat) -> Void)?
 
     var _decorationSource: ViewportDecorationSource?
 
@@ -152,13 +155,13 @@ public final class DocumentView: NSView {
         super.prepareContent(in: expanded)
     }
 
-    // Background color derived from the active theme (other → background).
+    // Background color from the active theme when it defines one (so the huge-file tier matches
+    // the small-file editor + window), else the system editor background for the appearance.
     public var themeBackground: NSColor {
-        // Use the theme's "other" color as text color proxy; derive bg from appearance.
-        if effectiveAppearance.name == .darkAqua || effectiveAppearance.name == .vibrantDark {
-            return NSColor(calibratedRed: 0.118, green: 0.118, blue: 0.118, alpha: 1)  // dark bg
+        if let bg = theme.background {
+            return NSColor(calibratedRed: bg.r, green: bg.g, blue: bg.b, alpha: bg.a)
         }
-        return NSColor(calibratedRed: 0.984, green: 0.984, blue: 0.984, alpha: 1)  // near-white bg
+        return .textBackgroundColor
     }
 
     var themeTextColor: NSColor {
@@ -249,6 +252,13 @@ public final class DocumentView: NSView {
 
         ctx.saveGState()
         ctx.textMatrix = .identity
+        // Crisp grayscale antialiasing. `setShouldSmoothFonts(false)` avoids the heavy/bold
+        // look that font-smoothing gives on dark backgrounds; subpixel positioning keeps
+        // monospaced columns evenly spaced.
+        ctx.setShouldAntialias(true)
+        ctx.setShouldSmoothFonts(false)
+        ctx.setShouldSubpixelPositionFonts(true)
+        ctx.setShouldSubpixelQuantizeFonts(true)
 
         for i in range {
             guard let rl = lineCache[i] else { continue }
@@ -259,10 +269,13 @@ public final class DocumentView: NSView {
             let lineByteOff = lineStartOffsets[i] ?? cachedByteOffset(forLine: i)
             let attrStr = attributedString(for: rl, lineByteOffset: lineByteOff)
 
+            // Center the glyph box within the (line-spaced) line height so the extra leading is
+            // split above and below the text rather than dumped under it.
+            let extraLeading = max(0, metrics.lineHeight - (editorFont.ascender - editorFont.descender))
             ctx.saveGState()
             ctx.translateBy(x: 0, y: originY + metrics.lineHeight)
             ctx.scaleBy(x: 1, y: -1)
-            ctx.textPosition = CGPoint(x: leadingInset, y: editorFont.ascender)
+            ctx.textPosition = CGPoint(x: leadingInset, y: editorFont.ascender + extraLeading / 2)
             let line = CTLineCreateWithAttributedString(attrStr)
             CTLineDraw(line, ctx)
             ctx.restoreGState()
@@ -754,6 +767,31 @@ public final class DocumentView: NSView {
     // Switch theme without re-lexing (called when user picks a new appearance).
     public func applyTheme(_ newTheme: Theme) {
         apply(spans: highlightSpans, theme: newTheme)
+    }
+
+    /// Live font-size / line-spacing change. Rebuilds the font, metrics, and text attributes,
+    /// drops cached CTLines, and re-lays-out. Gutter metrics are synced by the caller.
+    public func setPresentation(font: NSFont, lineSpacing: CGFloat) {
+        editorFont = font
+        metrics = ViewportMetrics(font: font, lineSpacing: lineSpacing)
+        let tc = theme.color(for: .other)
+        textAttrs = [
+            .font: font,
+            .foregroundColor: NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: tc.a)
+        ]
+        for rl in lineCache.values { rl.invalidateCTLine() }
+        Task { @MainActor [weak self] in await self?.updateFrameSize() }
+        setNeedsDisplay(bounds)
+    }
+
+    override public func scrollWheel(with event: NSEvent) {
+        // ⌘-scroll zooms the font (matches the small-file editor); plain scroll passes through.
+        if event.modifierFlags.contains(.command), let zoom = onCommandScroll {
+            let dy = event.scrollingDeltaY != 0 ? event.scrollingDeltaY : event.deltaY
+            if dy != 0 { zoom(dy) }
+            return
+        }
+        super.scrollWheel(with: event)
     }
 
     // Updates selection, recomputes caret line/col, and redraws caret region.

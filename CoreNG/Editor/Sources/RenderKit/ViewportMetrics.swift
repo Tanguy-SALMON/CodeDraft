@@ -4,9 +4,13 @@ public struct ViewportMetrics {
     public let lineHeight: CGFloat
     public let maxLayerHeight: CGFloat = 10_000_000
 
-    public init() {
-        let f = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-        lineHeight = ceil(f.ascender - f.descender + f.leading)
+    /// Default line-spacing multiple applied to the natural font height — a bit airier than the
+    /// tight default so long dumps stay legible. Overridable per surface.
+    public static let lineSpacing: CGFloat = 1.45
+
+    public init(font: NSFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular),
+                lineSpacing: CGFloat = ViewportMetrics.lineSpacing) {
+        lineHeight = ceil((font.ascender - font.descender + font.leading) * lineSpacing)
     }
 
     public func frameHeight(lineCount n: Int) -> (height: CGFloat, scrollScale: CGFloat) {

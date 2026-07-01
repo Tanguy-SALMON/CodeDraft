@@ -105,6 +105,27 @@ public final class DocumentRenderView: NSView {
         documentView.applyTheme(theme)
     }
 
+    /// Live font-size / line-spacing change for the huge-file tier. Keeps the gutter's line
+    /// metrics in lockstep with the document view so line numbers stay aligned.
+    public func setPresentation(font: NSFont, lineSpacing: CGFloat) {
+        documentView.setPresentation(font: font, lineSpacing: lineSpacing)
+        gutterView.metrics = documentView.metrics
+        syncGutterLayout()
+        gutterView.needsDisplay = true
+    }
+
+    /// Forward ⌘-scroll (font zoom) from the document view to the owning surface.
+    public var onCommandScroll: ((CGFloat) -> Void)? {
+        get { documentView.onCommandScroll }
+        set { documentView.onCommandScroll = newValue }
+    }
+
+    /// Recompute the document height from the (possibly still-growing) line count, so the
+    /// scrollbar tracks background indexing of a huge file.
+    public func refreshLineCount() {
+        Task { @MainActor [weak self] in await self?.documentView.updateFrameSize() }
+    }
+
     public var presentationConfig: PresentationConfig {
         get { documentView.config }
         set { documentView.config = newValue }

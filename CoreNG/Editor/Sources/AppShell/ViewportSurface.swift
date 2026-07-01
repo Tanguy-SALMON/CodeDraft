@@ -12,15 +12,10 @@ final class ViewportSurface: EditingSurface {
     private let lec: LiveEditController
     private let buf: DocumentBuffer
 
-    // Syntax coloring for the huge-file tier. The whole file is never lexed — only the
-    // bytes currently on screen are, on the `onVisibleRangeChanged` seam RenderKit exposes
-    // for exactly this. Cheap: a viewport is a few hundred lines / tens of KB at most.
-    private var language: Language?
+    // The huge-file tier is intentionally NOT syntax-highlighted: lexing was laggy and adds no
+    // real value on 100 MB+ dumps. Text renders in the theme's default colour on the theme
+    // background (readable + instant). Only the background + token base colour come from the theme.
     private var theme: Theme
-    private var highlightTask: Task<Void, Never>?
-    private var lastVisibleRange: Range<Int>?
-    /// Skip lexing pathologically large visible ranges (e.g. one enormous minified line).
-    private static let maxHighlightBytes = 2_000_000
 
     var onSelectionChange: ((Int, Int) -> Void)? {
         didSet { lec.onSelectionChange = onSelectionChange }
@@ -38,67 +33,61 @@ final class ViewportSurface: EditingSurface {
         self.render = rv
         self.lec = ctrl
         self.buf = buffer
-        self.language = language
         self.theme = theme
-        wireVisibleHighlighting()
+
+        // Adopt the user's stored editor font size + comfortable line spacing.
+        render.setPresentation(font: EditorFontStore.current(), lineSpacing: ViewportMetrics.lineSpacing)
+        // ⌘-scroll zooms the font live (persisted + broadcast so every tier/window follows).
+        render.onCommandScroll = { [weak self] deltaY in self?.zoomFont(by: deltaY) }
+        // Grow the scrollbar as the huge file indexes in the background (line count refines).
+        indexObserver = Task { @MainActor [weak self, buffer] in
+            for await _ in await buffer.progress() {
+                self?.render.refreshLineCount()
+            }
+        }
     }
+
+    private var indexObserver: Task<Void, Never>?
 
     var view: NSView { render }
 
     /// Exposed so AppShell can wire scroll notifications to the surfaces seam.
     var scrollView: NSScrollView { render.scrollView }
 
+    // MARK: - Font
+
+    /// Apply an editor font (family + size) with the comfortable viewport line spacing.
+    /// Called at build, from ⌘±/reset (via `applyEditorFontToAll`), and on ⌘-scroll.
+    func applyFont(_ font: NSFont) {
+        render.setPresentation(font: font, lineSpacing: ViewportMetrics.lineSpacing)
+    }
+
+    private var zoomAccum: CGFloat = 0
+
+    private func zoomFont(by deltaY: CGFloat) {
+        guard deltaY != 0 else { return }
+        zoomAccum += deltaY
+        guard abs(zoomAccum) >= 4 else { return }
+        let step: CGFloat = zoomAccum > 0 ? 1 : -1
+        zoomAccum = 0
+        let current = EditorFontStore.currentSize()
+        let newSize = min(48, max(7, current + step))
+        guard newSize != current else { return }
+        EditorFontStore.setSize(newSize)
+        // Broadcast so the rich tier + all windows retint to the same size.
+        NotificationCenter.default.post(name: .editorFontChanged, object: nil)
+    }
+
     func setSyntax(language: Language?, dark: Bool) {
-        self.language = language
         self.theme = dark ? .defaultDark : .defaultLight
-        render.applyTheme(self.theme)                 // recolor existing visible spans instantly
-        if let range = lastVisibleRange {             // re-lex the visible region under the new language
-            scheduleHighlight(range)
-        }
+        render.applyTheme(self.theme)
     }
 
-    // MARK: - Visible-region syntax highlighting
-
-    /// Recolor only the on-screen bytes whenever the laid-out visible range changes.
-    private func wireVisibleHighlighting() {
-        guard let dv = render.scrollView.documentView as? DocumentView else { return }
-        dv.onVisibleRangeChanged = { [weak self] range in
-            self?.lastVisibleRange = range
-            self?.scheduleHighlight(range)
-        }
-    }
-
-    /// Lex `docByteRange` (document byte coordinates) off-main and apply the resulting spans.
-    /// A short debounce coalesces bursts of scroll callbacks into a single lex.
-    private func scheduleHighlight(_ docByteRange: Range<Int>) {
-        guard let language, !docByteRange.isEmpty,
-              docByteRange.count <= Self.maxHighlightBytes,
-              let dv = render.scrollView.documentView as? DocumentView else { return }
-
-        highlightTask?.cancel()
-        let buffer = buf
-        let lang = language
-        let lo = docByteRange.lowerBound
-
-        highlightTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(30))
-            guard !Task.isCancelled, let self else { return }
-            guard let text = try? await buffer.readString(byteRange: docByteRange) else { return }
-            guard !Task.isCancelled else { return }
-
-            // Tokenise the visible slice on a background task, then shift spans from the
-            // slice's local (0-based) coordinates back into document coordinates.
-            let spans: [HighlightSpan] = await Task.detached(priority: .userInitiated) {
-                let bytes = Array(text.utf8)
-                return makeHighlighter(for: lang).tokenize(bytes).map {
-                    HighlightSpan(range: ($0.range.lowerBound + lo)..<($0.range.upperBound + lo),
-                                  token: $0.token)
-                }
-            }.value
-
-            guard !Task.isCancelled else { return }
-            dv.apply(spans: spans, theme: self.theme)
-        }
+    /// Adopt the full active theme (background + default text colour) so the huge-file tier
+    /// matches the window and the small-file editor. Called at build and on every theme switch.
+    func applyTheme(_ theme: Theme) {
+        self.theme = theme
+        render.applyTheme(theme)
     }
 
     // Viewport caret is drawn by RenderKit (CaretLayer); theming it is a separate

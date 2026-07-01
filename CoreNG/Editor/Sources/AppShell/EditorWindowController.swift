@@ -373,6 +373,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             sf.setCaretColor(NSColor(red: caretTC.r, green: caretTC.g, blue: caretTC.b, alpha: caretTC.a))
             // Tint the folder-navigator icons to the theme.
             navigatorVC?.applyTheme(currentTheme)
+            // The huge-file viewport tier adopts the full active theme (background + token
+            // colours) so it matches the window and the small-file editor.
+            (sf as? ViewportSurface)?.applyTheme(currentTheme)
 
             themeTask?.cancel()
             themeTask = Task { [weak self] in
@@ -398,6 +401,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
                         let dark = newTheme == .defaultDark
                         sf.setSyntax(language: self.currentLanguage, dark: dark)
+                        // Live-retint the viewport tier to the new theme (background + colours).
+                        (sf as? ViewportSurface)?.applyTheme(newTheme)
                     }
                 }
             }
@@ -607,6 +612,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     /// (white in Light, near-black in Dark) instead of keeping a stale colour from whatever
     /// theme was active before.
     @MainActor
+    /// Apply an editor font to whichever surface this window is showing (rich NSTextView tier
+    /// via `codeEditor`, or the huge-file viewport tier). Called from `applyEditorFontToAll`.
+    func applyEditorFont(_ font: NSFont) {
+        codeEditor?.applyEditorFont(font)
+        (surface as? ViewportSurface)?.applyFont(font)
+    }
+
     private func applyThemeBackground(_ theme: Theme, to w: NSWindow) {
         if let bg = theme.background {
             w.backgroundColor = NSColor(red: bg.r, green: bg.g, blue: bg.b, alpha: bg.a)
