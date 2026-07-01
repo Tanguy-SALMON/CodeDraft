@@ -36,6 +36,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(agent ? .accessory : .regular)
     }
 
+    /// Finder double-click, the `open` command, dock drops, and "Open With…" all arrive here.
+    /// Without this, the app launches but opens nothing — route every URL through the standard
+    /// open pipeline (so archives extract, folders show the navigator, etc.).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls { openCoordinator.open(url: url) }
+    }
+
+    // Deprecated but still invoked on some launch paths — forward to the same pipeline.
+    func application(_ sender: NSApplication, openFile filename: String) -> Bool {
+        openCoordinator.open(url: URL(fileURLWithPath: filename))
+        return true
+    }
+
+    func application(_ sender: NSApplication, openFiles filenames: [String]) {
+        for f in filenames { openCoordinator.open(url: URL(fileURLWithPath: f)) }
+        sender.reply(toOpenOrPrint: .success)
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
         openCoordinator.appContext = appContext
         NSApp.mainMenu = MainMenuBuilder.build(delegate: self)
