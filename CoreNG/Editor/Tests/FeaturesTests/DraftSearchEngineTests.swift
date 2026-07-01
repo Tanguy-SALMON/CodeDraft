@@ -64,6 +64,35 @@ final class DraftSearchEngineTests: XCTestCase {
         XCTAssertEqual(ranked.first?.record.id, "a")
     }
 
+    /// Repro for the reported bug: a draft whose *body* contains "secret" must be found by
+    /// both the full word "secret" (exact body-token match) and the prefix "secre".
+    /// Uses real on-disk files because the engine indexes body text from `record.url`.
+    func testFullWordBodyMatchIsFound() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DraftSearchEngineTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let credURL = dir.appendingPathComponent("cred.draft")
+        try "credentail secret\n".write(to: credURL, atomically: true, encoding: .utf8)
+        let noiseURL = dir.appendingPathComponent("notes.draft")
+        try "some fo all command please remove the shift key\n".write(to: noiseURL, atomically: true, encoding: .utf8)
+
+        let cred = DraftRecord(id: "cred", title: "cred", url: credURL,
+                               modified: Date(), preview: "credentail secret")
+        let noise = DraftRecord(id: "notes", title: "notes", url: noiseURL,
+                                modified: Date(), preview: "some fo all command please remove the shift key")
+        let records = [cred, noise]
+
+        let full = engine.search("secret", in: records).map(\.record.id)
+        let prefix = engine.search("secre", in: records).map(\.record.id)
+
+        XCTAssertTrue(full.contains("cred"), "‘secret’ must find the draft (got \(full))")
+        XCTAssertTrue(prefix.contains("cred"), "‘secre’ must find the draft (got \(prefix))")
+        // Exact full-word hit must be the top result.
+        XCTAssertEqual(engine.search("secret", in: records).first?.record.id, "cred")
+    }
+
     func testMultipleTagMatches() {
         let records = [
             record("a", title: "untitled", tags: ["#python", "#parsing"]),

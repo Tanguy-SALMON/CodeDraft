@@ -189,7 +189,26 @@ public final class DraftSearchEngine: Sendable {
     public struct Result: Sendable, Identifiable, Hashable {
         public let record: DraftRecord
         public let score: Double
+        /// The draft token that produced the best match — highlighted in the row so the user
+        /// sees *why* it matched (e.g. `build` when they typed `built`). `nil` for the
+        /// empty-query recents list.
+        public let matchedTerm: String?
+        /// `true` when the winning signal was non-exact (prefix / stem / typo / trigram) and
+        /// the raw query did not appear as a literal phrase. Drives the muted `≈` glyph.
+        public let isFuzzy: Bool
+        /// A one-line excerpt re-centered on the match (with ellipses), so the row shows the
+        /// hit in context. Falls back to `record.preview` when no window can be located.
+        public let snippet: String
         public var id: String { record.id }
+
+        public init(record: DraftRecord, score: Double,
+                    matchedTerm: String? = nil, isFuzzy: Bool = false, snippet: String = "") {
+            self.record = record
+            self.score = score
+            self.matchedTerm = matchedTerm
+            self.isFuzzy = isFuzzy
+            self.snippet = snippet.isEmpty ? record.preview : snippet
+        }
     }
 
     // MARK: - Cache
@@ -235,7 +254,7 @@ public final class DraftSearchEngine: Sendable {
         guard !q.isEmpty else {
             return records
                 .sorted { $0.modified > $1.modified }
-                .map { Result(record: $0, score: 0) }
+                .map { Result(record: $0, score: 0, matchedTerm: nil, isFuzzy: false, snippet: $0.preview) }
         }
 
         // 1. Tokenise the query through the same pipeline used at index time.
@@ -243,7 +262,7 @@ public final class DraftSearchEngine: Sendable {
         guard !queryTokens.isEmpty else {
             return records
                 .sorted { $0.modified > $1.modified }
-                .map { Result(record: $0, score: 0) }
+                .map { Result(record: $0, score: 0, matchedTerm: nil, isFuzzy: false, snippet: $0.preview) }
         }
 
         let normalizedQuery = DraftTokenizer.normalize(q)
@@ -316,14 +335,23 @@ public final class DraftSearchEngine: Sendable {
             let content = bodyContent(for: record)
             let phraseInTitle = DraftTokenizer.normalize(record.title).contains(normalizedQuery)
             let phraseInBody  = DraftTokenizer.normalize(content).contains(normalizedQuery)
-            if phraseInTitle || phraseInBody {
+            let phraseHit = phraseInTitle || phraseInBody
+            if phraseHit {
                 finalScore += Self.phraseBonus
             }
 
             // 5. Apply score floor.
             guard finalScore >= Self.scoreFloor else { continue }
 
-            scored.append(Result(record: record, score: finalScore))
+            // Match metadata surfaced to the UI (highlight term, ≈ glyph, contextual snippet).
+            // A literal phrase hit counts as exact even if the winning token signal was fuzzy.
+            let isFuzzy = !bestIsExact && !phraseHit
+            let snippet = Self.makeSnippet(
+                content: content, title: record.title,
+                terms: [bestToken, q].compactMap { $0 }, fallback: record.preview)
+
+            scored.append(Result(record: record, score: finalScore,
+                                 matchedTerm: bestToken, isFuzzy: isFuzzy, snippet: snippet))
         }
 
         // 6. Sort by (score desc, modified desc).
@@ -435,6 +463,39 @@ public final class DraftSearchEngine: Sendable {
             cache[record.url]?.content = text
             return text
         }
+    }
+
+    // MARK: - Private — Snippet extraction
+
+    /// Builds a single-line excerpt centered on the first located `term`, with soft ellipses on
+    /// either truncated side. Searches the body first, then the title; falls back to `fallback`
+    /// (the pre-computed preview) when no term is found.
+    ///
+    /// The window is ~60 chars before the hit and ~90 after, then whitespace-collapsed so the
+    /// row stays one line. Matching is case- and diacritic-insensitive.
+    private static func makeSnippet(content: String, title: String,
+                                    terms: [String], fallback: String) -> String {
+        let haystacks = [content, title]
+        for term in terms where !term.isEmpty {
+            for hay in haystacks {
+                guard let match = hay.range(
+                    of: term, options: [.caseInsensitive, .diacriticInsensitive]) else { continue }
+
+                let lead: Int = 60, trail: Int = 90
+                let start = hay.index(match.lowerBound, offsetBy: -lead, limitedBy: hay.startIndex)
+                    ?? hay.startIndex
+                let end = hay.index(match.upperBound, offsetBy: trail, limitedBy: hay.endIndex)
+                    ?? hay.endIndex
+
+                var excerpt = hay[start..<end]
+                    .split(whereSeparator: \.isWhitespace)
+                    .joined(separator: " ")
+                if start != hay.startIndex { excerpt = "…" + excerpt }
+                if end != hay.endIndex { excerpt += "…" }
+                if !excerpt.isEmpty { return excerpt }
+            }
+        }
+        return fallback
     }
 
     // MARK: - Private — Index building
