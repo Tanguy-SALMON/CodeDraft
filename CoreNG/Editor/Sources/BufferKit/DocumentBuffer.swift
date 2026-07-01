@@ -21,14 +21,37 @@ public actor DocumentBuffer {
     private var indexTask: Task<Void, Never>?
     private var progressContinuations: [AsyncStream<IndexProgress>.Continuation] = []
 
+    /// When the document is a single unedited original piece (the huge-file view case), line
+    /// navigation is answered DIRECTLY from the mmap'd backing's sparse index — which works with
+    /// a partially-built index. This is what lets a multi-GB file be scrolled while it is still
+    /// indexing. The first edit finalizes the index and switches to the piece-tree path.
+    private var directBacking: Bool
+
+    /// Bytes indexed per background step. Small enough to yield often (keep the actor responsive),
+    /// large enough that `memchr` dominates the per-step overhead.
+    private static let indexChunkBytes = 32 * 1024 * 1024
+
+    /// Bytes scanned synchronously at open to seed a realistic line-count estimate (sub-ms via
+    /// `memchr`). Without this the estimate is 1 line and range reads run to EOF.
+    private static let seedBytes = 4 * 1024 * 1024
+
     public init(url: URL) throws {
         let backing = try OriginalBacking(url: url)
         self.table = PieceTable(original: backing)
         self._isFullyIndexed = backing.count == 0
-        if backing.count > 0 {
-            // indexTask is started after init via a separate call; actor init can't reference self
-            // We'll trigger indexing lazily.
+        self.directBacking = backing.count > 0
+        if directBacking {
+            // Seed the sparse index from the file's head so `estimatedLineCount` and top-of-file
+            // line lookups are correct immediately; the rest indexes in the background.
+            table.indexOriginalChunk(maxBytes: Self.seedBytes)
+            if table.original.isIndexed { completeSeedIndexing() }
         }
+    }
+
+    /// The seed covered the whole (small-ish) file — finalize now so the tree path is valid too.
+    private func completeSeedIndexing() {
+        table.finalizeNewlines(table.original.totalNewlines)
+        _isFullyIndexed = true
     }
 
     public static func empty() -> DocumentBuffer {
@@ -38,6 +61,7 @@ public actor DocumentBuffer {
     private init() {
         self.table = PieceTable(empty: ())
         self._isFullyIndexed = true
+        self.directBacking = false
     }
 
     // Must be called after init(url:) to kick off background indexing.
@@ -49,20 +73,33 @@ public actor DocumentBuffer {
 
     private func _startIndexing() {
         guard !_isFullyIndexed else { return }
-        indexTask = Task {
-            // One SIMD-backed (`memchr`) pass builds the sparse line index + exact newline count.
-            // This replaces the old per-byte chunked scan (≈50–100× slower) and, together with the
-            // no-copy line lookups it enables, is what makes huge files open and scroll smoothly.
-            await self.buildIndexPass()
-        }
+        indexTask = Task { await self.incrementalIndex() }
     }
 
-    private func buildIndexPass() {
+    /// Build the sparse index in background chunks, yielding between each so queued reads (the
+    /// visible viewport) run immediately. Progress is published per chunk so the UI can grow the
+    /// scrollbar as the (estimated → exact) line count refines. `memchr` keeps each chunk cheap;
+    /// the cost is dominated by faulting the file's pages from disk, which now happens lazily
+    /// without ever blocking the first paint.
+    private func incrementalIndex() async {
+        while !table.original.isIndexed {
+            if Task.isCancelled { return }
+            let done = table.indexOriginalChunk(maxBytes: Self.indexChunkBytes)
+            sendProgress(IndexProgress(indexedBytes: table.original.indexedBytes,
+                                       indexedNewlines: table.original.totalNewlines, done: done))
+            if done { break }
+            await Task.yield()
+        }
+        completeIndexing(table.original.totalNewlines)
+    }
+
+    /// Finish any remaining index synchronously (used before the first edit, so the piece-tree
+    /// line math is valid once we leave direct-backing mode).
+    private func ensureFullyIndexed() {
+        guard !_isFullyIndexed else { return }
+        indexTask?.cancel()
         table.buildOriginalIndex()
-        let totalNL = table.original.totalNewlines
-        sendProgress(IndexProgress(indexedBytes: table.byteLength,
-                                   indexedNewlines: totalNL, done: true))
-        completeIndexing(totalNL)
+        completeIndexing(table.original.totalNewlines)
     }
 
     private func sendProgress(_ p: IndexProgress) {
@@ -82,7 +119,17 @@ public actor DocumentBuffer {
 
     public var byteLength: Int { table.byteLength }
 
-    public var lineCount: Int { table.lineCount }
+    public var lineCount: Int {
+        // Direct mode: exact once indexed, else an estimate that refines as indexing proceeds
+        // (so the scrollbar exists immediately instead of waiting for a full scan).
+        if directBacking && !_isFullyIndexed { return table.original.estimatedLineCount }
+        return table.lineCount
+    }
+
+    /// 0-based line → byte offset, via the backing's sparse index (direct mode) or the tree.
+    private func lineStartOffset(_ line: Int) -> Int {
+        directBacking ? table.original.offset(ofLine: line) : table.byteOffset(ofLine: line)
+    }
 
     public var isFullyIndexed: Bool { _isFullyIndexed }
 
@@ -114,10 +161,11 @@ public actor DocumentBuffer {
     }
 
     public func read(lineRange: Range<Int>) async throws -> [UInt8] {
-        let start = table.byteOffset(ofLine: lineRange.lowerBound)
-        let end = lineRange.upperBound < table.lineCount
-            ? table.byteOffset(ofLine: lineRange.upperBound)
+        let start = lineStartOffset(lineRange.lowerBound)
+        let end = lineRange.upperBound < lineCount
+            ? lineStartOffset(lineRange.upperBound)
             : table.byteLength
+        guard start <= end else { return [] }
         return table.readRange(start ..< end)
     }
 
@@ -126,33 +174,49 @@ public actor DocumentBuffer {
         return String(bytes: bytes, encoding: .utf8) ?? String(bytes: bytes, encoding: .isoLatin1) ?? ""
     }
 
+    /// Before mutating, the piece-tree line counts must be valid: finish indexing and leave
+    /// direct-backing mode. Editing a multi-GB file is rare; by then indexing is usually done.
+    private func prepareForEdit() {
+        guard directBacking else { return }
+        ensureFullyIndexed()
+        directBacking = false
+    }
+
     public func insert(_ bytes: [UInt8], at byteOffset: Int) throws {
+        prepareForEdit()
         try table.insert(bytes, at: byteOffset)
     }
 
     public func insert(_ string: String, at byteOffset: Int) throws {
+        prepareForEdit()
         try table.insert(Array(string.utf8), at: byteOffset)
     }
 
     public func delete(_ byteRange: Range<Int>) throws {
+        prepareForEdit()
         try table.delete(byteRange)
     }
 
     public func applyBatch(_ edits: [Edit]) throws {
+        prepareForEdit()
         // Use single-pass batch apply (O(n_pieces + k_edits)) for efficiency.
         try table.applyBatchEdits(edits)
     }
 
     public func lineColumn(atByteOffset offset: Int) -> LineColumn {
-        table.lineColumn(atByteOffset: offset)
+        if directBacking {
+            let nl = table.original.newlines(before: offset)
+            return LineColumn(line: nl + 1, column: offset - table.original.offset(ofLine: nl))
+        }
+        return table.lineColumn(atByteOffset: offset)
     }
 
     public func byteOffset(of lineColumn: LineColumn) -> Int {
-        table.byteOffset(of: lineColumn)
+        lineStartOffset(lineColumn.line - 1) + lineColumn.column
     }
 
     public func byteOffset(ofLineStart line: Int) -> Int {
-        table.byteOffset(ofLine: line - 1)
+        lineStartOffset(line - 1)
     }
 
     public func graphemeStep(fromByteOffset offset: Int, by steps: Int) async -> Int {

@@ -225,6 +225,12 @@ struct PieceTable {
         original.buildLineIndex()
     }
 
+    /// Scan the next chunk of the original into its sparse index; returns `true` when complete.
+    @discardableResult
+    mutating func indexOriginalChunk(maxBytes: Int) -> Bool {
+        original.indexChunk(maxBytes: maxBytes)
+    }
+
     func byteOffset(ofLine line: Int) -> Int {
         tree.byteOffset(ofLine: line, localOffsetAfterNewline: { self.localOffsetAfterNewline($0, $1) })
     }

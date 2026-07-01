@@ -12,9 +12,11 @@ struct OriginalBacking {
 
     /// `checkpoints[k]` = byte offset where line `k * stride` begins (`checkpoints[0] == 0`).
     private(set) var checkpoints: [Int]
-    /// Total 0x0A count across the whole file. Valid once `isIndexed`.
+    /// 0x0A count across the bytes scanned so far (exact once `isIndexed`).
     private(set) var totalNewlines: Int
-    /// Whether the sparse index has been built.
+    /// How many bytes of the file have been scanned into the index so far (0…count).
+    private(set) var indexedBytes: Int = 0
+    /// Whether the sparse index covers the whole file.
     private(set) var isIndexed: Bool
 
     /// Lines between checkpoints. 2048 lines keeps the index well under 1 MB even for a 100 GB file.
@@ -59,15 +61,25 @@ struct OriginalBacking {
         }
     }
 
-    /// Build the sparse checkpoint index + total newline count in a single `memchr` pass. Idempotent.
+    /// Build the whole sparse index in one pass (used for small / in-memory buffers). Idempotent.
     mutating func buildLineIndex() {
-        guard !isIndexed else { return }
-        var cps: [Int] = [0]
-        var nl = 0
+        while !indexChunk(maxBytes: Int.max) {}
+    }
+
+    /// Scan the next ≤`maxBytes` bytes of the file into the index, resuming from `indexedBytes`.
+    /// Returns `true` once the whole file is indexed. This is what lets a multi-GB file open
+    /// instantly and index in the background without ever blocking on a full scan.
+    @discardableResult
+    mutating func indexChunk(maxBytes: Int) -> Bool {
+        guard !isIndexed else { return true }
+        let start = indexedBytes
+        let end = min(start + max(1, maxBytes), data.count)
+        var nl = totalNewlines
+        var cps = checkpoints
         data.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
-            var p = base
-            var remaining = data.count
+            var p = base + start
+            var remaining = end - start
             while remaining > 0, let hit = memchr(p, 0x0A, remaining) {
                 nl += 1
                 if nl % Self.stride == 0 {
@@ -80,7 +92,19 @@ struct OriginalBacking {
         }
         checkpoints = cps
         totalNewlines = nl
-        isIndexed = true
+        indexedBytes = end
+        if end >= data.count { isIndexed = true }
+        return isIndexed
+    }
+
+    /// Best-effort total line count. Exact once indexed; before that, extrapolated from the
+    /// average line length seen so far so the scrollbar has a stable, refining height.
+    var estimatedLineCount: Int {
+        if isIndexed { return totalNewlines + 1 }
+        guard indexedBytes > 0, totalNewlines > 0 else { return max(1, totalNewlines + 1) }
+        let avgLineLen = Double(indexedBytes) / Double(totalNewlines)
+        let remaining = Double(data.count - indexedBytes)
+        return totalNewlines + Int(remaining / max(1, avgLineLen)) + 1
     }
 
     /// Byte offset where 0-based `line` begins — jump to the nearest checkpoint, then a bounded
