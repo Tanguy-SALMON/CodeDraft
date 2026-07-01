@@ -11,6 +11,10 @@ import EditKit
 
 enum SaveReview { case save, discard, cancel }
 
+/// Set `EDITOR_OPEN_TRACE=1` to print per-phase open timing to stderr — used to locate an
+/// environment-specific open stall (slow volume, iCloud materialisation, etc.).
+private let traceOpen = ProcessInfo.processInfo.environment["EDITOR_OPEN_TRACE"] == "1"
+
 final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWindowRestoration {
     var fileURL: URL?
     var displayName: String?
@@ -120,6 +124,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
     private func loadContent(url: URL?) async {
         openStart = CFAbsoluteTimeGetCurrent()
+        let t0 = CFAbsoluteTimeGetCurrent()
+        func lap(_ label: String) {
+            guard traceOpen else { return }
+            fputs("[OPEN] \(label): +\(Int((CFAbsoluteTimeGetCurrent() - t0) * 1000))ms\n", stderr)
+        }
+        lap("loadContent start")
         var result: OpenResult? = nil
         var builtSurface: (any EditingSurface)? = nil
         var lang: Language? = nil
@@ -128,11 +138,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             do {
                 let svc = FileService()
                 let r = try await svc.open(url)
+                lap("svc.open done")
                 result = r
                 openResult = r
                 let profile = Profiler.profile(open: r)
                 let pol = resolvePolicy(for: profile)
                 policy = pol
+                lap("profile+policy done")
 
                 lang = Language.forFileName(url.lastPathComponent) ?? Language.forExtension(url.pathExtension)
                 currentLanguage = lang
@@ -160,9 +172,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                         currentLanguage = lang
                     }
                     builtSurface = RichTextSurface(text: text, language: lang, dark: isDark)
+                    lap("rich surface built (\(text.count) chars)")
                 } else {
                     // Viewport branch: never reads 0..<byteLength
                     builtSurface = ViewportSurface(buffer: r.buffer, policy: pol, language: lang, dark: isDark)
+                    lap("viewport surface built")
                 }
 
                 let (stream, watcher) = makeFileWatcher(url: url)
@@ -191,7 +205,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             builtSurface = RichTextSurface(text: "", language: lang, dark: isDark)
         }
 
-        await MainActor.run { self.buildUI(surface: builtSurface!, openResult: result, language: lang) }
+        lap("before buildUI")
+        await MainActor.run {
+            let b0 = CFAbsoluteTimeGetCurrent()
+            self.buildUI(surface: builtSurface!, openResult: result, language: lang)
+            if traceOpen { fputs("[OPEN] buildUI took \(Int((CFAbsoluteTimeGetCurrent() - b0) * 1000))ms\n", stderr) }
+        }
+        lap("after buildUI")
     }
 
     @MainActor
@@ -341,11 +361,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
             // Apply current theme immediately on window first build
             let currentTheme = appCtx.theme.current
-            if let bg = currentTheme.background {
-                let nsColor = NSColor(red: bg.r, green: bg.g, blue: bg.b, alpha: bg.a)
-                w.backgroundColor = nsColor
-                w.isOpaque = true
-            }
+            applyThemeBackground(currentTheme, to: w)
             if let accentThemeColor = currentTheme.accent {
                 let accentNSColor = NSColor(red: accentThemeColor.r, green: accentThemeColor.g, blue: accentThemeColor.b, alpha: accentThemeColor.a)
                 NSColor.setThemeAccentColor(accentNSColor)
@@ -363,12 +379,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     await MainActor.run {
                         guard let self, let sf = self.surface, let w = self.window else { return }
 
-                        // Update window background to the theme's background color
-                        if let bg = newTheme.background {
-                            let nsColor = NSColor(red: bg.r, green: bg.g, blue: bg.b, alpha: bg.a)
-                            w.backgroundColor = nsColor
-                            w.isOpaque = true
-                        }
+                        // Update the window background to the theme's background — or, for the
+                        // default light/dark themes (no explicit bg), the system editor
+                        // background so it flips with the appearance instead of staying stale.
+                        self.applyThemeBackground(newTheme, to: w)
 
                         // Update control accent to the theme's accent color
                         if let accentThemeColor = newTheme.accent {
@@ -571,6 +585,21 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             openStart = nil
             statusStrip?.showTiming(label: "Opened", duration: CFAbsoluteTimeGetCurrent() - start)
         }
+    }
+
+    /// Paint the window background (which the transparent editor shows through) from a theme.
+    /// An explicit `theme.background` wins; otherwise — the default light/dark themes carry
+    /// none — we use the dynamic system editor background so it tracks the active appearance
+    /// (white in Light, near-black in Dark) instead of keeping a stale colour from whatever
+    /// theme was active before.
+    @MainActor
+    private func applyThemeBackground(_ theme: Theme, to w: NSWindow) {
+        if let bg = theme.background {
+            w.backgroundColor = NSColor(red: bg.r, green: bg.g, blue: bg.b, alpha: bg.a)
+        } else {
+            w.backgroundColor = .textBackgroundColor
+        }
+        w.isOpaque = true
     }
 
     @MainActor
@@ -827,7 +856,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            switch await ctx.openRouter.route(url) {
+            let rt = CFAbsoluteTimeGetCurrent()
+            let outcome = await ctx.openRouter.route(url)
+            if traceOpen { fputs("[OPEN] openRouter.route took \(Int((CFAbsoluteTimeGetCurrent() - rt) * 1000))ms\n", stderr) }
+            switch outcome {
             case .openText(let u):
                 self.loadInPlace(url: u, displayName: nil)
             case .openTransformed(let temp, let name, _):

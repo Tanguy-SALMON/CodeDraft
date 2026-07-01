@@ -99,6 +99,88 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["EDITOR_RENDER_PNG"] == "1" {
             renderToPNG()
         }
+        if ProcessInfo.processInfo.environment["EDITOR_SWITCH_SELFTEST"] == "1" {
+            runSwitchSelfTest()
+        }
+        if ProcessInfo.processInfo.environment["EDITOR_EXTRACT_SELFTEST"] == "1" {
+            runExtractSelfTest()
+        }
+    }
+
+    /// End-to-end check of the archive round-trip on a real `.sql.gz`: classify → extract →
+    /// verify the decompressed file → repack → verify the repacked `.gz` decompresses identically.
+    private func runExtractSelfTest() {
+        func shell(_ tool: String, _ args: [String], to out: URL) -> Bool {
+            FileManager.default.createFile(atPath: out.path, contents: nil)
+            guard let fh = try? FileHandle(forWritingTo: out) else { return false }
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: tool)
+            p.arguments = args
+            p.standardOutput = fh
+            defer { try? fh.close() }
+            do { try p.run(); p.waitUntilExit() } catch { return false }
+            return p.terminationStatus == 0
+        }
+        Task { @MainActor in
+            let fm = FileManager.default
+            let dir = fm.temporaryDirectory.appendingPathComponent("extract-\(UUID().uuidString)")
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let sql = dir.appendingPathComponent("magento_stg.sql")
+            let payload = String(repeating: "INSERT INTO t VALUES (1,'x');\n", count: 200_000)
+            try? payload.write(to: sql, atomically: true, encoding: .utf8)
+            let gz = dir.appendingPathComponent("magento_stg.sql.gz")
+            _ = shell("/usr/bin/gzip", ["-c", sql.path], to: gz)
+            try? fm.removeItem(at: sql)   // simulate: only the .gz remains
+
+            let kind = NGBinaryClassifier.classify(gz)
+            fputs("EXTRACT: classified as \(kind) (isArchive=\(kind.isArchive))\n", stderr)
+
+            let extractor = NGArchiveExtractor()
+            switch await extractor.extract(gz, kind: kind) {
+            case .success(let folder, let focus):
+                let out = folder.appendingPathComponent("magento_stg.sql")
+                let ok = fm.fileExists(atPath: out.path)
+                let size = (try? out.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1
+                fputs("EXTRACT: success folder=\(folder.lastPathComponent) focus=\(focus?.lastPathComponent ?? "nil") out-exists=\(ok) size=\(size)\n", stderr)
+                // Repack: must produce a gzip (not a zip) that decompresses identically.
+                let err = await extractor.repack(extractedFolder: folder, to: gz)
+                fputs("EXTRACT: repack err=\(err ?? "nil")\n", stderr)
+                let verify = dir.appendingPathComponent("verify.sql")
+                _ = shell("/usr/bin/gunzip", ["-c", gz.path], to: verify)
+                let same = (try? Data(contentsOf: verify)) == Data(payload.utf8)
+                fputs("EXTRACT: repack round-trip identical=\(same)\n", stderr)
+                fputs(ok && same ? "EXTRACT: PASS ✓\n" : "EXTRACT: FAIL ✗\n", stderr)
+            case .failure(let note):
+                let msg = (try? String(contentsOf: note, encoding: .utf8)) ?? ""
+                fputs("EXTRACT: FAIL ✗ — \(msg)\n", stderr)
+            }
+            exit(0)
+        }
+    }
+
+    /// Exercises the in-place navigator file switch (click file A → click file B) and lets the
+    /// `[OPEN]` timing laps in EditorWindowController print, to locate the switch stall.
+    private func runSwitchSelfTest() {
+        Task { @MainActor in
+            let fm = FileManager.default
+            try? await Task.sleep(for: .milliseconds(600))
+            let dir = fm.temporaryDirectory.appendingPathComponent("switch-\(UUID().uuidString)")
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let a = dir.appendingPathComponent("a.ts")
+            let b = dir.appendingPathComponent("b.ts")
+            try? "const a = 1\nconsole.log(a)\n".write(to: a, atomically: true, encoding: .utf8)
+            try? "const b = 2\nconsole.log(b)\n".write(to: b, atomically: true, encoding: .utf8)
+            openCoordinator.openFolder(dir, focus: a, displayName: dir.lastPathComponent)
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard let wc = openCoordinator.controllers.first else { fputs("SWITCH ERROR: no wc\n", stderr); exit(1) }
+            // Switch back and forth; watch whether buildUI time grows (leak) via EDITOR_OPEN_TRACE.
+            for i in 0..<20 {
+                wc.openFromNavigator(i % 2 == 0 ? b : a)
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            fputs("SWITCH: done 20 switches\n", stderr)
+            exit(0)
+        }
     }
 
     private func renderToPNG() {
