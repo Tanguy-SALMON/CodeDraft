@@ -64,37 +64,34 @@ let gloss = CGGradient(colorsSpace: cs,
 ctx.drawLinearGradient(gloss, start: CGPoint(x: 100, y: 0), end: CGPoint(x: 100, y: 96), options: [])
 ctx.restoreGState()
 
-// ---- glyph: white "C" + code grid, cyan accent ----
+// ---- glyph: "Echo" — white open "C" + three cyan dots mirroring its curve ----
+// (Concept "Echo" from logo-suggestions-v3.html: the dots answer the C with a reverse arc.)
 let white = col(1, 1, 1)
-let cyan  = col(0.102, 0.980, 0.851)
+let cyan  = col(0.102, 0.980, 0.851)   // #1afad9
 
-// Optical centering: the mark reads right-heavy (heavy "C" left, light cyan accent
-// trailing far right) and slightly low. Nudge the whole glyph left + up.
-ctx.saveGState()
-ctx.translateBy(x: -8, y: -3)
-
-// open "C" arc (opens to the right, toward the grid)
+// open "C" (opens to the right, toward the dots). Vertical half-gap h at radius r sets the
+// opening half-angle = asin(h/r); the arc sweeps the long way round, leaving the right open.
+let cx: CGFloat = 78, cy: CGFloat = 100, r: CGFloat = 34, h: CGFloat = 26
+let theta = asin(h / r) * 180 / .pi
 ctx.saveGState()
 ctx.setStrokeColor(white)
-ctx.setLineWidth(20)
+ctx.setLineWidth(17)
 ctx.setLineCap(.round)
-ctx.addArc(center: CGPoint(x: 110, y: 100), radius: 34,
-           startAngle: rad(61.9), endAngle: rad(298.1), clockwise: false)
+ctx.addArc(center: CGPoint(x: cx, y: cy), radius: r,
+           startAngle: rad(theta), endAngle: rad(360 - theta), clockwise: false)
 ctx.strokePath()
 ctx.restoreGState()
 
-func block(_ x: CGFloat, _ y: CGFloat, _ side: CGFloat, _ color: CGColor) {
-    let r = CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
-    ctx.addPath(CGPath(roundedRect: r, cornerWidth: side * 0.32, cornerHeight: side * 0.32, transform: nil))
+// three cyan rounded-square dots forming a small reverse-arc that echoes the C
+func dot(_ x: CGFloat, _ y: CGFloat, _ side: CGFloat, _ color: CGColor) {
+    let rect = CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
+    ctx.addPath(CGPath(roundedRect: rect, cornerWidth: side * 0.32, cornerHeight: side * 0.32, transform: nil))
     ctx.setFillColor(color)
     ctx.fillPath()
 }
-for (x, y) in [(112, 72), (140, 72), (112, 100), (140, 100), (112, 128), (140, 128)] {
-    block(CGFloat(x), CGFloat(y), 15, white)
+for (x, y) in [(140, 82), (156, 100), (140, 118)] {
+    dot(CGFloat(x), CGFloat(y), 13, cyan)
 }
-block(158, 72, 15, cyan)   // cyan accent block, top-right (pulled in for balance)
-
-ctx.restoreGState()
 
 // ---- export PNG ----
 guard let img = ctx.makeImage() else { fatalError("makeImage") }
