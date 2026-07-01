@@ -106,9 +106,11 @@ final class GridState {
         }
     }
 
-    // Legacy color: background blended 1/16 toward black.
-    // In CoreNG the text view is transparent (drawsBackground = false),
-    // so we use the window background color as the blend base.
+    // Subtle graph-paper lines. The legacy app blended the background *toward black*,
+    // which works on a light background but muddies a dark one (dark-on-dark lines that
+    // fight the text). Instead, pick a hairline that gently contrasts with the base by
+    // luminance: faint white on dark themes, faint black on light — so the grid reads as
+    // a whisper of structure and never reduces text legibility.
     private static func computeGridColor(theme: Theme?) -> NSColor {
         let base: NSColor
         if let bg = theme?.background {
@@ -116,8 +118,12 @@ final class GridState {
         } else {
             base = .windowBackgroundColor
         }
-        return base.blended(withFraction: 1.0 / 16.0, of: .black)
-            ?? NSColor.systemGray.withAlphaComponent(0.06)
+        let rgb = base.usingColorSpace(.deviceRGB)
+        let luminance = rgb.map {
+            0.299 * $0.redComponent + 0.587 * $0.greenComponent + 0.114 * $0.blueComponent
+        } ?? 0.5
+        let line: NSColor = luminance < 0.5 ? .white : .black
+        return line.withAlphaComponent(0.055)
     }
 
     func toggleGrid() {
