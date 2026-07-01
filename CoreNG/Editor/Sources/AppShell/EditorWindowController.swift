@@ -51,6 +51,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     private var pendingChanges: [TextChange] = []
     // Write-back (P00b): observes ctx.changes, reflects programmatic edits into the NSTextView.
     private var writebackTask: Task<Void, Never>?
+    // Per-window open stopwatch (wall-clock) — reported to the status strip once the UI is built.
+    private var openStart: CFAbsoluteTime?
 
     // Language tracked for theme changes
     private var currentLanguage: Language?
@@ -114,6 +116,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     }
 
     private func loadContent(url: URL?) async {
+        openStart = CFAbsoluteTimeGetCurrent()
         var result: OpenResult? = nil
         var builtSurface: (any EditingSurface)? = nil
         var lang: Language? = nil
@@ -412,6 +415,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 RunnerHUD.show(in: host, symbol: symbol, message: message)
             }
 
+            // Timing seam: features (reformat, extraction, …) report completed op durations;
+            // the status strip shows the most recent one briefly.
+            ctx.surfaces.reportTiming = { [weak self] label, duration in
+                self?.statusStrip?.showTiming(label: label, duration: duration)
+            }
+
             // Overlay seam: background decoration features (grid, etc.) add plain subviews here.
             ctx.surfaces.overlayContainerView = { [weak w] in w?.contentView }
 
@@ -485,6 +494,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             if ProcessInfo.processInfo.environment["EDITOR_DEMO_ADDON"] == "1" {
                 DemoAddon.wireDocument(ctx: ctx, wc: self)
             }
+        }
+
+        // Per-window open time — the document's real load-to-ready duration, shown in the
+        // status strip (replaces the app-level launch badge for this window).
+        if let start = openStart {
+            openStart = nil
+            statusStrip?.showTiming(label: "Opened", duration: CFAbsoluteTimeGetCurrent() - start)
         }
     }
 
@@ -649,6 +665,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         guard let sf = surface else {
             try await saveAs(); return
         }
+        let saveStart = CFAbsoluteTimeGetCurrent()
         docContext?.lifecycle.emit(.willSave)
         let snap = await sf.saveSnapshot()
         switch snap {
@@ -688,6 +705,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         }
         window?.isDocumentEdited = false
         docContext?.lifecycle.emit(.didSave)
+        statusStrip?.showTiming(label: "Saved", duration: CFAbsoluteTimeGetCurrent() - saveStart)
     }
 
     @objc func saveCurrentDocument() {

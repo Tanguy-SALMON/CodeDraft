@@ -39,6 +39,11 @@ public final class WindowSurfaces {
     // that need error style should call RunnerHUD.show(in:symbol:message:isError:) directly.
     public var showHUD: ((String, String) -> Void)?
 
+    // Timing seam: features report a completed timed operation (label, wall-clock seconds).
+    // AppShell forwards it to the status strip, which shows the most recent metric briefly.
+    // Parameters: (label, duration). Sub-5ms ops are filtered by the strip as noise.
+    public var reportTiming: ((String, TimeInterval) -> Void)?
+
     public func mount<V: View>(_ view: V, in region: SurfaceRegion) -> MountToken {
         let token = MountToken()
         let hosting = NSHostingView(rootView: view)

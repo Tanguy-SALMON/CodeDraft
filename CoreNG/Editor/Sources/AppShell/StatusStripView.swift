@@ -104,6 +104,31 @@ final class StatusStripView: NSVisualEffectView {
         launchLabel.toolTip = "Time from process start to editor ready"
     }
 
+    private var timingFade: DispatchWorkItem?
+
+    /// Show the most recent per-document timing metric (e.g. "Saved in 12 ms"), replacing the
+    /// launch badge, then fade back after 4 s. Sub-5ms ops are suppressed as noise.
+    func showTiming(label: String, duration: TimeInterval) {
+        let ms = duration * 1000
+        guard ms >= 5 else { return }
+        let text = ms < 1000 ? String(format: "%@ in %.0f ms", label, ms)
+                             : String(format: "%@ in %.2f s", label, duration)
+        timingFade?.cancel()
+        launchLabel.stringValue = text
+        launchLabel.toolTip = "Most recent operation timing"
+        launchLabel.alphaValue = 1
+
+        let fade = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.3
+                self.launchLabel.animator().alphaValue = 0.35
+            }
+        }
+        timingFade = fade
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: fade)
+    }
+
     func updateHostChips(_ chips: [StatusStripChip]) {
         // Remove previous host chip views
         hostChipViews.forEach { $0.removeFromSuperview() }

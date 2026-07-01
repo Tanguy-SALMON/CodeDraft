@@ -111,6 +111,7 @@ public final class ReformatFeature: AppFeature {
         }
 
         // Run the formatter (off-main-actor for external tools).
+        let reformatStart = CFAbsoluteTimeGetCurrent()
         let result: String
         do {
             result = try await Task(priority: .userInitiated) {
@@ -149,6 +150,7 @@ public final class ReformatFeature: AppFeature {
                 undoName: "Reformat",
                 emittingTo: ctx.changes
             )
+            ctx.surfaces.reportTiming?("Reformatted", CFAbsoluteTimeGetCurrent() - reformatStart)
         } catch {
             showBanner("Reformat: failed to apply edit (\(error.localizedDescription))", ctx: ctx)
         }
