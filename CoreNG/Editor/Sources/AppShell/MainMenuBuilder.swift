@@ -3,7 +3,7 @@ import AppKit
 enum MainMenuBuilder {
     static func build(delegate: AppDelegate) -> NSMenu {
         let main = NSMenu()
-        main.addItem(appMenu())
+        main.addItem(appMenu(delegate))
         main.addItem(fileMenu(delegate))
         main.addItem(editMenu())
         main.addItem(findMenu())
@@ -15,9 +15,13 @@ enum MainMenuBuilder {
         return main
     }
 
-    private static func appMenu() -> NSMenuItem {
+    private static func appMenu(_ del: AppDelegate) -> NSMenuItem {
         let m = NSMenu()
         m.addItem(mi("About CodeDraft", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "", []))
+        m.addItem(.separator())
+        let settings = NSMenuItem(title: "Settings…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
+        settings.target = del
+        m.addItem(settings)
         m.addItem(.separator())
         let svc = NSMenu(title: "Services")
         NSApp.servicesMenu = svc

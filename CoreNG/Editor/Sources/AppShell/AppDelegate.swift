@@ -62,6 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installPaletteHotkeyMonitor()
         registerBuiltInCommands()
         checkAutosaveRecovery()
+        // Re-apply the editor font to all open windows when Settings changes it.
+        NotificationCenter.default.addObserver(forName: .editorFontChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyEditorFontToAll() }
+        }
         // Ported CodeDraft features attach to the HostKit seams here — the only app-level touch point.
         FeatureBootstrap.registerAll(
             appContext,
@@ -273,6 +277,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func togglePalette(_ s: Any? = nil) { PaletteController.shared.toggle() }
     /// Run the front document via the Runner feature's registered command (⌘R).
     @objc func runCurrentDocument(_ s: Any? = nil) { appContext.commands.command(id: "run.play")?.run() }
+    /// Open the standard macOS Settings window (⌘,).
+    @objc func showSettings(_ s: Any? = nil) { SettingsWindowController.shared.show() }
 
     /// Deterministic ⌘⇧P → Command Palette, independent of NSMenu key-equivalent matching
     /// (lowercase/uppercase + .shift quirks). Case-insensitive; consumes the event when it fires.
