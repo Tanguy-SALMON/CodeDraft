@@ -42,6 +42,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     private var autosaveTask: Task<Void, Never>?
     private var inspectorToken: MountToken?
 
+    // Text-Model Bridge (P00): coalesced mirror of the NSTextView into the HostKit buffer seam.
+    private var mirrorTask: Task<Void, Never>?
+    private var mirrorScheduled = false
+
     // Language tracked for theme changes
     private var currentLanguage: Language?
 
@@ -329,6 +333,31 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 }
             }
 
+            // ── Text-Model Bridge (P00) ──────────────────────────────────────────────
+            // The NSTextView is the single source of truth. Every edit mirrors into the
+            // HostKit `buffer` seam and fires the `changes` stream, so read/observe features
+            // (Drafts, PasteToDraft, ChangeMarkers, Minimap, Semantic, search index) receive
+            // live data instead of the frozen open-time snapshot. No seed sync is needed:
+            // the rich surface is built from this very buffer, so they already match at open.
+            sf.onTextChange = { [weak self, weak w] in
+                w?.isDocumentEdited = true
+                self?.scheduleBufferMirror(ctx)
+            }
+
+            // Periodic autosave tick — drafts archive *while you type*, not only on close.
+            // Gated on the dirty flag so a pristine document never wakes the archiver, and
+            // the archiver's own content-hash guard makes an unchanged tick a cheap no-op.
+            autosaveTask?.cancel()
+            autosaveTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    guard let self else { break }
+                    let dirty = await MainActor.run { self.window?.isDocumentEdited ?? false }
+                    guard dirty else { continue }
+                    await MainActor.run { self.docContext?.lifecycle.emit(.autosaveTick) }
+                }
+            }
+
             // HUD seam: give features a closure that calls the real RunnerHUD overlay.
             // Captured as [weak w] so the closure never extends the window's lifetime.
             ctx.surfaces.showHUD = { [weak w] symbol, message in
@@ -440,6 +469,50 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         }
     }
 
+    // MARK: - Text-Model Bridge (P00)
+
+    /// Throttled mirror of the NSTextView into `ctx.buffer` (+ change-stream notify).
+    /// Coalesces bursts: while one sync is pending, further edits fold into it, and the
+    /// pending task reads the *latest* text at fire time — so even continuous typing keeps
+    /// the buffer within ~100 ms of the editor without ever blocking a keystroke.
+    @MainActor
+    private func scheduleBufferMirror(_ ctx: DocumentContext) {
+        guard !mirrorScheduled else { return }
+        mirrorScheduled = true
+        mirrorTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(100))
+            guard let self else { return }
+            self.mirrorScheduled = false
+            guard let text = self.surface?.liveText else { return }
+            await self.performMirror(ctx, text: text)
+        }
+    }
+
+    /// Force the buffer to match the editor *now* (awaited). Called before close/save so the
+    /// Drafts archiver — which fires on `.willClose` and reads `ctx.buffer` — never sees
+    /// stale text, even if the user types and immediately closes the window.
+    @MainActor
+    private func flushMirror(_ ctx: DocumentContext) async {
+        mirrorTask?.cancel()
+        mirrorScheduled = false
+        guard let text = surface?.liveText else { return }
+        await performMirror(ctx, text: text)
+    }
+
+    /// Whole-document replace of the buffer plus a coarse change event. Correct and cheap on
+    /// the rich tier (small/normal files only — huge files route to the viewport surface,
+    /// whose `liveText` is nil, so this never rebuilds a large piece-table). The rich surface
+    /// never edits through `EditSession` (typing uses the NSTextView's own undo), so mutating
+    /// the shared buffer here cannot desync editor/search state. Precise per-edit ranges are
+    /// the P00 fast-follow (via `NSTextStorageDelegate.didProcessEditing`).
+    @MainActor
+    private func performMirror(_ ctx: DocumentContext, text: String) async {
+        let newBytes = Array(text.utf8)
+        let oldLen = await ctx.buffer.byteLength
+        try? await ctx.buffer.applyBatch([Edit(range: 0..<oldLen, replacement: newBytes)])
+        ctx.changes.yield(TextChange(range: 0..<oldLen, insertedLength: newBytes.count, provenance: .user))
+    }
+
     @MainActor
     private func handleFileChange(_ change: FileChange) {
         switch change {
@@ -465,18 +538,24 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         lifecycleTask?.cancel()
         themeTask?.cancel()
         autosaveTask?.cancel()
+        mirrorTask?.cancel()
         if let token = inspectorToken { docContext?.surfaces.unmount(token) }
         watchTask?.cancel()
         onClose()
     }
 
     func windowShouldClose(_ s: NSWindow) -> Bool {
-        // Draft-first: never prompt. Untitled scratches are archived by the Drafts
-        // feature on the willClose lifecycle event (emitted in windowWillClose before
-        // teardown). File-backed dirty documents are saved silently here.
-        guard isDirty, fileURL != nil else { return true }
+        // Draft-first: never prompt. Before teardown we flush the text-model mirror so the
+        // Drafts feature — which archives on the willClose lifecycle event (emitted in
+        // windowWillClose) by reading ctx.buffer — sees the *final* text, even if the user
+        // typed and immediately hit close. File-backed dirty documents are then saved
+        // silently; untitled scratches fall through to archive-on-close.
+        guard let ctx = docContext else { return true }
         Task { @MainActor in
-            try? await saveDocument()
+            await flushMirror(ctx)
+            if isDirty, fileURL != nil {
+                try? await saveDocument()
+            }
             s.close()
         }
         return false

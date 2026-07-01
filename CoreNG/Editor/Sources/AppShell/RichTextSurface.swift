@@ -43,6 +43,9 @@ final class RichTextSurface: EditingSurface {
     var textView: NSTextView { editor.textView }
     var string: String { editor.string }
 
+    /// Rich tier keeps the whole document in the NSTextView — hand it to the bridge verbatim.
+    var liveText: String? { editor.string }
+
     /// Files dropped onto the editor → route to "open" (set by the window controller).
     var onOpenFileURLs: (([URL]) -> Void)? {
         get { editor.onDropFiles }

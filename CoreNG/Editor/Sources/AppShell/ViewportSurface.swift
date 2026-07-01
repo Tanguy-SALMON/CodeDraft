@@ -45,6 +45,10 @@ final class ViewportSurface: EditingSurface {
 
     var selection: (line: Int, column: Int) { (1, 1) }
 
+    /// The viewport streams a huge file straight from its own `DocumentBuffer`; it is never
+    /// read whole, so it opts out of the in-memory mirror (P00) by returning `nil`.
+    var liveText: String? { nil }
+
     func saveSnapshot() async -> SaveSource { .buffer(buf) }
 
     func performFind() {}
