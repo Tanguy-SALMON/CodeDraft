@@ -30,7 +30,7 @@ final class FavoritesFeature: AppFeature {
                 symbolName: "star",
                 shortcut: KeyShortcut(
                     key: "b",
-                    modifiers: Int(NSEvent.ModifierFlags([.command, .shift]).rawValue)),
+                    modifiers: Int(NSEvent.ModifierFlags([.command]).rawValue)),
                 isEnabled: { NSApp.keyWindow?.representedURL != nil },
                 run: { [weak self] in self?.toggleFrontDocument() }
             )

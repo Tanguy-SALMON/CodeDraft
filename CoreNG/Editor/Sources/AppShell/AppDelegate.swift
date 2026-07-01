@@ -427,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     run: { NSApp.keyWindow?.toggleFullScreen(nil) }),
             Command(id: "view.palette", title: "Command Palette", subtitle: "Open the command palette",
                     symbolName: "command",
-                    shortcut: KeyShortcut(key: "p", modifiers: Int(NSEvent.ModifierFlags([.command, .shift]).rawValue)),
+                    shortcut: KeyShortcut(key: "p", modifiers: Int(NSEvent.ModifierFlags([.command]).rawValue)),
                     run: { PaletteController.shared.toggle() }),
         ])
     }
@@ -513,7 +513,7 @@ extension AppDelegate: NSMenuDelegate {
 
         let toggle = NSMenuItem(title: isFav ? "Remove from Favorites" : "Add to Favorites",
                                 action: #selector(toggleFavorite(_:)), keyEquivalent: "b")
-        toggle.keyEquivalentModifierMask = [.command, .shift]
+        toggle.keyEquivalentModifierMask = [.command]
         toggle.target = self
         toggle.isEnabled = (url != nil)
         menu.addItem(toggle)

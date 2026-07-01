@@ -44,7 +44,7 @@ public final class ReformatFeature: AppFeature {
                 symbolName: "text.badge.checkmark",
                 shortcut: KeyShortcut(
                     key: "f",
-                    modifiers: Int(NSEvent.ModifierFlags([.command, .shift]).rawValue)
+                    modifiers: Int(NSEvent.ModifierFlags([.command, .option]).rawValue)
                 ),
                 run: { [weak self] in self?.reformatFrontDocument() }
             )

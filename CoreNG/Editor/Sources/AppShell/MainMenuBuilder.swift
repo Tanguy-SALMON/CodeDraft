@@ -154,7 +154,7 @@ enum MainMenuBuilder {
         m.addItem(.separator())
 
         let palItem = NSMenuItem(title: "Command Palette…", action: #selector(AppDelegate.togglePalette(_:)), keyEquivalent: "p")
-        palItem.keyEquivalentModifierMask = [.command, .shift]
+        palItem.keyEquivalentModifierMask = [.command]
         palItem.target = del
         m.addItem(palItem)
         m.addItem(.separator())
@@ -162,7 +162,7 @@ enum MainMenuBuilder {
         return wrap("View", m)
     }
 
-    /// Favorites — pinned files (⌘⇧B to toggle the front document), listed live below.
+    /// Favorites — pinned files (⌘B to toggle the front document), listed live below.
     /// Same model as the legacy app's status-bar favorites (FavoritesStore).
     private static func favoritesMenu(_ del: AppDelegate) -> NSMenuItem {
         let m = NSMenu(title: "Favorites")

@@ -36,7 +36,7 @@ final class StatusItemController: NSObject {
         let m = NSMenu()
         m.addItem(mi("New Document", #selector(menuNew), "n"))
         m.addItem(mi("Open…", #selector(menuOpen), "o"))
-        m.addItem(mi("Open Command Palette", #selector(menuPalette), "p", [.command, .shift]))
+        m.addItem(mi("Open Command Palette", #selector(menuPalette), "p", [.command]))
 
         // Favorites — inline, no submenu
         let favURLs = coordinator.recents.favoriteURLs()
