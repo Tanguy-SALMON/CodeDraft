@@ -56,6 +56,7 @@ against the HostKit seams, and test scenarios.
 | [P25](P25-pin-on-top.md) | Pin on top | ❌ 2/5 — no floating-window code; ~40-line feature |
 | [P26](P26-menu-bar-favorites.md) | Menu-bar favorites | ✅ — present; dedupe two favorites stores |
 | [P27](P27-huge-files-performance.md) | Stays fluid on huge files | ✅ — mmap/piece-table + policy routing + chunked search |
+| [P29](P29-hex-image-preview.md) | Hex ⇄ picture live preview | ❌ 4/5 — contextual toolbar switcher + image decode over the hex view; edit bytes → glitch pixels |
 
 ## Roll-up
 - ✅ **Ported (9):** P03, P07, P08, P10, P15, P18, P22, P26, P27
