@@ -171,6 +171,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenuBuilder.build(delegate: self)  // refresh font checkmarks
     }
 
+    // MARK: — Theme actions (menu + palette share the same path)
+
+    @objc func applyTheme(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String,
+              let variant = ThemeStore.shared.variant(named: name) else { return }
+        appContext.theme.set(variant.theme)
+        UserDefaults.standard.set(name, forKey: "theme.current.name")
+        NSApp.mainMenu = MainMenuBuilder.build(delegate: self)   // refresh checkmarks
+    }
+
+    @objc func cycleTheme(_ sender: Any?) {
+        let variants = ThemeStore.shared.variants
+        guard !variants.isEmpty else { return }
+        let current = UserDefaults.standard.string(forKey: "theme.current.name") ?? ""
+        let idx = variants.firstIndex(where: { $0.name == current }) ?? -1
+        let next = variants[(idx + 1) % variants.count]
+        appContext.theme.set(next.theme)
+        UserDefaults.standard.set(next.name, forKey: "theme.current.name")
+        NSApp.mainMenu = MainMenuBuilder.build(delegate: self)
+    }
+
     private func applyAppearance(_ mode: String) {
         UserDefaults.standard.set(mode, forKey: kAppearancePref)
         switch mode {

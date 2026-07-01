@@ -35,6 +35,7 @@ public final class ThemesFeature: AppFeature {
                 run: { [weak self] in
                     app.theme.set(variant.theme)
                     self?.currentIndex = index
+                    UserDefaults.standard.set(variant.name, forKey: "theme.current.name")
                 }
             )
         }
@@ -50,7 +51,9 @@ public final class ThemesFeature: AppFeature {
                 let variants = self.store.variants
                 guard !variants.isEmpty else { return }
                 self.currentIndex = (self.currentIndex + 1) % variants.count
-                app.theme.set(variants[self.currentIndex].theme)
+                let v = variants[self.currentIndex]
+                app.theme.set(v.theme)
+                UserDefaults.standard.set(v.name, forKey: "theme.current.name")
             }
         )
 

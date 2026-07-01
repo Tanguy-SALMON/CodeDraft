@@ -1,4 +1,5 @@
 import AppKit
+import Features
 
 enum MainMenuBuilder {
     static func build(delegate: AppDelegate) -> NSMenu {
@@ -111,6 +112,39 @@ enum MainMenuBuilder {
         let appItem = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: "")
         appItem.submenu = appSub
         m.addItem(appItem)
+        m.addItem(.separator())
+
+        // Theme submenu — one item per variant, grouped by family with section headers.
+        let themeSub = NSMenu(title: "Theme")
+        let currentName = UserDefaults.standard.string(forKey: "theme.current.name") ?? ""
+        var lastFamily = ""
+        for variant in ThemeStore.shared.variants {
+            // Family = everything before " — " (e.g. "Black Magic Forest")
+            let family = variant.name.components(separatedBy: " — ").first ?? variant.name
+            if family != lastFamily {
+                if lastFamily != "" { themeSub.addItem(.separator()) }
+                let header = NSMenuItem(title: family, action: nil, keyEquivalent: "")
+                header.isEnabled = false
+                themeSub.addItem(header)
+                lastFamily = family
+            }
+            // Short label = variant after " — " (e.g. "Witch Hour")
+            let shortTitle = variant.name.components(separatedBy: " — ").last ?? variant.name
+            let it = NSMenuItem(title: shortTitle, action: #selector(AppDelegate.applyTheme(_:)), keyEquivalent: "")
+            it.target = del
+            it.representedObject = variant.name
+            it.indentationLevel = 1
+            it.state = (variant.name == currentName) ? .on : .off
+            themeSub.addItem(it)
+        }
+        themeSub.addItem(.separator())
+        let cycleIt = NSMenuItem(title: "Next Theme", action: #selector(AppDelegate.cycleTheme(_:)), keyEquivalent: "t")
+        cycleIt.keyEquivalentModifierMask = [.command, .control]
+        cycleIt.target = del
+        themeSub.addItem(cycleIt)
+        let themeItem = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
+        themeItem.submenu = themeSub
+        m.addItem(themeItem)
         m.addItem(.separator())
 
         let palItem = NSMenuItem(title: "Command Palette…", action: #selector(AppDelegate.togglePalette(_:)), keyEquivalent: "p")
