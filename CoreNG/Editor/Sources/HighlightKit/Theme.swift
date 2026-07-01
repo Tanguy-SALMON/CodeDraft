@@ -17,16 +17,28 @@ public struct Theme: Sendable, Equatable {
     public var colors: [HighlightToken: ThemeColor]
     public var background: ThemeColor?  // editor + window background
     public var accent: ThemeColor?      // control accent override
+    public var caret: ThemeColor?       // insertion-point (caret) colour
 
-    public init(colors: [HighlightToken: ThemeColor], background: ThemeColor? = nil, accent: ThemeColor? = nil) {
+    public init(colors: [HighlightToken: ThemeColor],
+                background: ThemeColor? = nil,
+                accent: ThemeColor? = nil,
+                caret: ThemeColor? = nil) {
         self.colors = colors
         self.background = background
         self.accent = accent
+        self.caret = caret
     }
 
     /// Look up the colour for a token; falls back to `.other`.
     public func color(for t: HighlightToken) -> ThemeColor {
         colors[t] ?? colors[.other] ?? ThemeColor(r: 0, g: 0, b: 0)
+    }
+
+    /// The insertion-point colour: an explicit `caret`, else the `accent`, else the (always
+    /// vivid) keyword colour — so the caret is guaranteed to be a vibrant, theme-derived hue
+    /// rather than the dull system default.
+    public var caretColor: ThemeColor {
+        caret ?? accent ?? color(for: .keyword)
     }
 
     // MARK: — Built-in themes
@@ -44,7 +56,7 @@ public struct Theme: Sendable, Equatable {
         .punctuation: ThemeColor(r: 0.20, g: 0.20, b: 0.20),   // near-black
         .constant:    ThemeColor(r: 0.40, g: 0.20, b: 0.60),   // violet
         .other:       ThemeColor(r: 0.00, g: 0.00, b: 0.00),   // black
-    ])
+    ], caret: ThemeColor(r: 0.04, g: 0.52, b: 1.00))           // vibrant blue (#0A84FF)
 
     /// A dark-background theme inspired by Xcode's default dark theme.
     public static let defaultDark: Theme = Theme(colors: [
@@ -59,5 +71,5 @@ public struct Theme: Sendable, Equatable {
         .punctuation: ThemeColor(r: 0.80, g: 0.80, b: 0.80),   // grey
         .constant:    ThemeColor(r: 0.78, g: 0.60, b: 0.99),   // lavender
         .other:       ThemeColor(r: 0.95, g: 0.95, b: 0.95),   // near-white
-    ])
+    ], caret: ThemeColor(r: 0.36, g: 0.91, b: 1.00))           // vibrant cyan (#5CE8FF)
 }

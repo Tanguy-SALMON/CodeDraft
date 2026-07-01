@@ -307,8 +307,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             if let accentThemeColor = currentTheme.accent {
                 let accentNSColor = NSColor(red: accentThemeColor.r, green: accentThemeColor.g, blue: accentThemeColor.b, alpha: accentThemeColor.a)
                 NSColor.setThemeAccentColor(accentNSColor)
-                sf.setCaretColor(accentNSColor)
             }
+            // The caret always uses the theme's vibrant caret colour (explicit caret, else
+            // accent, else the keyword hue) — never the dull system default.
+            let caretTC = currentTheme.caretColor
+            sf.setCaretColor(NSColor(red: caretTC.r, green: caretTC.g, blue: caretTC.b, alpha: caretTC.a))
 
             themeTask?.cancel()
             themeTask = Task { [weak self] in
@@ -327,8 +330,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                         if let accentThemeColor = newTheme.accent {
                             let accentNSColor = NSColor(red: accentThemeColor.r, green: accentThemeColor.g, blue: accentThemeColor.b, alpha: accentThemeColor.a)
                             NSColor.setThemeAccentColor(accentNSColor)
-                            sf.setCaretColor(accentNSColor)
                         }
+                        // Re-tint the caret to the new theme's vibrant caret colour.
+                        let caretTC = newTheme.caretColor
+                        sf.setCaretColor(NSColor(red: caretTC.r, green: caretTC.g, blue: caretTC.b, alpha: caretTC.a))
 
                         let dark = newTheme == .defaultDark
                         sf.setSyntax(language: self.currentLanguage, dark: dark)

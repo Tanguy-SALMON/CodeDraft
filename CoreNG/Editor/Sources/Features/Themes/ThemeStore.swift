@@ -188,7 +188,8 @@ private extension Theme {
         variable: ThemeColor,
         other: ThemeColor,
         background: ThemeColor? = nil,
-        accent: ThemeColor? = nil
+        accent: ThemeColor? = nil,
+        caret: ThemeColor? = nil
     ) -> Theme {
         Theme(colors: [
             .keyword:     keyword,
@@ -202,7 +203,7 @@ private extension Theme {
             .punctuation: other,
             .constant:    number,       // numbers and constants share the same role in cottheme
             .other:       other,
-        ], background: background, accent: accent)
+        ], background: background, accent: accent, caret: caret)
     }
 }
 
