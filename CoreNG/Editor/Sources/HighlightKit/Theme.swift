@@ -56,7 +56,7 @@ public struct Theme: Sendable, Equatable {
         .punctuation: ThemeColor(r: 0.20, g: 0.20, b: 0.20),   // near-black
         .constant:    ThemeColor(r: 0.40, g: 0.20, b: 0.60),   // violet
         .other:       ThemeColor(r: 0.00, g: 0.00, b: 0.00),   // black
-    ], caret: ThemeColor(r: 0.04, g: 0.52, b: 1.00))           // vibrant blue (#0A84FF)
+    ], caret: ThemeColor(r: 0.78, g: 0.12, b: 0.88))           // vibrant magenta-purple (#C71FE0)
 
     /// A dark-background theme inspired by Xcode's default dark theme.
     public static let defaultDark: Theme = Theme(colors: [

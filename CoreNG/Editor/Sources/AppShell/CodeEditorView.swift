@@ -119,6 +119,32 @@ final class LineNumberRulerView: NSRulerView {
 final class DropOpenTextView: NSTextView {
     var onDropFiles: (([URL]) -> Void)?
 
+    /// The theme's caret colour. Stored so we can re-assert it on focus: AppKit resets
+    /// `insertionPointColor` back to the system accent whenever the text view becomes first
+    /// responder, which is exactly what made the caret revert to blue.
+    var desiredCaretColor: NSColor? {
+        didSet { if let c = desiredCaretColor { insertionPointColor = c; needsDisplay = true } }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if let c = desiredCaretColor { insertionPointColor = c; needsDisplay = true }
+        return ok
+    }
+
+    /// ⌘ + scroll zooms the font of this (active) editor instead of scrolling.
+    var onCommandScroll: ((_ deltaY: CGFloat) -> Void)?
+
+    override func scrollWheel(with event: NSEvent) {
+        if event.modifierFlags.contains(.command) {
+            // Prefer the high-resolution trackpad delta; fall back to the mouse-wheel delta.
+            let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.deltaY
+            onCommandScroll?(dy)
+            return   // consume — don't scroll the document
+        }
+        super.scrollWheel(with: event)
+    }
+
     override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
         if pboard.name == .drag,
            let urls = pboard.readObjects(forClasses: [NSURL.self],
@@ -211,6 +237,8 @@ final class CodeEditorView: NSView {
 
         // Drop-to-open: a file dropped on the editor OPENS it (not insert-its-path).
         tv.onDropFiles = { [weak self] urls in self?.onDropFiles?(urls) }
+        // ⌘ + scroll → zoom this editor's font (scroll up = bigger, down = smaller).
+        tv.onCommandScroll = { [weak self] deltaY in self?.zoomFont(by: deltaY) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -296,6 +324,29 @@ final class CodeEditorView: NSView {
         scheduleHighlight()
     }
 
+    /// Accumulated ⌘-scroll delta; one font step per `zoomStepThreshold` of travel so a
+    /// trackpad's stream of small deltas doesn't rocket the size.
+    private var zoomAccum: CGFloat = 0
+    private static let zoomStepThreshold: CGFloat = 4
+    private static let minFontSize: CGFloat = 6
+    private static let maxFontSize: CGFloat = 96
+
+    /// Resize the active editor's font from a ⌘-scroll delta (up = larger, down = smaller).
+    private func zoomFont(by deltaY: CGFloat) {
+        guard deltaY != 0 else { return }
+        zoomAccum += deltaY
+        guard abs(zoomAccum) >= Self.zoomStepThreshold else { return }
+        let step: CGFloat = zoomAccum > 0 ? 1 : -1
+        zoomAccum = 0
+        let base = textView.font ?? EditorFontStore.current()
+        let newSize = min(Self.maxFontSize, max(Self.minFontSize, base.pointSize + step))
+        guard newSize != base.pointSize else { return }
+        applyEditorFont(NSFontManager.shared.convert(base, toSize: newSize))
+        // Persist so new windows inherit the chosen size (other open windows are left as-is —
+        // the zoom is scoped to the active editor, matching ⌘-scroll's per-window intent).
+        EditorFontStore.setSize(newSize)
+    }
+
     func applyEditorFont(_ font: NSFont) {
         textView.font = font
         textView.typingAttributes[.font] = font
@@ -312,8 +363,10 @@ final class CodeEditorView: NSView {
         applyHighlight()
     }
 
-    /// Tints the insertion-point (caret) to the active theme's vibrant accent.
+    /// Tints the insertion-point (caret) to the active theme's vibrant accent, and stores it so
+    /// it survives the first-responder resets AppKit would otherwise apply.
     func setCaretColor(_ color: NSColor) {
+        (textView as? DropOpenTextView)?.desiredCaretColor = color
         textView.insertionPointColor = color
         textView.needsDisplay = true
     }
