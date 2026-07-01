@@ -385,6 +385,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func runCurrentDocument(_ s: Any? = nil) { appContext.commands.command(id: "run.play")?.run() }
     /// Show/hide the minimap for the key window (⌃⌘M).
     @objc func toggleMinimap(_ s: Any? = nil) { appContext.commands.command(id: "minimap.toggle")?.run() }
+    /// Toggle Hex ⇄ Picture for the key window's image document (⌃⌘I).
+    @objc func togglePicture(_ s: Any? = nil) { appContext.commands.command(id: "hexImage.toggle")?.run() }
     /// Open the standard macOS Settings window (⌘,).
     @objc func showSettings(_ s: Any? = nil) { SettingsWindowController.shared.show() }
 

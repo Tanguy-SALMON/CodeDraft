@@ -91,6 +91,10 @@ enum MainMenuBuilder {
         minimap.keyEquivalentModifierMask = [.command, .control]
         minimap.target = del
         m.addItem(minimap)
+        let picture = NSMenuItem(title: "Show Picture / Hex", action: #selector(AppDelegate.togglePicture(_:)), keyEquivalent: "i")
+        picture.keyEquivalentModifierMask = [.command, .control]
+        picture.target = del
+        m.addItem(picture)
         m.addItem(.separator())
 
         // Quick one-shortcut dark-mode switcher (⌃⌘D)

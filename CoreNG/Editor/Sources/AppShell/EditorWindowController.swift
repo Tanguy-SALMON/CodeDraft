@@ -28,6 +28,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     private var watchTask: Task<Void, Never>?
     private var statusStrip: StatusStripView?
     private weak var pinToolbarItem: NSToolbarItem?
+    private weak var peekToolbarItem: NSToolbarItem?
     private var inlineBanner: InlineBannerView?
     private var policy: Policy?
 
@@ -491,6 +492,17 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
             // Editor trailing accessory seam: the minimap docks into this per-window slot.
             ctx.surfaces.editorTrailingContainer = { [weak minimapSlot] in minimapSlot }
+
+            // Editor-pane overlay seam: the P29 image preview mounts over the hex/text area here.
+            ctx.surfaces.editorPaneOverlay = { [weak centerContainer] in centerContainer }
+
+            // Contextual image-toggle seam: the image feature asks us to show/hide the toolbar
+            // switcher. Reset it to hidden now so an in-place navigator switch to a non-image
+            // document drops a stale switcher; the feature re-adds it if this doc is an image.
+            ctx.surfaces.setImageToggle = { [weak self] available, showingImage in
+                self?.setImageToggleAvailable(available, showingImage: showingImage)
+            }
+            setImageToggleAvailable(false, showingImage: false)
 
             // Wire scroll seam so features (Minimap, etc.) can track and drive scrolling.
             // ctx is a struct; capture ctx.surfaces (WindowSurfaces class) weakly instead.
@@ -961,6 +973,7 @@ extension EditorWindowController: NSToolbarDelegate {
     private static let tbAppearance = NSToolbarItem.Identifier("appearance")
     private static let tbPalette = NSToolbarItem.Identifier("palette")
     private static let tbLeft = NSToolbarItem.Identifier("toggleLeft")
+    private static let tbPeek = NSToolbarItem.Identifier("peek")
 
     func setupToolbar(_ w: NSWindow) {
         let tb = NSToolbar(identifier: "EditorToolbarV4")  // bumped so new items (logo, pin, run) appear in saved layouts
@@ -977,7 +990,7 @@ extension EditorWindowController: NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, Self.tbFind, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
+        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, Self.tbFind, Self.tbPeek, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -992,6 +1005,7 @@ extension EditorWindowController: NSToolbarDelegate {
         case Self.tbSave:       return tbItem(id, "Save", "square.and.arrow.down", self, #selector(saveCurrentDocument))
         case Self.tbRun:        return tbItem(id, "Run", "play.fill", app, #selector(AppDelegate.runCurrentDocument(_:)))
         case Self.tbFind:       return tbItem(id, "Find", "magnifyingglass", self, #selector(showFindBar(_:)))
+        case Self.tbPeek:       return peekItem(id)
         case Self.tbAppearance: return tbItem(id, "Toggle Appearance", "circle.lefthalf.filled", app, #selector(AppDelegate.toggleDarkMode(_:)))
         case Self.tbPalette:    return tbItem(id, "Command Palette", "command", app, #selector(AppDelegate.togglePalette(_:)))
         default:                return nil
@@ -1059,6 +1073,53 @@ extension EditorWindowController: NSToolbarDelegate {
 
     @objc func showFindBar(_ sender: Any?) {
         surface?.performFind()
+    }
+
+    // MARK: - Contextual image switcher (P29)
+
+    /// The Hex ⇄ Picture switcher — a stateful toolbar button that only exists while an image
+    /// document is open. Its glyph reflects the current mode; clicking runs `hexImage.toggle`.
+    private func peekItem(_ id: NSToolbarItem.Identifier) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = "Show Picture"
+        item.paletteLabel = "Show Picture / Hex"
+        item.toolTip = "Show Picture"
+        item.image = NSImage(systemSymbolName: "photo", accessibilityDescription: "Show Picture")
+        item.target = self
+        item.action = #selector(togglePeek(_:))
+        item.isBordered = true
+        peekToolbarItem = item
+        return item
+    }
+
+    @objc func togglePeek(_ sender: Any?) {
+        AppDelegate.shared?.appContext.commands.command(id: "hexImage.toggle")?.run()
+    }
+
+    /// Show/hide the contextual switcher and set its glyph. Called via the `setImageToggle` seam
+    /// by the image feature: `available` gates presence, `showingImage` picks hex-vs-picture glyph.
+    func setImageToggleAvailable(_ available: Bool, showingImage: Bool) {
+        guard let tb = window?.toolbar else { return }
+        let present = tb.items.contains { $0.itemIdentifier == Self.tbPeek }
+        if available {
+            if !present {
+                let idx = tb.items.firstIndex { $0.itemIdentifier == Self.tbPin }
+                    ?? tb.items.firstIndex { $0.itemIdentifier == Self.tbAppearance }
+                    ?? tb.items.count
+                tb.insertItem(withItemIdentifier: Self.tbPeek, at: idx)
+            }
+            updatePeekGlyph(showingImage: showingImage)
+        } else if present, let idx = tb.items.firstIndex(where: { $0.itemIdentifier == Self.tbPeek }) {
+            tb.removeItem(at: idx)
+        }
+    }
+
+    private func updatePeekGlyph(showingImage: Bool) {
+        let symbol = showingImage ? "chevron.left.forwardslash.chevron.right" : "photo"
+        let tip = showingImage ? "Show Hex" : "Show Picture"
+        peekToolbarItem?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)
+        peekToolbarItem?.toolTip = tip
+        peekToolbarItem?.label = tip
     }
 }
 

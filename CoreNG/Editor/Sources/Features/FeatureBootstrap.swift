@@ -80,6 +80,7 @@ public extension AppFeature {
             FindResultsFeature(),
             MinimapFeature(),
             EditorGridFeature(),
+            HexImageFeature(),
         ]
     }
 

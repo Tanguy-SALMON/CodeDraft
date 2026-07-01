@@ -43,6 +43,16 @@ public final class WindowSurfaces {
     // sits *beside* the text and narrows it, rather than floating over the rightmost columns.
     public var editorTrailingContainer: (() -> NSView?)?
 
+    // Editor-pane overlay: AppShell returns the editor pane's container view (covers the hex/text
+    // area, not the toolbar or sidebar). Full-pane overlays like the P29 image preview mount here,
+    // pinned to its bounds, and toggle visibility to reveal/hide the hex underneath.
+    public var editorPaneOverlay: (() -> NSView?)?
+
+    // Contextual image toggle (P29): a feature calls this to ask AppShell to show/hide a toolbar
+    // switcher for the current image document. (available, showingImage) — available=false removes
+    // it. The switcher runs the `hexImage.toggle` command; showingImage picks the glyph/tooltip.
+    public var setImageToggle: ((_ available: Bool, _ showingImage: Bool) -> Void)?
+
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.
     // Parameters: (sfSymbolName, message). Error tinting is not exposed here — features

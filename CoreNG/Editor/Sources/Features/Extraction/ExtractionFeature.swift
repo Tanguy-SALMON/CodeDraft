@@ -153,7 +153,29 @@ private struct ExtractionInterceptor: OpenInterceptor {
             }
         }
 
-        // 3. Other binary files → hex dump fallback.
+        // 3a. Images → open *natively* as a raw-byte hex view (the ScanEngine `.hex` viewport
+        //     over the full file). Returning nil lets the normal open pipeline route the image to
+        //     the hex viewport, so its real bytes live in `ctx.buffer` — editable and decodable.
+        //     The P29 Hex⇄Picture feature decodes those bytes into a live preview and re-renders
+        //     on edit. (Previously images were dumped as the first 4096 bytes to a temp .txt,
+        //     which truncated the file and made a real/reactive preview impossible.)
+        if kind == .image { return nil }
+
+        // 3b. Other known binary media (audio/video/executable/database) → readable info + hex
+        //     dump. Route by the classified kind so these never fall through to a text decode
+        //     (a .ico would otherwise "decode" as UTF-16 garbage and open as mojibake).
+        switch kind {
+        case .audio, .video, .executable, .database:
+            let text = BinaryProbe.readableFallback(url: url)
+            return writeTemp(content: text,
+                             name: baseName(url) + "-binary",
+                             ext: "txt",
+                             displayName: url.lastPathComponent)
+        default:
+            break
+        }
+
+        // 4. Any other binary file → hex dump fallback.
         if BinaryProbe.isBinary(url) {
             let text = BinaryProbe.readableFallback(url: url)
             return writeTemp(content: text,
