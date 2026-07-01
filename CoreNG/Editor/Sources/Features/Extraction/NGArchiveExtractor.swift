@@ -91,7 +91,17 @@ public struct NGArchiveExtractor: Sendable {
 
         guard extractOK else {
             return .failure(note: writeNote(
-                "Extraction failed for \(url.lastPathComponent). The format may be unsupported.",
+                """
+                Extraction failed for \(url.lastPathComponent).
+
+                Diagnostics (what the app could actually see):
+                \(Self.diagnose(url))
+
+                If "open error" mentions permission, macOS is blocking the app from reading this
+                cloud folder (~/Library/CloudStorage). Grant CodeDraft access under System Settings
+                ▸ Privacy & Security ▸ Files and Folders (or Full Disk Access), or move/copy the
+                archive to a local folder (e.g. ~/Downloads) and open it there.
+                """,
                 for: url))
         }
 
@@ -434,6 +444,34 @@ public struct NGArchiveExtractor: Sendable {
                 cont.resume(returning: ok)
             }
         }
+    }
+
+    /// A read-access probe used in the failure note — tells us whether the app could even open
+    /// the file (distinguishes a TCC/cloud-permission denial from a real decompressor error).
+    private static func diagnose(_ url: URL) -> String {
+        let fm = FileManager.default
+        var lines: [String] = []
+        lines.append("exists: \(fm.fileExists(atPath: url.path))")
+        lines.append("isReadable(access): \(fm.isReadableFile(atPath: url.path))")
+        if let attrs = try? fm.attributesOfItem(atPath: url.path) {
+            lines.append("size: \((attrs[.size] as? Int) ?? -1) bytes")
+        } else {
+            lines.append("stat error: \(String(cString: strerror(errno)))")
+        }
+        do {
+            let fh = try FileHandle(forReadingFrom: url)
+            defer { try? fh.close() }
+            let d = (try? fh.read(upToCount: 4)) ?? Data()
+            lines.append("first bytes: \(d.map { String(format: "%02X", $0) }.joined(separator: " ")) "
+                + "(1F 8B = valid gzip)")
+        } catch {
+            lines.append("open error: \(error.localizedDescription)")
+        }
+        if let v = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]) {
+            lines.append("cloud item: \(v.isUbiquitousItem ?? false), "
+                + "download status: \(v.ubiquitousItemDownloadingStatus?.rawValue ?? "n/a")")
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// Best-effort: fault a cloud placeholder fully onto disk before extraction.

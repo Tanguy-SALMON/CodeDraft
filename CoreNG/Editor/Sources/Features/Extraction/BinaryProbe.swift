@@ -52,7 +52,12 @@ public enum BinaryProbe {
         if let _ = String(data: data, encoding: .utf8) {
             return binaryByteRatio(data) > 0.15
         }
-        if let _ = String(data: data, encoding: .utf16) { return false }
+        // UTF-16 only counts as *text* when it carries a BOM. Without one, virtually any binary
+        // (e.g. a .ico) "decodes" as UTF-16 garbage and would masquerade as openable text.
+        let head = Array(data.prefix(2))
+        let hasUTF16BOM = head.count == 2 &&
+            ((head[0] == 0xFF && head[1] == 0xFE) || (head[0] == 0xFE && head[1] == 0xFF))
+        if hasUTF16BOM, String(data: data, encoding: .utf16) != nil { return false }
         return true
     }
 

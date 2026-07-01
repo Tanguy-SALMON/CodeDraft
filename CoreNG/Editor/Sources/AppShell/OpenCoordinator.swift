@@ -49,15 +49,16 @@ final class OpenCoordinator {
             present(ex)
             return
         }
-        let wc: EditorWindowController
-        if let focus {
-            wc = EditorWindowController.forFile(url: focus, coordinator: self)
-        } else {
-            wc = EditorWindowController.empty(coordinator: self)
-        }
+        // Always start empty + show the folder, then route the focus file through the SAME
+        // open pipeline a navigator click uses — so a PDF/office/binary focus is extracted
+        // (textutil, hex, …) instead of dumped raw into the editor as encoded gibberish.
+        let wc = EditorWindowController.empty(coordinator: self)
         adopt(wc)
         present(wc)
         wc.showNavigator(root: folderURL)   // stashed + applied once buildUI runs
+        if let focus {
+            wc.openFromNavigator(focus)     // interceptors apply (office/archive/binary)
+        }
         recents.record(folderURL)
         NotificationCenter.default.post(
             name: .ngArchiveExtracted, object: nil, userInfo: ["folderName": displayName])
