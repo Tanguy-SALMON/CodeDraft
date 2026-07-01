@@ -142,8 +142,10 @@ private struct ExtractionInterceptor: OpenInterceptor {
             let result = await NGArchiveExtractor().extract(url, kind: kind)
             await MainActor.run { ExtractionHUD.shared.hide() }
             switch result {
-            case .success(_, let focusFile):
-                return .openText(focusFile)
+            case .success(let folder, let focusFile):
+                // Show the extracted archive as a browsable folder tree in the sidebar,
+                // with the best entry file focused in the editor.
+                return .openFolder(folder, focus: focusFile, displayName: url.lastPathComponent)
             case .failure(let note):
                 return .openTransformed(temp: note,
                                         displayName: url.lastPathComponent + " (extraction failed)",

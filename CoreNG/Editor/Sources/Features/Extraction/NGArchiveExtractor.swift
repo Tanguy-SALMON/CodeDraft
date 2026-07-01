@@ -3,8 +3,10 @@ import Foundation
 // MARK: - NGExtractionResult
 
 public enum NGExtractionResult: Sendable {
-    /// Extraction succeeded. `folder` is the `.extracted/` dir; `focusFile` is the best file to open.
-    case success(folder: URL, focusFile: URL)
+    /// Extraction succeeded. `folder` is the `.extracted/` dir; `focusFile` is the best file
+    /// to open in the editor, or `nil` when no single file stands out (the folder tree is
+    /// still shown in the navigator so the user can browse it).
+    case success(folder: URL, focusFile: URL?)
     /// Extraction failed. `note` is a temp `.txt` file describing the error.
     case failure(note: URL)
 }
@@ -181,11 +183,17 @@ public struct NGArchiveExtractor: Sendable {
     // MARK: - Focus file selection (10-priority chain)
 
     private func pickResult(in folder: URL, fallbackURL: URL) -> NGExtractionResult {
-        if let focus = pickFocusFile(in: folder) {
+        // Best-effort focus file for the editor (may be nil for e.g. a nested project zip).
+        let focus = pickFocusFile(in: folder)
+        // Succeed whenever extraction produced anything to browse — the navigator shows the
+        // folder tree even when no single "focus" file stands out.
+        let items = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        if !items.isEmpty {
             return .success(folder: folder, focusFile: focus)
         }
         return .failure(note: writeNote(
-            "No readable file found in \(fallbackURL.lastPathComponent).", for: fallbackURL))
+            "Nothing could be extracted from \(fallbackURL.lastPathComponent).", for: fallbackURL))
     }
 
     public func pickFocusFile(in folder: URL) -> URL? {
