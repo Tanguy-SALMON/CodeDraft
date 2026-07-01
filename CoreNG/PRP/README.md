@@ -30,7 +30,7 @@ against the HostKit seams, and test scenarios.
 | [P11](P11-find-replace.md) | Find & replace | 🟡 4/5 — **gated by unwired DecorationStore**; no ⌘G/case-preserve/history UI; FindResults orphaned |
 | [P12](P12-syntax-highlighting.md) | Syntax highlighting | 🟡 5/5 — only 5 hand-lexers vs promised 16; no dotfile/shebang detection |
 | [P13](P13-reformat-code.md) | Reformat code | 🟡 2/5 — spine solid; ~6 formatters + syntax routing missing |
-| [P14](P14-minimap.md) | Minimap | 🟡 3/5 — ticks not glyphs; drag-scroll is a no-op |
+| [P14](P14-minimap.md) | Minimap | 🟡 2/5 — scroll/drag/eligibility/persistence/outline-labels done; blocks are flat-color per-line bars, not per-token syntax-colored text |
 | [P15](P15-editor-grid.md) | Editor grid | ✅ 1/5 — works; cells not square, no theme tint/persistence |
 
 ## AI assistant
@@ -64,7 +64,7 @@ against the HostKit seams, and test scenarios.
 - ❌ **Missing (5):** P02, P09, P21, P23, P25
 
 ## Cross-cutting keystones (unblock several PRPs at once)
-1. **Wire `DecorationStore` → live `DocumentView`** (`decorationSource` + `DecorationClickRecognizer`) — unblocks P11, P14, P17.
+1. **Wire `DecorationStore` → live `DocumentView`** (`decorationSource` + `DecorationClickRecognizer`) — unblocks P11, P17. (P14's scroll binding shipped directly via `WindowSurfaces` seams, bypassing this keystone.)
 2. **Chat edit reconcile** — on `.done`, re-read disk and `applyEdit(provenance:.ai, emittingTo: ctx.changes)` — unblocks P16 + P17.
 3. **`OpenOutcome.openFolder` + file-swap-in-window** — unblocks P02, P20, P21.
 </content>
