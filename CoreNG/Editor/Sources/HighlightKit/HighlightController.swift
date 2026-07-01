@@ -72,7 +72,7 @@ public final class HighlightController: @unchecked Sendable {
             }
         }
 
-        await engine.highlight(visible: visible)
+        await engine.highlight(visible: visible, fullScan: mode == .full)
     }
 
     /// Notify the engine of a byte-level edit and re-highlight.
@@ -94,8 +94,9 @@ public final class HighlightController: @unchecked Sendable {
     /// Called when the user scrolls so the visible range changes.
     public func scrolled(visible: Range<Int>) async {
         guard mode == .visibleOnly else { return }
-        // In visibleOnly mode we re-emit cached spans for the new visible region.
-        await engine.reemitCached(visible: visible)
+        // Lex any part of the newly-visible range not covered yet (see `highlight(fullScan:)` —
+        // `.visibleOnly` never gets a full-document pass, so this is how new regions light up).
+        await engine.reemitCached(visible: visible, lexingGaps: true)
     }
 
     // MARK: — Mode / Theme seams (PRP-10)

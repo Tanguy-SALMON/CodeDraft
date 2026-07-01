@@ -167,4 +167,46 @@ final class HighlightEngineIntegrationTests: XCTestCase {
         XCTAssertFalse(got.isEmpty, "expected highlight spans for a swift file")
         XCTAssertTrue(got.contains { $0.token == .keyword }, "expected a keyword span")
     }
+
+    /// `.visibleOnly` (5–50 MB tier) must never trigger a full-document tokenize — that pass can
+    /// take the better part of a minute on a large file, flooding color in long after the user has
+    /// moved on. It must still light up newly-scrolled-to regions on demand (lazy gap-lexing),
+    /// not just the initial viewport.
+    func testVisibleOnlyModeSkipsFullScanButLexesOnScroll() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("Big.swift")
+
+        let filler = String(repeating: "let a = 1\n", count: 2000)
+        let marker = "class FarAway {}\n"
+        let content = filler + marker
+        try Data(content.utf8).write(to: url)
+
+        let buffer = try DocumentBuffer(url: url)
+        let lang = Language.all.first { $0.id == .swift }!
+        let controller = try await HighlightController(language: lang, buffer: buffer, theme: .defaultLight)
+        controller.setMode(.visibleOnly)   // force the tier under test regardless of this file's size
+
+        let sink = await CollectingSink()
+        await controller.start(sink: sink, visible: 0..<50)
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        let markerOffset = content.utf8.count - marker.utf8.count
+        let afterStart = await MainActor.run { sink.spans }
+        XCTAssertFalse(afterStart.isEmpty, "expected spans for the initial visible range")
+        XCTAssertFalse(
+            afterStart.contains { $0.range.overlaps(markerOffset ..< content.utf8.count) },
+            "visibleOnly must not full-scan: the far 'class' marker should not be lexed yet")
+
+        // Scroll to the far region — visibleOnly must lex it on demand, not leave it dark forever.
+        await controller.scrolled(visible: (markerOffset - 5) ..< content.utf8.count)
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        let afterScroll = await MainActor.run { sink.spans }
+        XCTAssertTrue(
+            afterScroll.contains { $0.token == .keyword && $0.range.overlaps(markerOffset ..< content.utf8.count) },
+            "expected the far 'class' keyword to be lexed after scrolling there")
+    }
 }

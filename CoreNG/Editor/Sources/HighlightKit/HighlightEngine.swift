@@ -38,8 +38,14 @@ public actor HighlightEngine {
 
     // MARK: — Full highlight
 
-    /// Tokenise visible bytes first, emit, then backfill the rest in one shot.
-    public func highlight(visible: Range<Int>) async {
+    /// Tokenise visible bytes first, emit, then — only in `.full` mode — backfill the rest in
+    /// one shot. `fullScan: false` (the `.visibleOnly` tier, 5–50 MB) stops after the visible
+    /// range: a single-pass full-document tokenize is "fast enough for ≤ 5 MB files" (as sized
+    /// for `.full`) but on a 5–50 MB document it can take the better part of a minute, during
+    /// which the caller has already moved on — the color then floods in long after the fact.
+    /// Skipping it there means those documents simply don't get a background full-file pass,
+    /// matching `.visibleOnly`'s name: colored as you scroll, never a delayed surprise flood.
+    public func highlight(visible: Range<Int>, fullScan: Bool = true) async {
         guard !cachedBytes.isEmpty else {
             emit.yield([])
             return
@@ -49,9 +55,12 @@ public actor HighlightEngine {
         // 1. Tokenise the visible region
         let safeVisible = clamp(visible, to: 0 ..< total)
         let visibleSpans = lexer.tokenizeRange(cachedBytes, range: safeVisible)
+        cachedSpans = visibleSpans
         emit.yield(visibleSpans)
 
-        // 2. Full tokenisation in one pass (fast enough for ≤ 5 MB files)
+        guard fullScan else { return }
+
+        // 2. Full tokenisation in one pass (fast enough for ≤ 5 MB files — `.full` mode only)
         let all = lexer.tokenize(cachedBytes)
         cachedSpans = all
         emit.yield(all)
@@ -125,15 +134,32 @@ public actor HighlightEngine {
         emit.yield(visibleSpans)
     }
 
-    // MARK: — Theme switch (no re-lex)
+    // MARK: — Theme switch / scroll re-emit
 
-    /// Re-emit the cached spans for the visible range without re-lexing.
-    /// Called when only the theme has changed.
-    public func reemitCached(visible: Range<Int>) async {
-        guard !cachedSpans.isEmpty else { emit.yield([]); return }
+    /// Re-emit spans covering `visible`. With `lexingGaps: true` (the scroll-driven path for
+    /// `.visibleOnly` documents), any part of `visible` not yet lexed is tokenized on demand and
+    /// merged into the cache first — this is what lets a `.visibleOnly` document light up as you
+    /// scroll without `highlight(visible:fullScan:)` ever paying for a full-document pass.
+    /// Theme switches pass `lexingGaps: false` (the default): re-color only what's already
+    /// cached — nothing new to lex on a theme change, so there is nothing to show until the user
+    /// actually scrolls to an unlexed region.
+    public func reemitCached(visible: Range<Int>, lexingGaps: Bool = false) async {
         let total = cachedBytes.count
         guard total > 0 else { emit.yield([]); return }
         let safeVisible = clamp(visible, to: 0 ..< total)
+
+        if lexingGaps, !safeVisible.isEmpty {
+            let covered = cachedSpans.map(\.range)
+            let gaps = Self.subtract(safeVisible, covering: covered)
+            if !gaps.isEmpty {
+                for gap in gaps {
+                    cachedSpans.append(contentsOf: lexer.tokenizeRange(cachedBytes, range: gap))
+                }
+                cachedSpans.sort { $0.range.lowerBound < $1.range.lowerBound }
+            }
+        }
+
+        guard !cachedSpans.isEmpty else { emit.yield([]); return }
         let visibleSpans = cachedSpans.filter { $0.range.overlaps(safeVisible) }
         emit.yield(visibleSpans)
     }
@@ -144,5 +170,28 @@ public actor HighlightEngine {
         let lo = max(range.lowerBound, bounds.lowerBound)
         let hi = min(range.upperBound, bounds.upperBound)
         return lo < hi ? lo ..< hi : bounds.lowerBound ..< bounds.lowerBound
+    }
+
+    /// The portions of `range` not covered by any range in `covering` (may be unsorted /
+    /// overlapping). Used to find which bytes of a newly-visible region still need lexing.
+    private static func subtract(_ range: Range<Int>, covering: [Range<Int>]) -> [Range<Int>] {
+        guard !range.isEmpty else { return [] }
+        let relevant = covering
+            .map { r -> Range<Int> in
+                let lo = max(r.lowerBound, range.lowerBound)
+                let hi = min(r.upperBound, range.upperBound)
+                return lo < hi ? lo ..< hi : range.lowerBound ..< range.lowerBound
+            }
+            .filter { !$0.isEmpty }
+            .sorted { $0.lowerBound < $1.lowerBound }
+
+        var gaps: [Range<Int>] = []
+        var cursor = range.lowerBound
+        for r in relevant {
+            if r.lowerBound > cursor { gaps.append(cursor ..< r.lowerBound) }
+            cursor = max(cursor, r.upperBound)
+        }
+        if cursor < range.upperBound { gaps.append(cursor ..< range.upperBound) }
+        return gaps
     }
 }
