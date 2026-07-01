@@ -109,6 +109,45 @@ and the Dock shows a blank square.
 
 ---
 
+## Per-window timing metrics in the status bar
+
+**Current problem:** the bottom status strip shows the same launch time for every open
+window — it reads the app-level clock, not the per-document open time. Opening a second
+file shows the same timestamp as the first window.
+
+**Target behaviour:** each window tracks its own stopwatch, and the status bar shows
+real per-document timings. The strip should surface metrics that give the user genuine
+signal about editor performance:
+
+| Metric | Trigger | Display |
+|--------|---------|---------|
+| **Open** | file loaded and first render complete | `Opened in 0.34 s` |
+| **Save** | `⌘S` write-to-disk completes | `Saved in 12 ms` |
+| **Reformat** | reformat command finishes | `Reformatted in 0.8 s` |
+| **Paste / large insert** | paste of > ~500 chars | `Pasted 2 400 chars in 4 ms` |
+| **Find / replace-all** | replace-all completes | `Replaced 47 occurrences in 6 ms` |
+| **Extraction** | archive or office extraction done | `Extracted in 1.2 s` |
+
+**Display rules:**
+- Only the most recent metric is shown; it fades out after **4 s** (spring fade, 0.3 s).
+- Tapping the metric area opens a lightweight **Timing log** popover listing the last
+  ~20 ops for the current document (op name, duration, timestamp).
+- Metrics that take < 5 ms are suppressed (noise).
+- All measurements use `clock_gettime(CLOCK_MONOTONIC_RAW)` or `CFAbsoluteTimeGetCurrent`
+  — wall-clock milliseconds, not CPU time.
+
+**Where to wire:**
+- `HostKit/Surfaces.swift` — add `reportTiming(label: String, duration: TimeInterval)` to
+  `WindowSurfaces`; AppShell fills it by forwarding to the `StatusStripView`.
+- `AppShell/StatusStripView.swift` — add a `timingLabel` slot to the right side of the
+  strip; animate in/out via `NSAnimationContext` or SwiftUI `.transition(.opacity)`.
+- Each feature calls `ctx.surfaces.reportTiming?("Save", duration)` at the end of its
+  timed operation — zero extra threading required.
+- **Open time** is special: start the clock in `OpenCoordinator.open(url:)` before routing,
+  stop it in `EditorWindowController` after `surface.focus()` returns.
+
+---
+
 ## (Deferred) Viewport-mode text render quality
 
 The `ViewportSurface` (RenderKit's `DocumentRenderView`) uses CoreText for line layout but
