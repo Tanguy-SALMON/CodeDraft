@@ -12,6 +12,16 @@ final class ViewportSurface: EditingSurface {
     private let lec: LiveEditController
     private let buf: DocumentBuffer
 
+    // Syntax coloring for the huge-file tier. The whole file is never lexed — only the
+    // bytes currently on screen are, on the `onVisibleRangeChanged` seam RenderKit exposes
+    // for exactly this. Cheap: a viewport is a few hundred lines / tens of KB at most.
+    private var language: Language?
+    private var theme: Theme
+    private var highlightTask: Task<Void, Never>?
+    private var lastVisibleRange: Range<Int>?
+    /// Skip lexing pathologically large visible ranges (e.g. one enormous minified line).
+    private static let maxHighlightBytes = 2_000_000
+
     var onSelectionChange: ((Int, Int) -> Void)? {
         didSet { lec.onSelectionChange = onSelectionChange }
     }
@@ -28,6 +38,9 @@ final class ViewportSurface: EditingSurface {
         self.render = rv
         self.lec = ctrl
         self.buf = buffer
+        self.language = language
+        self.theme = theme
+        wireVisibleHighlighting()
     }
 
     var view: NSView { render }
@@ -36,7 +49,56 @@ final class ViewportSurface: EditingSurface {
     var scrollView: NSScrollView { render.scrollView }
 
     func setSyntax(language: Language?, dark: Bool) {
-        render.applyTheme(dark ? .defaultDark : .defaultLight)
+        self.language = language
+        self.theme = dark ? .defaultDark : .defaultLight
+        render.applyTheme(self.theme)                 // recolor existing visible spans instantly
+        if let range = lastVisibleRange {             // re-lex the visible region under the new language
+            scheduleHighlight(range)
+        }
+    }
+
+    // MARK: - Visible-region syntax highlighting
+
+    /// Recolor only the on-screen bytes whenever the laid-out visible range changes.
+    private func wireVisibleHighlighting() {
+        guard let dv = render.scrollView.documentView as? DocumentView else { return }
+        dv.onVisibleRangeChanged = { [weak self] range in
+            self?.lastVisibleRange = range
+            self?.scheduleHighlight(range)
+        }
+    }
+
+    /// Lex `docByteRange` (document byte coordinates) off-main and apply the resulting spans.
+    /// A short debounce coalesces bursts of scroll callbacks into a single lex.
+    private func scheduleHighlight(_ docByteRange: Range<Int>) {
+        guard let language, !docByteRange.isEmpty,
+              docByteRange.count <= Self.maxHighlightBytes,
+              let dv = render.scrollView.documentView as? DocumentView else { return }
+
+        highlightTask?.cancel()
+        let buffer = buf
+        let lang = language
+        let lo = docByteRange.lowerBound
+
+        highlightTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(30))
+            guard !Task.isCancelled, let self else { return }
+            guard let text = try? await buffer.readString(byteRange: docByteRange) else { return }
+            guard !Task.isCancelled else { return }
+
+            // Tokenise the visible slice on a background task, then shift spans from the
+            // slice's local (0-based) coordinates back into document coordinates.
+            let spans: [HighlightSpan] = await Task.detached(priority: .userInitiated) {
+                let bytes = Array(text.utf8)
+                return makeHighlighter(for: lang).tokenize(bytes).map {
+                    HighlightSpan(range: ($0.range.lowerBound + lo)..<($0.range.upperBound + lo),
+                                  token: $0.token)
+                }
+            }.value
+
+            guard !Task.isCancelled else { return }
+            dv.apply(spans: spans, theme: self.theme)
+        }
     }
 
     // Viewport caret is drawn by RenderKit (CaretLayer); theming it is a separate
