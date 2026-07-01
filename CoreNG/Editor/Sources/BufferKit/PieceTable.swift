@@ -210,15 +210,59 @@ struct PieceTable {
     }
 
     func readRange(_ range: Range<Int>) -> [UInt8] {
-        tree.readRange(range, bytesOf: { self.bytesOf($0) })
+        tree.readRange(range, subBytes: { piece, local in
+            let lo = piece.start + local.lowerBound
+            let hi = piece.start + local.upperBound
+            switch piece.source {
+            case .original: return original.bytes(in: lo ..< hi)
+            case .add:      return add.bytes(in: lo ..< hi)
+            }
+        })
+    }
+
+    /// Build the original backing's sparse line index (one `memchr` pass). Idempotent.
+    mutating func buildOriginalIndex() {
+        original.buildLineIndex()
     }
 
     func byteOffset(ofLine line: Int) -> Int {
-        tree.byteOffset(ofLine: line, bytesOf: { self.bytesOf($0) })
+        tree.byteOffset(ofLine: line, localOffsetAfterNewline: { self.localOffsetAfterNewline($0, $1) })
     }
 
     func newlinesBefore(byteOffset: Int) -> Int {
-        tree.newlinesBefore(byteOffset: byteOffset, bytesOf: { self.bytesOf($0) })
+        tree.newlinesBefore(byteOffset: byteOffset, newlinesInPrefix: { self.newlinesInPrefix($0, $1) })
+    }
+
+    /// Byte offset *within* `piece` just after its `k`-th newline (1-based), or `piece.length`
+    /// when the piece holds fewer than `k` newlines. Original pieces resolve this through the
+    /// backing's sparse index + bounded scan — never a whole-piece copy.
+    private func localOffsetAfterNewline(_ piece: Piece, _ k: Int) -> Int {
+        guard k > 0 else { return 0 }
+        switch piece.source {
+        case .original:
+            // The k-th newline within this piece is the (before + k)-th newline of the whole file,
+            // whose following line start we look up globally, then map back into piece coordinates.
+            let before = original.newlines(before: piece.start)
+            let global = original.offset(ofLine: before + k)
+            return min(max(global - piece.start, 0), piece.length)
+        case .add:
+            let bytes = add.bytes(in: piece.start ..< piece.start + piece.length)
+            var found = 0
+            for (i, b) in bytes.enumerated() where b == 0x0A {
+                found += 1
+                if found == k { return i + 1 }
+            }
+            return piece.length
+        }
+    }
+
+    /// Newlines in the first `len` bytes of `piece`. Bounded `memchr` for original pieces.
+    private func newlinesInPrefix(_ piece: Piece, _ len: Int) -> Int {
+        guard len > 0 else { return 0 }
+        switch piece.source {
+        case .original: return original.newlineCount(in: piece.start ..< piece.start + len)
+        case .add:      return add.newlineCount(in: piece.start ..< piece.start + len)
+        }
     }
 
     func lineColumn(atByteOffset offset: Int) -> LineColumn {

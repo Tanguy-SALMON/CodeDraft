@@ -135,7 +135,12 @@ struct PieceTree {
     }
 
     // Returns byte offset where the given 0-based line number starts.
-    func byteOffset(ofLine line: Int, bytesOf: (Piece) -> [UInt8]) -> Int {
+    //
+    // Navigation uses only the per-subtree newline/byte counts (O(log n)); the intra-piece step
+    // is delegated to `localOffsetAfterNewline(piece, k)` — the byte offset *within* `piece` just
+    // after its `k`-th newline (or `piece.length`). For original pieces the caller resolves this
+    // via a sparse index + bounded `memchr` scan, so no piece is ever fully materialised.
+    func byteOffset(ofLine line: Int, localOffsetAfterNewline: (Piece, Int) -> Int) -> Int {
         guard line > 0 else { return 0 }
         var node = root
         var remaining = line
@@ -149,17 +154,7 @@ struct PieceTree {
                 remaining -= leftNL
                 bytesSoFar += leftBytes
                 if remaining <= n.piece.newlineCount {
-                    let bytes = bytesOf(n.piece)
-                    var found = 0
-                    for (i, b) in bytes.enumerated() {
-                        if b == 0x0A {
-                            found += 1
-                            if found == remaining {
-                                return bytesSoFar + i + 1
-                            }
-                        }
-                    }
-                    return bytesSoFar + n.piece.length
+                    return bytesSoFar + localOffsetAfterNewline(n.piece, remaining)
                 }
                 remaining -= n.piece.newlineCount
                 bytesSoFar += n.piece.length
@@ -170,7 +165,11 @@ struct PieceTree {
     }
 
     // Count newlines strictly before byteOffset.
-    func newlinesBefore(byteOffset: Int, bytesOf: (Piece) -> [UInt8]) -> Int {
+    //
+    // The intra-piece prefix count is delegated to `newlinesInPrefix(piece, len)` (newlines in the
+    // first `len` bytes of `piece`) so original pieces can use a bounded `memchr` scan instead of a
+    // whole-piece copy.
+    func newlinesBefore(byteOffset: Int, newlinesInPrefix: (Piece, Int) -> Int) -> Int {
         var node = root
         var remaining = byteOffset
         var nlCount = 0
@@ -183,10 +182,7 @@ struct PieceTree {
                 remaining -= leftBytes
                 nlCount += leftNL
                 if remaining <= n.piece.length {
-                    let bytes = bytesOf(n.piece)
-                    let slice = bytes.prefix(remaining)
-                    for b in slice where b == 0x0A { nlCount += 1 }
-                    return nlCount
+                    return nlCount + newlinesInPrefix(n.piece, remaining)
                 }
                 nlCount += n.piece.newlineCount
                 remaining -= n.piece.length
@@ -231,10 +227,14 @@ struct PieceTree {
     }
 
     // Collect bytes for a range (O(log n + output)).
-    func readRange(_ range: Range<Int>, bytesOf: (Piece) -> [UInt8]) -> [UInt8] {
+    //
+    // `subBytes(piece, localRange)` returns only the requested slice of a piece — for original
+    // pieces that reads just those bytes off the mmap'd file, so a small read never copies the
+    // whole (potentially hundreds-of-MB) piece.
+    func readRange(_ range: Range<Int>, subBytes: (Piece, Range<Int>) -> [UInt8]) -> [UInt8] {
         var result: [UInt8] = []
         result.reserveCapacity(range.count)
-        collectRange(root, range.lowerBound, range.upperBound, 0, &result, bytesOf)
+        collectRange(root, range.lowerBound, range.upperBound, 0, &result, subBytes)
         return result
     }
 
@@ -243,7 +243,7 @@ struct PieceTree {
         _ lo: Int, _ hi: Int,
         _ base: Int,
         _ out: inout [UInt8],
-        _ bytesOf: (Piece) -> [UInt8]
+        _ subBytes: (Piece, Range<Int>) -> [UInt8]
     ) {
         guard let n = n else { return }
         let leftBytes = n.left?.subtreeBytes ?? 0
@@ -251,16 +251,15 @@ struct PieceTree {
         let nodeEnd = nodeStart + n.piece.length
 
         if lo < nodeStart {
-            collectRange(n.left, lo, hi, base, &out, bytesOf)
+            collectRange(n.left, lo, hi, base, &out, subBytes)
         }
         if lo < nodeEnd && hi > nodeStart {
             let pieceFrom = max(lo, nodeStart) - nodeStart
             let pieceTo = min(hi, nodeEnd) - nodeStart
-            let bytes = bytesOf(n.piece)
-            out.append(contentsOf: bytes[pieceFrom..<pieceTo])
+            out.append(contentsOf: subBytes(n.piece, pieceFrom..<pieceTo))
         }
         if hi > nodeEnd {
-            collectRange(n.right, lo, hi, nodeStart + n.piece.length, &out, bytesOf)
+            collectRange(n.right, lo, hi, nodeStart + n.piece.length, &out, subBytes)
         }
     }
 }
