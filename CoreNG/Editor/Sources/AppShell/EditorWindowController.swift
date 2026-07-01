@@ -547,6 +547,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     sv.reflectScrolledClipView(sv.contentView)
                 }
                 surfaces.currentFontSize = { 13 }
+                surfaces.setScrollerVisible = { [weak sv] visible in sv?.hasVerticalScroller = visible }
             }
             if let rich = sf as? RichTextSurface {
                 let tv = rich.textView
@@ -576,6 +577,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                         sv.reflectScrolledClipView(sv.contentView)
                     }
                     surfaces.currentFontSize = { [weak tv] in tv?.font?.pointSize ?? 13 }
+                    surfaces.setScrollerVisible = { [weak sv] visible in sv?.hasVerticalScroller = visible }
                 }
             }
 

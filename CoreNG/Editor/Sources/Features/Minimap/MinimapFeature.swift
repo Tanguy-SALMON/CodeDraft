@@ -157,13 +157,18 @@ final class MinimapController {
     /// Mount iff the user wants the minimap AND the document is eligible (text, non-binary, within
     /// size limits). Eligibility changes route through here so they never clobber the persisted
     /// preference — opening a binary file hides the strip without turning the feature off globally.
+    ///
+    /// Legacy parity: while the minimap is shown it *is* the scroll indicator, so the editor's own
+    /// scrollbar hides (`MinimapView.updateVisibility()`); hiding the minimap restores it.
     private func applyVisibility() {
-        if isVisible && model.isEligible {
+        let showing = isVisible && model.isEligible
+        if showing {
             mountOverlay()
             pullViewportMetrics()
         } else {
             unmountOverlay()
         }
+        ctx.surfaces.setScrollerVisible?(!showing)
     }
 
     // MARK: - Mount / Unmount

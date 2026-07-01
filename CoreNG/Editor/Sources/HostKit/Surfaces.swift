@@ -30,6 +30,9 @@ public final class WindowSurfaces {
     // Pull seam: read the current (scrollFraction, visibleFraction) on demand — used to size the
     // minimap thumb correctly at mount time, before the user has scrolled once.
     public var editorViewportMetrics: (() -> (scroll: CGFloat, visible: CGFloat))?
+    // Legacy parity: `MinimapView.updateVisibility()` hides the editor's own scrollbar while the
+    // minimap is shown (it becomes the scroll indicator) and restores it when the minimap hides.
+    public var setScrollerVisible: ((Bool) -> Void)?
 
     // Font seam: AppShell fills in, features consume
     public var currentFontSize: (() -> CGFloat)?  // returns editor's live font size (pt)
