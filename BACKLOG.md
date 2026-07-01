@@ -5,6 +5,18 @@
 > #20 (AI chat), #22 (grammar trim), #23 (Smart Open & Run), #29 (Paste-to-Draft)
 > — see BACKLOG-DONE.md.
 
+## Landing page — rewrite hero with the two founding ideas
+
+The current `index.html` hero describes *features*. Rewrite it to lead with the **two problems CodeDraft was built to solve** — the user's actual origin story:
+
+**1. Open anything.** There is always a way to read a file — a zip (unzip it), a binary (hex dump it), an office doc (extract it), a compiled object (disassemble it). You should never see "this file cannot be opened." Just drag any file onto the dock icon: CodeDraft finds a way.
+
+**2. Save everything you write.** A piece of code, credentials, a command line, an email draft, a comment — anything you type deserves to be saved automatically and findable instantly. CodeDraft auto-archives every scratch document and gives you a powerful search (exact, prefix, fuzzy, semantic) to get anything back.
+
+These two ideas are the founding motivation. The hero + "Why CodeDraft?" section should open with them before listing individual features. Keep the existing visual language (rb rainbow palette, halo logo, gradient-border cards) — only the copy changes.
+
+---
+
 ## What we plan to do — roadmap / north star
 The coarse direction; the detailed, actionable items live below.
 - **Better website** — keep evolving the marketing site + docs (richer feature pages, screenshots, the new DOCUMENTATION page).
