@@ -5,6 +5,56 @@
 > #20 (AI chat), #22 (grammar trim), #23 (Smart Open & Run), #29 (Paste-to-Draft)
 > — see BACKLOG-DONE.md.
 
+## Landing page — Text Editor vs IDE positioning bar
+
+Add a **visual positioning statement** to the landing page — a single, scannable graphic
+that makes CodeDraft's identity crystal clear and pre-empts the "is this an IDE?" question.
+
+**The concept:** a horizontal spectrum bar labelled "Text Editor ←──────→ IDE", with a
+marker placed firmly in the text-editor zone, roughly 15–20% of the way in. Not Notepad.
+Not VS Code. Somewhere between BBEdit and Sublime.
+
+```
+Text Editor ●────────────────────────────── IDE
+            ↑
+         CodeDraft
+```
+
+Below the bar, two short columns explain what's on each side:
+
+**Text editor things CodeDraft does:**
+- Opens any file, always — text, binary, archive, office doc, database, image
+- Auto-saves everything you type as a searchable draft archive
+- Immersive themes, minimap, editor grid, change markers
+- AI chat inline — ask about the file, not a project
+- Blazing fast open on files of any size
+
+**Things that look like IDE but aren't bloat:**
+- Run scripts → one button that runs the file. No build system, no project, no config.
+  Just "run this Python / shell / Swift / Go file right now." That's a calculator feature,
+  not an IDE feature.
+- Office & archive extraction → open any container as readable text. Text editor thing.
+- Semantic draft search → find anything you've ever written. Text editor thing.
+
+**What CodeDraft deliberately does NOT do:**
+- No project model, no workspace, no `.codedraft` project file
+- No debugger, no breakpoints, no call stack
+- No language servers, no inline errors, no auto-import
+- No package manager integration
+- No git UI beyond change markers (show what changed, revert a line — done)
+
+**Where to put it on the page:**
+After the two founding ideas (open anything / save everything), before the feature cards.
+One section, maybe 200px tall. The bar itself is CSS — a gradient or a simple positioned
+dot on a line. No heavy graphics. Mobile-friendly (stack the two columns vertically).
+
+**Why this matters:** every power user who lands on the site is deciding "do I already
+have this covered by VS Code?" The bar answers in two seconds. CodeDraft wins on
+*feel* and *speed* and *the wild features no IDE ships* — the bar is the hook that
+makes them read further.
+
+---
+
 ## Landing page — rewrite hero with the two founding ideas
 
 The current `index.html` hero describes *features*. Rewrite it to lead with the **two problems CodeDraft was built to solve** — the user's actual origin story:
