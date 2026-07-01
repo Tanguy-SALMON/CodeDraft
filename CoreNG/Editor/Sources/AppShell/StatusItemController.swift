@@ -13,9 +13,11 @@ final class StatusItemController: NSObject {
         self.appContext = appContext
         super.init()
         guard let b = statusItem.button else { return }
-        let img = NSImage(systemSymbolName: "doc.text", accessibilityDescription: "TextCore")
-        img?.isTemplate = true
-        b.image = img
+        // Use the real dock icon (app-icon.png) instead of a generic SF Symbol.
+        // Copy + resize so the original shared instance stays untouched.
+        let icon = NSApp.applicationIconImage.copy() as! NSImage
+        icon.size = NSSize(width: 18, height: 18)
+        b.image = icon
         b.target = self
         b.action = #selector(clicked)
         b.sendAction(on: [.leftMouseUp])
