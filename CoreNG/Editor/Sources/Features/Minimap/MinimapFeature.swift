@@ -56,7 +56,7 @@ public final class MinimapFeature: AppFeature {
 
     public func wireDocument(_ ctx: DocumentContext,
                              info: @escaping @MainActor () -> FeatureDocumentInfo) {
-        let ctrl = MinimapController(ctx: ctx, themeProvider: themeProvider)
+        let ctrl = MinimapController(ctx: ctx, info: info, themeProvider: themeProvider)
         let key  = ObjectIdentifier(ctx.buffer)
         controllers[key] = ctrl
 
@@ -85,6 +85,7 @@ public final class MinimapFeature: AppFeature {
 @MainActor
 final class MinimapController {
     private let ctx: DocumentContext
+    private let info: () -> FeatureDocumentInfo
     private let themeProvider: ThemeProvider?
     let model: MinimapModel
     private var isVisible: Bool = false
@@ -95,8 +96,9 @@ final class MinimapController {
 
     private var rebuildTask: Task<Void, Never>?
 
-    init(ctx: DocumentContext, themeProvider: ThemeProvider?) {
+    init(ctx: DocumentContext, info: @escaping () -> FeatureDocumentInfo, themeProvider: ThemeProvider?) {
         self.ctx           = ctx
+        self.info          = info
         self.themeProvider = themeProvider
         self.model         = MinimapModel()
 
@@ -244,6 +246,7 @@ final class MinimapController {
             await MainActor.run { [weak self] in
                 self?.model.lineLengths  = []
                 self?.model.indentRatios = []
+                self?.model.outlineItems = []
             }
             return
         }
@@ -251,6 +254,12 @@ final class MinimapController {
         guard let text = try? await ctx.buffer.readString(byteRange: 0..<byteLen) else { return }
 
         let lines = text.components(separatedBy: .newlines)
+
+        // Outline labels (headings / MARK comments / function+class declarations) — language
+        // resolved from the document's URL, same lookup the editor uses for syntax highlighting.
+        let docURL = info().url
+        let languageName = docURL.flatMap { Language.forFileName($0.lastPathComponent)?.name }
+        let outline = MinimapOutlineDetector.items(in: lines, languageName: languageName)
 
         let maxNonWs = CGFloat(lines.map { line in
             line.filter { !$0.isWhitespace }.count
@@ -275,8 +284,9 @@ final class MinimapController {
 
         await MainActor.run { [weak self] in
             guard let self else { return }
-            self.model.lineLengths  = lengths
-            self.model.indentRatios = indents
+            self.model.lineLengths   = lengths
+            self.model.indentRatios  = indents
+            self.model.outlineItems  = outline
             // Re-size the thumb now that document height reflects the new content.
             if self.isVisible { self.pullViewportMetrics() }
         }
@@ -329,6 +339,7 @@ final class MinimapModel: ObservableObject {
     @Published var visibleFraction: CGFloat = 0.2
     @Published var lineLengths: [CGFloat] = []
     @Published var indentRatios: [CGFloat] = []
+    @Published var outlineItems: [MinimapOutlineItem] = []
 
     @Published var accentR: Double = 0.4
     @Published var accentG: Double = 0.7
@@ -464,6 +475,58 @@ final class MinimapNSView: NSView {
             cgCtx.setFillColor(accent.withAlphaComponent(0.08).cgColor)
             cgCtx.fill(bandRect)
         }
+
+        // Outline labels drawn last so they stay legible over the viewport tint / hover band.
+        drawOutlineLabels(mapW: mapW, mapH: mapH, rowH: rowH)
+    }
+
+    /// Xcode-style pill labels for headings / MARK comments / function+class declarations —
+    /// port of legacy MinimapView's title overlay (`recomputeLabelLayout` + `drawTitleLabels`),
+    /// recomputed fresh each draw since outline-item counts are small (cheap vs. a caching layer).
+    private func drawOutlineLabels(mapW: CGFloat, mapH: CGFloat, rowH: CGFloat) {
+        guard !model.outlineItems.isEmpty else { return }
+
+        let labelHeight: CGFloat = 12
+        let inset: CGFloat = 4
+        let bg = model.bgNSColor.withAlphaComponent(0.78)
+        let maxTextWidth = max(10, mapW - inset * 2)
+
+        var lastBottom: CGFloat = -.greatestFiniteMagnitude
+
+        for item in model.outlineItems {
+            let y = CGFloat(item.line) * rowH
+            guard y >= 0, y < mapH else { continue }
+            guard y >= lastBottom else { continue }   // de-overlap: enforce minimum vertical spacing
+
+            let font = NSFont.systemFont(ofSize: 9, weight: item.isBold ? .semibold : .regular)
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
+            let title = Self.truncatedTitle(item.title, attrs: attrs, maxWidth: maxTextWidth)
+            let attrStr = NSAttributedString(string: title, attributes: attrs)
+            let textSize = attrStr.size()
+            let labelW = min(mapW, textSize.width + inset * 2)
+            let rect = NSRect(x: 0, y: y, width: labelW, height: labelHeight)
+
+            bg.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill()
+            attrStr.draw(at: NSPoint(x: inset, y: y + (labelHeight - textSize.height) / 2))
+
+            lastBottom = y + labelHeight
+        }
+    }
+
+    /// Shortens `title` with a trailing "…" until it fits `maxWidth` at the given attributes.
+    private static func truncatedTitle(_ title: String, attrs: [NSAttributedString.Key: Any],
+                                       maxWidth: CGFloat) -> String {
+        guard NSAttributedString(string: title, attributes: attrs).size().width > maxWidth else { return title }
+        var s = title
+        while s.count > 1 {
+            s.removeLast()
+            let candidate = s + "…"
+            if NSAttributedString(string: candidate, attributes: attrs).size().width <= maxWidth {
+                return candidate
+            }
+        }
+        return String(title.prefix(1))
     }
 
     private func drawViewportIndicator(cgCtx: CGContext, accent: NSColor,
