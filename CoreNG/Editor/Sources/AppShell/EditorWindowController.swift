@@ -47,6 +47,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     private var mirrorScheduled = false
     // Precise per-edit changes captured since the last mirror flush (rich tier).
     private var pendingChanges: [TextChange] = []
+    // Write-back (P00b): observes ctx.changes, reflects programmatic edits into the NSTextView.
+    private var writebackTask: Task<Void, Never>?
 
     // Language tracked for theme changes
     private var currentLanguage: Language?
@@ -357,6 +359,28 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 )
             }
 
+            // ── Write-back (P00b) ────────────────────────────────────────────────────
+            // Programmatic edits (Reformat, Find replace-all) mutate ctx.buffer via
+            // EditSession and emit .programmatic changes. Reflect them into the NSTextView —
+            // the source of truth — as one undoable edit so the user sees them and ⌘Z reverts
+            // in one step. User-provenance changes are ignored (they came *from* the view).
+            // Only the rich surface has a text view to write back into.
+            writebackTask?.cancel()
+            writebackTask = Task { [weak self] in
+                for await batch in ctx.changes.stream {
+                    let isProgrammatic = batch.contains {
+                        if case .programmatic = $0.provenance { return true }
+                        return false
+                    }
+                    guard isProgrammatic else { continue }
+                    let len = await ctx.buffer.byteLength
+                    let newText = (try? await ctx.buffer.readString(byteRange: 0..<len)) ?? ""
+                    await MainActor.run { [weak self] in
+                        (self?.surface as? RichTextSurface)?.applyProgrammaticText(newText)
+                    }
+                }
+            }
+
             // Periodic autosave tick — drafts archive *while you type*, not only on close.
             // Gated on the dirty flag so a pristine document never wakes the archiver, and
             // the archiver's own content-hash guard makes an unchanged tick a cheap no-op.
@@ -559,6 +583,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         themeTask?.cancel()
         autosaveTask?.cancel()
         mirrorTask?.cancel()
+        writebackTask?.cancel()
         if let token = inspectorToken { docContext?.surfaces.unmount(token) }
         watchTask?.cancel()
         onClose()

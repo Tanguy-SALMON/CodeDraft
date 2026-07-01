@@ -270,6 +270,29 @@ final class CodeEditorView: NSView {
         window?.makeFirstResponder(textView)
     }
 
+    /// Write-back (P00b): reflect a programmatic edit (Reformat, Find replace-all) that already
+    /// landed in the HostKit buffer back into the NSTextView — the source of truth — as ONE
+    /// undoable change, so the user sees it and ⌘Z reverts it in a single step. Routed through
+    /// `shouldChangeText`/`didChangeText` so it joins the text view's own undo stack. The edit
+    /// events it triggers are suppressed to avoid mirroring the change straight back out.
+    func applyProgrammaticFullText(_ newText: String) {
+        let tv = textView
+        guard tv.string != newText else { return }
+        let fullRange = NSRange(location: 0, length: (tv.string as NSString).length)
+        guard tv.shouldChangeText(in: fullRange, replacementString: newText) else { return }
+        let oldCaret = tv.selectedRange().location
+        suppressEditEvents = true
+        tv.textStorage?.replaceCharacters(in: fullRange, with: newText)
+        tv.didChangeText()
+        suppressEditEvents = false
+        lastByteLength = newText.utf8.count
+        // Keep the caret in a sensible spot rather than snapping to the end.
+        let newLen = (tv.string as NSString).length
+        tv.setSelectedRange(NSRange(location: min(oldCaret, newLen), length: 0))
+        rulerView?.invalidate()
+        scheduleHighlight()
+    }
+
     func applyEditorFont(_ font: NSFont) {
         textView.font = font
         textView.typingAttributes[.font] = font

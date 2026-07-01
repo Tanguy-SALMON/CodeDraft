@@ -53,6 +53,9 @@ final class RichTextSurface: EditingSurface {
         set { editor.onEdit = newValue }
     }
 
+    /// Write-back (P00b): reflect a programmatic buffer edit into the NSTextView as one undo.
+    func applyProgrammaticText(_ text: String) { editor.applyProgrammaticFullText(text) }
+
     /// Files dropped onto the editor → route to "open" (set by the window controller).
     var onOpenFileURLs: (([URL]) -> Void)? {
         get { editor.onDropFiles }
