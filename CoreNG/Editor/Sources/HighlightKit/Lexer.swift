@@ -881,6 +881,612 @@ public func makeHighlighter(for language: Language) -> any Highlighter {
     case .json:           return JsonLexer()
     case .python:         return PythonLexer()
     case .c, .cpp, .objc: return CLexer()
+    case .markdown:       return MarkdownLexer()
+    case .shell:          return ShellLexer()
+    case .config:         return ConfigLexer()
+    case .css:            return CSSLexer()
+    case .markup:         return MarkupLexer()
+    case .yaml:           return YAMLLexer()
+    case .sql:            return SQLLexer()
     case .generic:        return GenericLexer()
+    }
+}
+
+// MARK: — Shared scanning helpers for the light lexers
+
+/// Scan a quoted string whose opening quote is at `from`. Returns the index just past the
+/// closing quote (or `end`). Backslash escapes are honoured inside double quotes only.
+private func scanQuoted(_ bytes: [UInt8], from: Int, end: Int) -> Int {
+    let q = bytes[from]
+    var i = from &+ 1
+    while i < end {
+        let c = bytes[i]
+        if c == bslash && q == dquote && i &+ 1 < end { i &+= 2; continue }
+        if c == q { return i &+ 1 }
+        i &+= 1
+    }
+    return i
+}
+
+/// Scan a run of identifier bytes (alphanumerics, `_`, `-`, `.`) from `from`.
+private func scanWord(_ bytes: [UInt8], from: Int, end: Int,
+                      extra: (UInt8) -> Bool = { _ in false }) -> Int {
+    var i = from
+    while i < end && (isAlphaNum(bytes[i]) || extra(bytes[i])) { i &+= 1 }
+    return i
+}
+
+/// Scan a numeric literal (digits, `.`, and optional trailing unit letters/`%` — handy for CSS).
+private func scanNumber(_ bytes: [UInt8], from: Int, end: Int, units: Bool) -> Int {
+    var i = from
+    while i < end && (isDigit(bytes[i]) || bytes[i] == 0x2E) { i &+= 1 }
+    if units { while i < end && (isAlpha(bytes[i]) || bytes[i] == 0x25) { i &+= 1 } }
+    return i
+}
+
+// MARK: — Shell (bash / zsh / .zshrc / .bashrc / dotfiles)
+
+public struct ShellLexer: Highlighter {
+    private static let keywords: Set<String> = [
+        "if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done",
+        "case", "esac", "in", "function", "select", "return", "break", "continue",
+        "export", "local", "readonly", "declare", "typeset", "unset", "source",
+        "alias", "unalias", "eval", "exec", "trap", "set", "shift", "let", "time",
+        "coproc", "echo", "printf", "read", "cd", "pushd", "popd", "test",
+    ]
+
+    public init() {}
+    public func tokenize(_ b: [UInt8]) -> [HighlightSpan] { lex(b) }
+    public func tokenizeRange(_ b: [UInt8], range: Range<Int>) -> [HighlightSpan] { lex(b) }
+
+    private func lex(_ bytes: [UInt8]) -> [HighlightSpan] {
+        let dollar: UInt8 = 0x24, lbrace: UInt8 = 0x7B, rbrace: UInt8 = 0x7D
+        let dash: UInt8 = 0x2D, underscore: UInt8 = 0x5F
+        var spans: [HighlightSpan] = []
+        let end = bytes.count
+        var i = 0
+        while i < end {
+            let b = bytes[i]
+            if isWhitespace(b) { i &+= 1; continue }
+            if b == hash {   // # comment to end of line
+                let s = i; while i < end && bytes[i] != newline { i &+= 1 }
+                spans.append(HighlightSpan(range: s ..< i, token: .comment)); continue
+            }
+            if b == dquote || b == squote {
+                let s = i; i = scanQuoted(bytes, from: i, end: end)
+                spans.append(HighlightSpan(range: s ..< i, token: .string)); continue
+            }
+            if b == dollar {   // $VAR, ${…}, $(…), $?, $1
+                let s = i; i &+= 1
+                if i < end && bytes[i] == lbrace {
+                    while i < end && bytes[i] != rbrace { i &+= 1 }; if i < end { i &+= 1 }
+                } else if i < end && bytes[i] == lpar {
+                    var depth = 1; i &+= 1
+                    while i < end && depth > 0 {
+                        if bytes[i] == lpar { depth &+= 1 } else if bytes[i] == rpar { depth &-= 1 }
+                        i &+= 1
+                    }
+                } else if i < end && (isAlphaNum(bytes[i]) || bytes[i] == underscore) {
+                    i = scanWord(bytes, from: i, end: end, extra: { $0 == underscore })
+                } else if i < end { i &+= 1 }   // $?, $$, $!
+                spans.append(HighlightSpan(range: s ..< i, token: .variable)); continue
+            }
+            if isDigit(b) {
+                let s = i; i = scanNumber(bytes, from: i, end: end, units: false)
+                spans.append(HighlightSpan(range: s ..< i, token: .number)); continue
+            }
+            if isAlpha(b) || b == underscore {
+                let s = i
+                i = scanWord(bytes, from: i, end: end, extra: { $0 == underscore || $0 == dash })
+                let word = String(bytes: bytes[s ..< i], encoding: .utf8) ?? ""
+                if ShellLexer.keywords.contains(word) {
+                    spans.append(HighlightSpan(range: s ..< i, token: .keyword))
+                }
+                continue
+            }
+            i &+= 1
+        }
+        return resolveSpans(spans)
+    }
+}
+
+// MARK: — Config (nginx / apache / ini / toml / .env / .gitconfig)
+
+public struct ConfigLexer: Highlighter {
+    public init() {}
+    public func tokenize(_ b: [UInt8]) -> [HighlightSpan] { lex(b) }
+    public func tokenizeRange(_ b: [UInt8], range: Range<Int>) -> [HighlightSpan] { lex(b) }
+
+    private static let booleans: Set<String> = [
+        "on", "off", "true", "false", "yes", "no", "none", "null", "auto", "enabled", "disabled",
+    ]
+
+    private func lex(_ bytes: [UInt8]) -> [HighlightSpan] {
+        let semi: UInt8 = 0x3B, lbracket: UInt8 = 0x5B, rbracket: UInt8 = 0x5D
+        let lt: UInt8 = 0x3C, gt: UInt8 = 0x3E, dollar: UInt8 = 0x24, underscore: UInt8 = 0x5F
+        let dash: UInt8 = 0x2D, dot: UInt8 = 0x2E
+        var spans: [HighlightSpan] = []
+        let n = bytes.count
+        var i = 0
+        while i < n {
+            var j = i; while j < n && bytes[j] != newline { j &+= 1 }
+            let lineEnd = j
+            let nextLine = (lineEnd < n) ? lineEnd &+ 1 : lineEnd
+            var c = i
+            while c < lineEnd && (bytes[c] == space || bytes[c] == tab) { c &+= 1 }
+            if c >= lineEnd { i = nextLine; continue }
+
+            // Whole-line comment (# or ;).
+            if bytes[c] == hash || bytes[c] == semi {
+                spans.append(HighlightSpan(range: c ..< lineEnd, token: .comment)); i = nextLine; continue
+            }
+            // [section] header (ini / toml / gitconfig).
+            if bytes[c] == lbracket {
+                var k = c; while k < lineEnd && bytes[k] != rbracket { k &+= 1 }
+                if k < lineEnd { k &+= 1 }
+                spans.append(HighlightSpan(range: c ..< k, token: .type)); i = nextLine; continue
+            }
+            // <Directive …> / </Directive> apache-style block tag.
+            if bytes[c] == lt {
+                var k = c; while k < lineEnd && bytes[k] != gt { k &+= 1 }
+                if k < lineEnd { k &+= 1 }
+                spans.append(HighlightSpan(range: c ..< k, token: .keyword)); i = nextLine; continue
+            }
+            // Leading directive / key word.
+            let kEnd = scanWord(bytes, from: c, end: lineEnd,
+                                extra: { $0 == underscore || $0 == dash || $0 == dot })
+            if kEnd > c { spans.append(HighlightSpan(range: c ..< kEnd, token: .keyword)) }
+
+            // Inline scan of the value part.
+            var m = kEnd
+            while m < lineEnd {
+                let b = bytes[m]
+                if b == hash || b == semi {   // trailing comment
+                    spans.append(HighlightSpan(range: m ..< lineEnd, token: .comment)); break
+                }
+                if b == dquote || b == squote {
+                    let s = m; m = scanQuoted(bytes, from: m, end: lineEnd)
+                    spans.append(HighlightSpan(range: s ..< m, token: .string)); continue
+                }
+                if b == dollar {   // nginx $variable / ${var}
+                    let s = m; m &+= 1
+                    if m < lineEnd && bytes[m] == 0x7B { while m < lineEnd && bytes[m] != 0x7D { m &+= 1 }; if m < lineEnd { m &+= 1 } }
+                    else { m = scanWord(bytes, from: m, end: lineEnd, extra: { $0 == underscore }) }
+                    spans.append(HighlightSpan(range: s ..< m, token: .variable)); continue
+                }
+                if isDigit(b) {
+                    let s = m; m = scanNumber(bytes, from: m, end: lineEnd, units: false)
+                    spans.append(HighlightSpan(range: s ..< m, token: .number)); continue
+                }
+                if isAlpha(b) {
+                    let s = m; m = scanWord(bytes, from: m, end: lineEnd, extra: { $0 == underscore || $0 == dash })
+                    let word = (String(bytes: bytes[s ..< m], encoding: .utf8) ?? "").lowercased()
+                    if ConfigLexer.booleans.contains(word) {
+                        spans.append(HighlightSpan(range: s ..< m, token: .constant))
+                    }
+                    continue
+                }
+                m &+= 1
+            }
+            i = nextLine
+        }
+        return resolveSpans(spans)
+    }
+}
+
+// MARK: — CSS / SCSS / LESS
+
+public struct CSSLexer: Highlighter {
+    public init() {}
+    public func tokenize(_ b: [UInt8]) -> [HighlightSpan] { lex(b) }
+    public func tokenizeRange(_ b: [UInt8], range: Range<Int>) -> [HighlightSpan] { lex(b) }
+
+    private func lex(_ bytes: [UInt8]) -> [HighlightSpan] {
+        let lbrace: UInt8 = 0x7B, rbrace: UInt8 = 0x7D, colon: UInt8 = 0x3A, at: UInt8 = 0x40
+        let dot: UInt8 = 0x2E, bang: UInt8 = 0x21, amp: UInt8 = 0x26, dash: UInt8 = 0x2D
+        let underscore: UInt8 = 0x5F, dollar: UInt8 = 0x24
+        var spans: [HighlightSpan] = []
+        let end = bytes.count
+        var i = 0
+        var depth = 0   // 0 = selector context, >0 = inside a declaration block
+        while i < end {
+            let b = bytes[i]
+            if isWhitespace(b) { i &+= 1; continue }
+            // /* block comment */
+            if b == fslash && i &+ 1 < end && bytes[i &+ 1] == star {
+                let s = i; i &+= 2
+                while i &+ 1 < end && !(bytes[i] == star && bytes[i &+ 1] == fslash) { i &+= 1 }
+                i = min(i &+ 2, end)
+                spans.append(HighlightSpan(range: s ..< i, token: .comment)); continue
+            }
+            if b == fslash && i &+ 1 < end && bytes[i &+ 1] == fslash {   // // line comment (scss/less)
+                let s = i; while i < end && bytes[i] != newline { i &+= 1 }
+                spans.append(HighlightSpan(range: s ..< i, token: .comment)); continue
+            }
+            if b == dquote || b == squote {
+                let s = i; i = scanQuoted(bytes, from: i, end: end)
+                spans.append(HighlightSpan(range: s ..< i, token: .string)); continue
+            }
+            if b == lbrace { depth &+= 1; i &+= 1; continue }
+            if b == rbrace { if depth > 0 { depth &-= 1 }; i &+= 1; continue }
+            if b == at {   // @media / @import / @mixin …
+                let s = i; i &+= 1; i = scanWord(bytes, from: i, end: end, extra: { $0 == dash })
+                spans.append(HighlightSpan(range: s ..< i, token: .keyword)); continue
+            }
+            if b == 0x23 {   // '#'  → hex colour inside a block, id-selector otherwise
+                let s = i; i &+= 1; i = scanWord(bytes, from: i, end: end, extra: { $0 == dash || $0 == underscore })
+                spans.append(HighlightSpan(range: s ..< i, token: depth > 0 ? .constant : .type)); continue
+            }
+            if (b == dot || b == amp) && depth == 0 {   // .class selector
+                let s = i; i &+= 1; i = scanWord(bytes, from: i, end: end, extra: { $0 == dash || $0 == underscore })
+                spans.append(HighlightSpan(range: s ..< i, token: .type)); continue
+            }
+            if b == dollar || (b == dash && i &+ 1 < end && bytes[i &+ 1] == dash) {   // $var (scss) / --custom-prop
+                let s = i; i &+= 1; i = scanWord(bytes, from: i, end: end, extra: { $0 == dash || $0 == underscore })
+                spans.append(HighlightSpan(range: s ..< i, token: .variable)); continue
+            }
+            if b == bang {   // !important
+                let s = i; i &+= 1; i = scanWord(bytes, from: i, end: end)
+                spans.append(HighlightSpan(range: s ..< i, token: .keyword)); continue
+            }
+            if isDigit(b) || (b == dot && i &+ 1 < end && isDigit(bytes[i &+ 1])) {
+                let s = i; i = scanNumber(bytes, from: i, end: end, units: true)
+                spans.append(HighlightSpan(range: s ..< i, token: .number)); continue
+            }
+            if isAlpha(b) || b == dash || b == underscore {
+                let s = i; i = scanWord(bytes, from: i, end: end, extra: { $0 == dash || $0 == underscore })
+                // Property name inside a block: `word :` → keyword. Tag selector otherwise.
+                if depth > 0 {
+                    var k = i; while k < end && (bytes[k] == space || bytes[k] == tab) { k &+= 1 }
+                    if k < end && bytes[k] == colon {
+                        spans.append(HighlightSpan(range: s ..< i, token: .keyword))
+                    }
+                } else {
+                    spans.append(HighlightSpan(range: s ..< i, token: .type))
+                }
+                continue
+            }
+            i &+= 1
+        }
+        return resolveSpans(spans)
+    }
+}
+
+// MARK: — Markup (HTML / XML / SVG / Vue / Svelte)
+
+public struct MarkupLexer: Highlighter {
+    public init() {}
+    public func tokenize(_ b: [UInt8]) -> [HighlightSpan] { lex(b) }
+    public func tokenizeRange(_ b: [UInt8], range: Range<Int>) -> [HighlightSpan] { lex(b) }
+
+    private func lex(_ bytes: [UInt8]) -> [HighlightSpan] {
+        let lt: UInt8 = 0x3C, gt: UInt8 = 0x3E, bang: UInt8 = 0x21, quest: UInt8 = 0x3F
+        let fs: UInt8 = 0x2F, amp: UInt8 = 0x26, semi: UInt8 = 0x3B, colon: UInt8 = 0x3A
+        let dash: UInt8 = 0x2D, underscore: UInt8 = 0x5F
+        var spans: [HighlightSpan] = []
+        let end = bytes.count
+        var i = 0
+        while i < end {
+            let b = bytes[i]
+            if b == lt {
+                // <!-- comment -->
+                if i &+ 3 < end && bytes[i+1] == bang && bytes[i+2] == dash && bytes[i+3] == dash {
+                    let s = i; i &+= 4
+                    while i &+ 2 < end && !(bytes[i] == dash && bytes[i+1] == dash && bytes[i+2] == gt) { i &+= 1 }
+                    i = min(i &+ 3, end)
+                    spans.append(HighlightSpan(range: s ..< i, token: .comment)); continue
+                }
+                // <!DOCTYPE …>  /  <?xml … ?>
+                if i &+ 1 < end && (bytes[i+1] == bang || bytes[i+1] == quest) {
+                    let s = i; while i < end && bytes[i] != gt { i &+= 1 }; if i < end { i &+= 1 }
+                    spans.append(HighlightSpan(range: s ..< i, token: .keyword)); continue
+                }
+                // Opening/closing tag: <name … > or </name>
+                let tagStart = i; i &+= 1
+                if i < end && bytes[i] == fs { i &+= 1 }
+                i = scanWord(bytes, from: i, end: end, extra: { $0 == dash || $0 == colon || $0 == underscore })
+                spans.append(HighlightSpan(range: tagStart ..< i, token: .keyword))
+                // Attributes until '>'.
+                while i < end && bytes[i] != gt {
+                    let a = bytes[i]
+                    if a == dquote || a == squote {
+                        let s = i; i = scanQuoted(bytes, from: i, end: end)
+                        spans.append(HighlightSpan(range: s ..< i, token: .string)); continue
+                    }
+                    if isAlpha(a) {
+                        let s = i; i = scanWord(bytes, from: i, end: end, extra: { $0 == dash || $0 == colon || $0 == underscore })
+                        spans.append(HighlightSpan(range: s ..< i, token: .variable)); continue
+                    }
+                    i &+= 1
+                }
+                if i < end { i &+= 1 }   // consume '>'
+                continue
+            }
+            if b == amp {   // &entity;
+                let s = i; i &+= 1
+                if i < end && bytes[i] == 0x23 { i &+= 1 }   // numeric entity &#…
+                i = scanWord(bytes, from: i, end: end)
+                if i < end && bytes[i] == semi { i &+= 1 }
+                spans.append(HighlightSpan(range: s ..< i, token: .constant)); continue
+            }
+            i &+= 1
+        }
+        return resolveSpans(spans)
+    }
+}
+
+// MARK: — YAML
+
+public struct YAMLLexer: Highlighter {
+    public init() {}
+    public func tokenize(_ b: [UInt8]) -> [HighlightSpan] { lex(b) }
+    public func tokenizeRange(_ b: [UInt8], range: Range<Int>) -> [HighlightSpan] { lex(b) }
+
+    private static let constants: Set<String> = [
+        "true", "false", "null", "yes", "no", "on", "off", "~",
+    ]
+
+    private func lex(_ bytes: [UInt8]) -> [HighlightSpan] {
+        let colon: UInt8 = 0x3A, dash: UInt8 = 0x2D, amp: UInt8 = 0x26, star: UInt8 = 0x2A
+        let underscore: UInt8 = 0x5F, dot: UInt8 = 0x2E
+        var spans: [HighlightSpan] = []
+        let n = bytes.count
+        var i = 0
+        while i < n {
+            var j = i; while j < n && bytes[j] != newline { j &+= 1 }
+            let lineEnd = j
+            let nextLine = (lineEnd < n) ? lineEnd &+ 1 : lineEnd
+            var c = i
+            while c < lineEnd && (bytes[c] == space || bytes[c] == tab) { c &+= 1 }
+            if c >= lineEnd { i = nextLine; continue }
+
+            if bytes[c] == hash {
+                spans.append(HighlightSpan(range: c ..< lineEnd, token: .comment)); i = nextLine; continue
+            }
+            // List item marker "- ".
+            if bytes[c] == dash && c &+ 1 < lineEnd && (bytes[c+1] == space || c &+ 1 == lineEnd) {
+                spans.append(HighlightSpan(range: c ..< c &+ 1, token: .operator)); c &+= 2
+                while c < lineEnd && bytes[c] == space { c &+= 1 }
+            }
+            // Key: "word:" (with ':' followed by space or EOL).
+            var scan = c
+            if c < lineEnd && (isAlpha(bytes[c]) || bytes[c] == underscore || bytes[c] == dquote) {
+                let kStart = c
+                let kEnd = scanWord(bytes, from: c, end: lineEnd, extra: { $0 == underscore || $0 == dash || $0 == dot })
+                if kEnd < lineEnd && bytes[kEnd] == colon &&
+                    (kEnd &+ 1 == lineEnd || bytes[kEnd &+ 1] == space) {
+                    spans.append(HighlightSpan(range: kStart ..< kEnd, token: .keyword))
+                    scan = kEnd &+ 1
+                }
+            }
+            // Value part.
+            var m = scan
+            while m < lineEnd {
+                let b = bytes[m]
+                if b == hash { spans.append(HighlightSpan(range: m ..< lineEnd, token: .comment)); break }
+                if b == dquote || b == squote {
+                    let s = m; m = scanQuoted(bytes, from: m, end: lineEnd)
+                    spans.append(HighlightSpan(range: s ..< m, token: .string)); continue
+                }
+                if b == amp || b == star {   // &anchor / *alias
+                    let s = m; m &+= 1; m = scanWord(bytes, from: m, end: lineEnd, extra: { $0 == underscore || $0 == dash })
+                    spans.append(HighlightSpan(range: s ..< m, token: .variable)); continue
+                }
+                if isDigit(b) {
+                    let s = m; m = scanNumber(bytes, from: m, end: lineEnd, units: false)
+                    spans.append(HighlightSpan(range: s ..< m, token: .number)); continue
+                }
+                if isAlpha(b) {
+                    let s = m; m = scanWord(bytes, from: m, end: lineEnd, extra: { $0 == underscore })
+                    let word = (String(bytes: bytes[s ..< m], encoding: .utf8) ?? "").lowercased()
+                    if YAMLLexer.constants.contains(word) {
+                        spans.append(HighlightSpan(range: s ..< m, token: .constant))
+                    }
+                    continue
+                }
+                m &+= 1
+            }
+            i = nextLine
+        }
+        return resolveSpans(spans)
+    }
+}
+
+// MARK: — SQL
+
+public struct SQLLexer: Highlighter {
+    private static let keywords: Set<String> = [
+        "select", "from", "where", "insert", "into", "values", "update", "set", "delete",
+        "create", "table", "drop", "alter", "add", "column", "constraint", "primary", "key",
+        "foreign", "references", "index", "unique", "not", "null", "default", "auto_increment",
+        "join", "inner", "left", "right", "outer", "full", "cross", "on", "using", "as", "and",
+        "or", "in", "is", "like", "ilike", "between", "group", "by", "order", "asc", "desc",
+        "limit", "offset", "having", "distinct", "union", "intersect", "except", "all", "case",
+        "when", "then", "else", "end", "begin", "commit", "rollback", "transaction", "savepoint",
+        "view", "trigger", "procedure", "function", "returns", "declare", "if", "exists",
+        "database", "schema", "use", "grant", "revoke", "with", "recursive", "cast", "convert",
+        "int", "integer", "bigint", "smallint", "tinyint", "varchar", "char", "text", "date",
+        "datetime", "timestamp", "time", "boolean", "bool", "float", "double", "decimal",
+        "numeric", "blob", "json", "jsonb", "uuid", "serial", "count", "sum", "avg", "min", "max",
+    ]
+
+    public init() {}
+    public func tokenize(_ b: [UInt8]) -> [HighlightSpan] { lex(b) }
+    public func tokenizeRange(_ b: [UInt8], range: Range<Int>) -> [HighlightSpan] { lex(b) }
+
+    private func lex(_ bytes: [UInt8]) -> [HighlightSpan] {
+        let dash: UInt8 = 0x2D, backtick: UInt8 = 0x60, underscore: UInt8 = 0x5F
+        var spans: [HighlightSpan] = []
+        let end = bytes.count
+        var i = 0
+        while i < end {
+            let b = bytes[i]
+            if isWhitespace(b) { i &+= 1; continue }
+            if b == dash && i &+ 1 < end && bytes[i &+ 1] == dash {   // -- comment
+                let s = i; while i < end && bytes[i] != newline { i &+= 1 }
+                spans.append(HighlightSpan(range: s ..< i, token: .comment)); continue
+            }
+            if b == hash {   // # comment (MySQL)
+                let s = i; while i < end && bytes[i] != newline { i &+= 1 }
+                spans.append(HighlightSpan(range: s ..< i, token: .comment)); continue
+            }
+            if b == fslash && i &+ 1 < end && bytes[i &+ 1] == star {   /* block */
+                let s = i; i &+= 2
+                while i &+ 1 < end && !(bytes[i] == star && bytes[i &+ 1] == fslash) { i &+= 1 }
+                i = min(i &+ 2, end)
+                spans.append(HighlightSpan(range: s ..< i, token: .comment)); continue
+            }
+            if b == squote {   // 'string'
+                let s = i; i = scanQuoted(bytes, from: i, end: end)
+                spans.append(HighlightSpan(range: s ..< i, token: .string)); continue
+            }
+            if b == dquote || b == backtick {   // "ident" / `ident`
+                let s = i; i = scanQuoted(bytes, from: i, end: end)
+                spans.append(HighlightSpan(range: s ..< i, token: .variable)); continue
+            }
+            if isDigit(b) {
+                let s = i; i = scanNumber(bytes, from: i, end: end, units: false)
+                spans.append(HighlightSpan(range: s ..< i, token: .number)); continue
+            }
+            if isAlpha(b) || b == underscore {
+                let s = i; i = scanWord(bytes, from: i, end: end, extra: { $0 == underscore })
+                let word = (String(bytes: bytes[s ..< i], encoding: .utf8) ?? "").lowercased()
+                if SQLLexer.keywords.contains(word) {
+                    spans.append(HighlightSpan(range: s ..< i, token: .keyword))
+                }
+                continue
+            }
+            i &+= 1
+        }
+        return resolveSpans(spans)
+    }
+}
+
+// MARK: — Markdown
+
+/// Line-oriented Markdown highlighter: ATX headings, fenced & inline code, bold, italic,
+/// blockquotes, list markers and links. Maps onto the shared token palette so it themes like
+/// every other language — headings read as `keyword`, code as `string`, bold as `constant`,
+/// italic as `type`, quotes as `comment`, list markers as `number`, link text as `function`.
+public struct MarkdownLexer: Highlighter {
+    public init() {}
+
+    public func tokenize(_ bytes: [UInt8]) -> [HighlightSpan] { lex(bytes) }
+
+    // Fenced-code state spans lines, so an incremental request re-lexes the whole buffer.
+    public func tokenizeRange(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] { lex(bytes) }
+
+    private func lex(_ bytes: [UInt8]) -> [HighlightSpan] {
+        let nl: UInt8 = 0x0A, sp: UInt8 = 0x20, tab: UInt8 = 0x09
+        let hash: UInt8 = 0x23, tick: UInt8 = 0x60, tilde: UInt8 = 0x7E, gt: UInt8 = 0x3E
+        let star: UInt8 = 0x2A, und: UInt8 = 0x5F, dash: UInt8 = 0x2D, plus: UInt8 = 0x2B
+        let dot: UInt8 = 0x2E, lbr: UInt8 = 0x5B, rbr: UInt8 = 0x5D, lpar: UInt8 = 0x28, rpar: UInt8 = 0x29
+        func digit(_ b: UInt8) -> Bool { b >= 0x30 && b <= 0x39 }
+
+        let n = bytes.count
+        var spans: [HighlightSpan] = []
+        spans.reserveCapacity(n / 24)
+        var i = 0
+        var inFence = false
+
+        while i < n {
+            let lineStart = i
+            var j = i
+            while j < n && bytes[j] != nl { j &+= 1 }
+            let lineEnd = j
+            let nextLine = (lineEnd < n) ? lineEnd &+ 1 : lineEnd
+
+            // First non-blank column of the line.
+            var c = lineStart
+            while c < lineEnd && (bytes[c] == sp || bytes[c] == tab) { c &+= 1 }
+            if c >= lineEnd { i = nextLine; continue }   // blank line
+
+            // Fenced code delimiter (``` or ~~~): the fence line and its body read as code.
+            let fenceRun = c &+ 3 <= lineEnd
+            if fenceRun && ((bytes[c] == tick && bytes[c+1] == tick && bytes[c+2] == tick) ||
+                            (bytes[c] == tilde && bytes[c+1] == tilde && bytes[c+2] == tilde)) {
+                spans.append(HighlightSpan(range: c ..< lineEnd, token: .string))
+                inFence.toggle()
+                i = nextLine; continue
+            }
+            if inFence {
+                spans.append(HighlightSpan(range: lineStart ..< lineEnd, token: .string))
+                i = nextLine; continue
+            }
+
+            // Heading (# … ######) — the whole line.
+            if bytes[c] == hash {
+                spans.append(HighlightSpan(range: c ..< lineEnd, token: .keyword))
+                i = nextLine; continue
+            }
+            // Blockquote (> …) — the whole line.
+            if bytes[c] == gt {
+                spans.append(HighlightSpan(range: c ..< lineEnd, token: .comment))
+                i = nextLine; continue
+            }
+
+            // List marker, then inline-scan the remainder of the line.
+            var scan = c
+            if c &+ 1 < lineEnd && (bytes[c] == dash || bytes[c] == star || bytes[c] == plus) && bytes[c+1] == sp {
+                spans.append(HighlightSpan(range: c ..< c &+ 1, token: .number))
+                scan = c &+ 2
+            } else if digit(bytes[c]) {
+                var k = c
+                while k < lineEnd && digit(bytes[k]) { k &+= 1 }
+                if k < lineEnd && bytes[k] == dot {
+                    let mEnd = min((k &+ 1 < lineEnd && bytes[k+1] == sp) ? k &+ 2 : k &+ 1, lineEnd)
+                    spans.append(HighlightSpan(range: c ..< mEnd, token: .number))
+                    scan = mEnd
+                }
+            }
+
+            var k = scan
+            while k < lineEnd {
+                let b = bytes[k]
+                // Inline code `…`
+                if b == tick {
+                    let start = k; k &+= 1
+                    while k < lineEnd && bytes[k] != tick { k &+= 1 }
+                    if k < lineEnd { k &+= 1 }
+                    spans.append(HighlightSpan(range: start ..< k, token: .string))
+                    continue
+                }
+                // Bold **…** / __…__
+                if (b == star || b == und), k &+ 1 < lineEnd, bytes[k+1] == b {
+                    let start = k; k &+= 2
+                    while k &+ 1 < lineEnd && !(bytes[k] == b && bytes[k+1] == b) { k &+= 1 }
+                    k = (k &+ 1 < lineEnd) ? k &+ 2 : lineEnd
+                    spans.append(HighlightSpan(range: start ..< k, token: .constant))
+                    continue
+                }
+                // Italic *…* / _…_
+                if b == star || b == und {
+                    let start = k; k &+= 1
+                    while k < lineEnd && bytes[k] != b { k &+= 1 }
+                    if k < lineEnd { k &+= 1 }
+                    spans.append(HighlightSpan(range: start ..< k, token: .type))
+                    continue
+                }
+                // Link / image  [text](url)
+                if b == lbr {
+                    let start = k; k &+= 1
+                    while k < lineEnd && bytes[k] != rbr { k &+= 1 }
+                    if k < lineEnd { k &+= 1 }
+                    spans.append(HighlightSpan(range: start ..< k, token: .function))
+                    if k < lineEnd && bytes[k] == lpar {
+                        let us = k; k &+= 1
+                        while k < lineEnd && bytes[k] != rpar { k &+= 1 }
+                        if k < lineEnd { k &+= 1 }
+                        spans.append(HighlightSpan(range: us ..< k, token: .string))
+                    }
+                    continue
+                }
+                k &+= 1
+            }
+
+            i = nextLine
+        }
+
+        return resolveSpans(spans)
     }
 }

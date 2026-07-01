@@ -9,6 +9,13 @@ public enum LanguageID: String, Sendable, CaseIterable {
     case c
     case cpp
     case objc
+    case markdown
+    case shell
+    case config
+    case css
+    case markup
+    case yaml
+    case sql
     case generic
 }
 
@@ -39,18 +46,24 @@ public struct Language: Sendable {
         Language(id: .c,       name: "Scala",        extensions: ["scala", "sc"]),
         Language(id: .c,       name: "Dart",         extensions: ["dart"]),
 
-        // Script / markup / data — reuse GenericLexer (strings, #/// comments, numbers).
-        Language(id: .generic, name: "Shell Script", extensions: ["sh", "bash", "zsh", "fish"]),
+        // Dedicated light lexers for the shell / config / markup / data families.
+        Language(id: .shell,   name: "Shell Script", extensions: ["sh", "bash", "zsh", "fish", "ksh", "ash", "command", "zshrc", "bashrc"]),
+        Language(id: .yaml,    name: "YAML",         extensions: ["yaml", "yml"]),
+        Language(id: .config,  name: "TOML",         extensions: ["toml"]),
+        Language(id: .config,  name: "INI",          extensions: ["ini", "conf", "cfg", "cnf", "properties", "desktop", "service", "prefs"]),
+        Language(id: .config,  name: "Config",       extensions: ["env", "nginx", "htaccess", "http", "list", "repo"]),
+        Language(id: .markup,  name: "HTML",         extensions: ["html", "htm", "xhtml", "vue", "svelte", "astro", "hbs", "ejs", "twig"]),
+        Language(id: .markup,  name: "XML",          extensions: ["xml", "plist", "svg", "storyboard", "xib", "xsd", "xsl", "xslt", "rss", "atom", "xaml", "resx", "csproj", "wsdl"]),
+        Language(id: .css,     name: "CSS",          extensions: ["css", "scss", "sass", "less", "styl", "pcss"]),
+        Language(id: .sql,     name: "SQL",          extensions: ["sql", "ddl", "dml", "psql", "mysql"]),
+        Language(id: .markdown, name: "Markdown",    extensions: ["md", "markdown", "mdown", "mkd", "mdx"]),
+
+        // Baseline GenericLexer (strings, #/// comments, numbers) for the rest.
         Language(id: .generic, name: "Ruby",         extensions: ["rb", "rake", "gemspec"]),
         Language(id: .generic, name: "Perl",         extensions: ["pl", "pm"]),
-        Language(id: .generic, name: "YAML",         extensions: ["yaml", "yml"]),
-        Language(id: .generic, name: "TOML",         extensions: ["toml"]),
-        Language(id: .generic, name: "INI",          extensions: ["ini", "conf", "cfg"]),
-        Language(id: .generic, name: "Markdown",     extensions: ["md", "markdown", "mdown"]),
-        Language(id: .generic, name: "HTML",         extensions: ["html", "htm", "xhtml"]),
-        Language(id: .generic, name: "XML",          extensions: ["xml", "plist", "svg", "storyboard", "xib"]),
-        Language(id: .generic, name: "CSS",          extensions: ["css", "scss", "sass", "less"]),
-        Language(id: .generic, name: "SQL",          extensions: ["sql"]),
+        Language(id: .generic, name: "GraphQL",      extensions: ["graphql", "gql"]),
+        Language(id: .generic, name: "Lua",          extensions: ["lua"]),
+        Language(id: .generic, name: "R",            extensions: ["r"]),
         Language(id: .generic, name: "Makefile",     extensions: ["mk", "make"]),
         Language(id: .generic, name: "Plain Text",   extensions: []),
     ]
@@ -60,13 +73,23 @@ public struct Language: Sendable {
     public static func forFileName(_ name: String) -> Language? {
         // Extension-less files with well-known names.
         switch name.lowercased() {
-        case "makefile", "gnumakefile":     return named("Makefile")
-        case "dockerfile", "containerfile": return named("Shell Script")
-        case "gemfile", "rakefile", "podfile", "brewfile": return named("Ruby")
-        case ".gitignore", ".gitconfig", ".gitattributes", ".editorconfig", ".env":
-            return named("INI")
-        case ".zshrc", ".bashrc", ".bash_profile", ".profile", ".zprofile":
+        case "makefile", "gnumakefile", "bsdmakefile":     return named("Makefile")
+        case "dockerfile", "containerfile":                return named("Shell Script")
+        case "gemfile", "rakefile", "podfile", "brewfile", "fastfile", "guardfile", "capfile":
+            return named("Ruby")
+        // Shell rc / profile / history / login files.
+        case ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".zsh_history", ".zaliases",
+             ".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_history",
+             ".bash_aliases", ".aliases", ".functions", ".profile", ".kshrc", ".cshrc", ".login",
+             ".xprofile", ".xinitrc", ".pam_environment", ".histfile":
             return named("Shell Script")
+        // Version-control / tooling dotfiles + server configs (INI/Config family).
+        case ".gitignore", ".gitconfig", ".gitattributes", ".gitmodules", ".editorconfig",
+             ".env", ".npmrc", ".yarnrc", ".curlrc", ".wgetrc", ".netrc", ".inputrc",
+             ".dockerignore", ".npmignore", ".eslintignore", ".prettierignore",
+             "nginx.conf", "httpd.conf", "apache2.conf", ".htaccess", "my.cnf", "mysql.cnf",
+             "hosts", "known_hosts", "authorized_keys", "crontab", "fstab", "sshd_config":
+            return named("INI")
         default: break
         }
         guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return nil }
