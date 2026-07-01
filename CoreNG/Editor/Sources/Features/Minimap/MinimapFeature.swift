@@ -127,9 +127,10 @@ final class MinimapController {
             }
         }
 
-        if UserDefaults.standard.bool(forKey: Self.udKey) {
-            Task { @MainActor [weak self] in self?.show() }
-        }
+        // isVisible tracks the *user preference*; actual mounting is gated on eligibility by
+        // applyVisibility(). The first reloadLineData() decides eligibility and mounts if the
+        // document is text (non-binary) — so a binary/hex file never shows a dead strip.
+        isVisible = UserDefaults.standard.bool(forKey: Self.udKey)
 
         scheduleRebuild()
     }
@@ -143,15 +144,26 @@ final class MinimapController {
         guard !isVisible else { return }
         isVisible = true
         UserDefaults.standard.set(true, forKey: Self.udKey)
-        mountOverlay()
-        pullViewportMetrics()
+        applyVisibility()
     }
 
     func hide() {
         guard isVisible else { return }
         isVisible = false
         UserDefaults.standard.set(false, forKey: Self.udKey)
-        unmountOverlay()
+        applyVisibility()
+    }
+
+    /// Mount iff the user wants the minimap AND the document is eligible (text, non-binary, within
+    /// size limits). Eligibility changes route through here so they never clobber the persisted
+    /// preference — opening a binary file hides the strip without turning the feature off globally.
+    private func applyVisibility() {
+        if isVisible && model.isEligible {
+            mountOverlay()
+            pullViewportMetrics()
+        } else {
+            unmountOverlay()
+        }
     }
 
     // MARK: - Mount / Unmount
@@ -206,13 +218,21 @@ final class MinimapController {
 
         let maxBytes: Int = 20 * 1_024 * 1_024
         let maxLines: Int = 200_000
-        let eligible = byteLen <= maxBytes && lineCount <= maxLines && byteLen > 0
+
+        // Binary / empty gate (legacy MinimapView gates C2/C3/C6): a file shown as hex is not a
+        // meaningful text overview, so hide the minimap for binary or whitespace-only content.
+        let headLen = min(byteLen, 65_536)
+        let head = (try? await ctx.buffer.read(byteRange: 0..<headLen)) ?? []
+        let binaryOrEmpty = Self.looksBinaryOrEmpty(head)
+
+        let eligible = byteLen > 0 && byteLen <= maxBytes && lineCount <= maxLines && !binaryOrEmpty
 
         await MainActor.run { [weak self] in
             guard let self else { return }
             self.model.totalLines = lineCount
             self.model.isEligible = eligible
-            if !eligible && self.isVisible { self.hide() }
+            // Mount/unmount to match eligibility without touching the persisted preference.
+            self.applyVisibility()
         }
 
         guard eligible, byteLen > 0 else {
@@ -255,6 +275,21 @@ final class MinimapController {
             // Re-size the thumb now that document height reflects the new content.
             if self.isVisible { self.pullViewportMetrics() }
         }
+    }
+
+    /// True for binary or whitespace-only content — mirrors `EncodingDetector.binaryScore`
+    /// (NUL / >5 % control bytes) plus the legacy empty-document gate. Such files open in hex /
+    /// scan view where a text overview is meaningless, so the minimap stays hidden (legacy parity).
+    private static func looksBinaryOrEmpty(_ bytes: [UInt8]) -> Bool {
+        guard !bytes.isEmpty else { return true }
+        var control = 0
+        var nonWhitespace = 0
+        for b in bytes {
+            if b == 0x00 || b < 0x09 || (b > 0x0D && b < 0x20 && b != 0x1B) { control += 1 }
+            if b != 0x20 && b != 0x09 && b != 0x0A && b != 0x0D { nonWhitespace += 1 }
+        }
+        if Double(control) / Double(bytes.count) > 0.05 { return true }  // binary
+        return nonWhitespace == 0                                        // whitespace-only
     }
 
     // MARK: - Theme
