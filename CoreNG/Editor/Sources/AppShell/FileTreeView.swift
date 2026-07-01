@@ -1,6 +1,42 @@
 import AppKit
 import SwiftUI
 import FileKit
+import HighlightKit
+
+// MARK: - Theme-derived palette
+
+/// Icon colours for the navigator, derived from the active editor theme so the tree feels
+/// part of the same world and retints the instant the theme changes.
+struct NavigatorPalette: Equatable {
+    var folder, code, data, markup, image, doc, archive, media, shell, fallback: Color
+
+    /// System fallback (used before a theme is applied).
+    static let system = NavigatorPalette(
+        folder: Color(nsColor: .controlAccentColor), code: .teal, data: .brown, markup: .pink,
+        image: .green, doc: .secondary, archive: .gray, media: .purple, shell: .mint, fallback: .secondary)
+
+    init(folder: Color, code: Color, data: Color, markup: Color, image: Color,
+         doc: Color, archive: Color, media: Color, shell: Color, fallback: Color) {
+        self.folder = folder; self.code = code; self.data = data; self.markup = markup
+        self.image = image; self.doc = doc; self.archive = archive; self.media = media
+        self.shell = shell; self.fallback = fallback
+    }
+
+    /// Map the theme's syntax-token colours onto file-kind icon roles.
+    init(theme: Theme) {
+        func c(_ t: ThemeColor) -> Color { Color(red: t.r, green: t.g, blue: t.b, opacity: t.a) }
+        folder   = theme.accent.map(c) ?? c(theme.caretColor)
+        code     = c(theme.color(for: .keyword))
+        data     = c(theme.color(for: .number))
+        markup   = c(theme.color(for: .string))
+        image    = c(theme.color(for: .type))
+        doc      = c(theme.color(for: .comment))
+        archive  = c(theme.color(for: .variable))
+        media    = c(theme.color(for: .constant))
+        shell    = c(theme.color(for: .function))
+        fallback = c(theme.color(for: .variable))
+    }
+}
 
 // MARK: - Settings (UserDefaults-backed; ready to surface in a future settings modal)
 
@@ -33,6 +69,7 @@ enum FileTreeSettings {
 final class FileTreeModel: ObservableObject {
     @Published var rootURL: URL?
     @Published var reloadToken: Int = 0
+    @Published var palette: NavigatorPalette = .system
     func reload() { reloadToken &+= 1 }
 }
 
@@ -114,7 +151,7 @@ struct FileTreeView: View {
         if let root, let children = root.children, !children.isEmpty {
             List(selection: $selection) {
                 OutlineGroup(children, id: \.id, children: \.children) { node in
-                    FileRow(node: node, iconStyle: iconStyle)
+                    FileRow(node: node, iconStyle: iconStyle, palette: model.palette)
                         .tag(node.url)
                         .contextMenu { rowMenu(node) }
                         .onTapGesture(count: 2) { open(node) }
@@ -176,6 +213,7 @@ struct FileTreeView: View {
 private struct FileRow: View {
     let node: FileTreeNode
     let iconStyle: FileTreeIconStyle
+    let palette: NavigatorPalette
 
     var body: some View {
         HStack(spacing: 6) {
@@ -202,7 +240,7 @@ private struct FileRow: View {
         case .symbol:
             Image(systemName: FileRow.symbolName(for: node))
                 .font(.system(size: 12))
-                .foregroundStyle(FileRow.symbolColor(for: node))
+                .foregroundStyle(FileRow.symbolColor(for: node, palette: palette))
         }
     }
 
@@ -236,22 +274,29 @@ private struct FileRow: View {
         }
     }
 
-    static func symbolColor(for node: FileTreeNode) -> Color {
-        if node.isDirectory { return Color(nsColor: .controlAccentColor) }
+    // File-kind → a role colour drawn from the active theme, so the tree retints on switch.
+    static func symbolColor(for node: FileTreeNode, palette: NavigatorPalette) -> Color {
+        if node.isDirectory { return palette.folder }
         switch node.ext {
-        case "swift":                                       return .orange
-        case "py", "js", "ts", "tsx", "jsx", "go", "rs",
-             "rb", "java", "kt", "c", "h", "cpp", "cc",
-             "hpp", "m", "mm", "cs", "php":                 return .teal
-        case "json", "yaml", "yml", "toml", "xml", "plist": return .brown
-        case "png", "jpg", "jpeg", "gif", "svg", "webp",
-             "heic", "bmp", "tiff", "icns":                 return .green
-        case "pdf":                                         return .red
-        case "zip", "tar", "gz", "rar", "7z", "xar",
-             "docx", "xlsx", "pptx", "epub":                return .gray
-        case "html", "htm", "css", "scss":                  return .pink
-        case "sh", "bash", "zsh", "command":                return .mint
-        default:                                            return .secondary
+        case "swift", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "go", "rs",
+             "rb", "java", "kt", "c", "h", "cpp", "cc", "hpp", "m", "mm", "cs", "php":
+            return palette.code
+        case "json", "yaml", "yml", "toml", "xml", "plist", "ini", "cfg", "conf":
+            return palette.data
+        case "md", "markdown", "txt", "rtf", "html", "htm", "css", "scss":
+            return palette.markup
+        case "png", "jpg", "jpeg", "gif", "svg", "webp", "heic", "bmp", "tiff", "icns":
+            return palette.image
+        case "pdf":
+            return palette.doc
+        case "zip", "tar", "gz", "rar", "7z", "xar", "docx", "xlsx", "pptx", "epub":
+            return palette.archive
+        case "mp3", "wav", "aac", "flac", "m4a", "mp4", "mov", "avi", "mkv", "m4v":
+            return palette.media
+        case "sh", "bash", "zsh", "command":
+            return palette.shell
+        default:
+            return palette.fallback
         }
     }
 }

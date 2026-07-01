@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import FileKit
+import HighlightKit
 
 /// The sidebar folder navigator. Hosts the SwiftUI `FileTreeView`, exposes a simple
 /// `setRoot(_:)` seam for AppShell, and watches the root directory live so external
@@ -45,6 +46,11 @@ final class FileTreeViewController: NSViewController {
     }
 
     var rootURL: URL? { model.rootURL }
+
+    /// Retint the tree's icon colours from the active editor theme (called on open + on switch).
+    func applyTheme(_ theme: Theme) {
+        model.palette = NavigatorPalette(theme: theme)
+    }
 
     // MARK: - Live filesystem watching (DispatchSource, not NSFilePresenter)
 

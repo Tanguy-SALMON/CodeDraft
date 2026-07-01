@@ -321,6 +321,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             // accent, else the keyword hue) — never the dull system default.
             let caretTC = currentTheme.caretColor
             sf.setCaretColor(NSColor(red: caretTC.r, green: caretTC.g, blue: caretTC.b, alpha: caretTC.a))
+            // Tint the folder-navigator icons to the theme.
+            navigatorVC?.applyTheme(currentTheme)
 
             themeTask?.cancel()
             themeTask = Task { [weak self] in
@@ -343,6 +345,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                         // Re-tint the caret to the new theme's vibrant caret colour.
                         let caretTC = newTheme.caretColor
                         sf.setCaretColor(NSColor(red: caretTC.r, green: caretTC.g, blue: caretTC.b, alpha: caretTC.a))
+                        // Re-tint the folder-navigator icons live.
+                        self.navigatorVC?.applyTheme(newTheme)
 
                         let dark = newTheme == .defaultDark
                         sf.setSyntax(language: self.currentLanguage, dark: dark)
