@@ -31,7 +31,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     private var surface: (any EditingSurface)?
 
     // Native docked sidebars (Navigator | Editor) via NSSplitViewController.
-    private var leftPanel: SidePanelViewController?
+    private var navigatorVC: FileTreeViewController?
+    /// A folder root requested before the split view was built (applied in buildUI).
+    private var pendingNavigatorRoot: URL?
     private var splitVC: NSSplitViewController?
     private var leftItem: NSSplitViewItem?
 
@@ -260,24 +262,27 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         ])
 
         // Native 3-pane split: flush sidebars the editor lays out *between*.
-        let left = SidePanelViewController(title: "Navigator")
-        self.leftPanel = left
+        let navigator = FileTreeViewController()
+        navigator.onOpenFile = { [weak self] url in self?.coordinator?.open(url: url) }
+        self.navigatorVC = navigator
 
         let split = NSSplitViewController()
-        let li = NSSplitViewItem(sidebarWithViewController: left)
+        let li = NSSplitViewItem(sidebarWithViewController: navigator)
         li.canCollapse = true; li.minimumThickness = 180; li.maximumThickness = 360
         let ci = NSSplitViewItem(viewController: centerVC)
         ci.holdingPriority = .defaultLow   // center absorbs resize slack
         split.addSplitViewItem(li)
         split.addSplitViewItem(ci)
         li.isCollapsed = true   // file mode: navigator hidden, editor full-width
-        // No autosaveName — a saved expanded state would override the collapse above.
-        // (Restore this once folder/project mode actually populates the navigator.)
         self.splitVC = split
         self.leftItem = li
         w.contentViewController = split
 
-        left.setNavigatorItem(symbol: "doc.text", text: displayName ?? fileURL?.lastPathComponent ?? "Untitled")
+        // Apply a folder root requested before the split existed (e.g. an opened archive).
+        if let root = pendingNavigatorRoot {
+            pendingNavigatorRoot = nil
+            showNavigator(root: root)
+        }
 
         sf.focus()
 
@@ -716,6 +721,23 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         li.animator().isCollapsed.toggle()
     }
 
+    /// Point the sidebar navigator at a folder and reveal it (animated). Safe to call before
+    /// the split view exists — the request is stashed and applied once `buildUI` runs.
+    func showNavigator(root: URL) {
+        guard let navigator = navigatorVC, let li = leftItem else {
+            pendingNavigatorRoot = root
+            return
+        }
+        navigator.setRoot(root)
+        if li.isCollapsed {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.25
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                li.animator().isCollapsed = false
+            }
+        }
+    }
+
     private func showOpenError(_ e: Error) {
         let alert = NSAlert(error: e)
         if let w = window { alert.beginSheetModal(for: w, completionHandler: nil) }
@@ -969,7 +991,6 @@ extension EditorWindowController: ScratchRunProviding {
         window?.representedURL = url
         window?.title = name
         window?.isDocumentEdited = false
-        leftPanel?.setNavigatorItem(symbol: "doc.text", text: name)
         statusStrip?.updateLanguage(languageName ?? "Plain Text")
 
         // Best-effort syntax highlighting for languages the highlight engine knows.

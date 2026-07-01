@@ -10,10 +10,9 @@ final class OpenCoordinator {
     var appContext: AppContext?
 
     func open(url: URL) {
-        // Folders aren't openable as text (project/folder mode is not built yet).
-        // Drop the directory silently instead of letting FileKit fail with "FileKitError 0".
+        // A directory opens as a folder navigator (browse + open any inner file).
         if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
-            NSSound.beep()
+            openFolder(url, focus: nil, displayName: url.lastPathComponent)
             return
         }
         if let ex = controllers.first(where: { $0.fileURL == url }) {
@@ -30,13 +29,8 @@ final class OpenCoordinator {
                     let wc = EditorWindowController.forFile(url: temp, displayName: displayName, coordinator: self)
                     self.adopt(wc)
                     self.present(wc)
-                case .openFolder(let folderURL, let displayName):
-                    // Project mode not yet available — reveal in Finder + notify for banner
-                    NSWorkspace.shared.activateFileViewerSelecting([folderURL])
-                    NotificationCenter.default.post(
-                        name: .ngArchiveExtracted,
-                        object: nil,
-                        userInfo: ["folderName": displayName])
+                case .openFolder(let folderURL, let focus, let displayName):
+                    self.openFolder(folderURL, focus: focus, displayName: displayName)
                 case .handled:
                     break
                 }
@@ -44,6 +38,29 @@ final class OpenCoordinator {
         } else {
             openDirectly(url: url)
         }
+    }
+
+    /// Open a window rooted at `folderURL`: the sidebar shows the folder tree, and `focus`
+    /// (if any) opens in the editor. Reuses an existing window already rooted there.
+    func openFolder(_ folderURL: URL, focus: URL?, displayName: String) {
+        // If a focus file is given and already open, just reveal that window + its navigator.
+        if let focus, let ex = controllers.first(where: { $0.fileURL == focus }) {
+            ex.showNavigator(root: folderURL)
+            present(ex)
+            return
+        }
+        let wc: EditorWindowController
+        if let focus {
+            wc = EditorWindowController.forFile(url: focus, coordinator: self)
+        } else {
+            wc = EditorWindowController.empty(coordinator: self)
+        }
+        adopt(wc)
+        present(wc)
+        wc.showNavigator(root: folderURL)   // stashed + applied once buildUI runs
+        recents.record(folderURL)
+        NotificationCenter.default.post(
+            name: .ngArchiveExtracted, object: nil, userInfo: ["folderName": displayName])
     }
 
     private func openDirectly(url: URL) {
@@ -74,7 +91,7 @@ final class OpenCoordinator {
     func runOpenPanel() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
+        panel.canChooseDirectories = true   // a folder opens the sidebar navigator
         panel.canChooseFiles = true
         if panel.runModal() == .OK {
             for url in panel.urls { open(url: url) }

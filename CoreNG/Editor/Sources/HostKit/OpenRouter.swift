@@ -3,8 +3,9 @@ import Foundation
 public enum OpenOutcome: Sendable {
     case openText(URL)
     case openTransformed(temp: URL, displayName: String, syntax: String?)
-    /// Open an extracted folder. Until P02 (Project mode), AppShell reveals it in Finder.
-    case openFolder(URL, displayName: String)
+    /// Open a folder in the sidebar navigator, optionally focusing a file in the editor
+    /// (e.g. the best entry point of a freshly-extracted archive).
+    case openFolder(URL, focus: URL?, displayName: String)
     case handled
 }
 
