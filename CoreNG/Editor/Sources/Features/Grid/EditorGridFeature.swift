@@ -201,9 +201,10 @@ struct GridOverlayView: View {
                     cgCtx.setStrokeColor(nsColor.cgColor)
                     cgCtx.setLineWidth(0.5)
 
-                    // Horizontal rules: uniform spacing = lineHeight (approximates
-                    // legacy per-line-fragment rules without layout manager access).
-                    var y: CGFloat = vSpacing
+                    // Horizontal rules aligned to text line bottoms: the editor insets its
+                    // text by `topInset`, so the first rule sits under line 1 at
+                    // topInset + lineHeight, then repeats every lineHeight.
+                    var y: CGFloat = metrics.topInset + vSpacing
                     while y <= size.height {
                         cgCtx.move(to: CGPoint(x: 0, y: y))
                         cgCtx.addLine(to: CGPoint(x: size.width, y: y))
@@ -248,16 +249,21 @@ public struct GridMetrics: Sendable {
     public let horizontalSpacing: CGFloat
     /// Row spacing (vertical gap between horizontal grid lines).
     public let verticalSpacing: CGFloat
+    /// Vertical text inset (matches `CodeEditorView.textContainerInset.height`) so the first
+    /// horizontal rule aligns to the bottom of the first line of text.
+    public let topInset: CGFloat
 
-    public init(horizontalSpacing: CGFloat, verticalSpacing: CGFloat) {
+    public init(horizontalSpacing: CGFloat, verticalSpacing: CGFloat, topInset: CGFloat = 10) {
         self.horizontalSpacing = horizontalSpacing
         self.verticalSpacing = verticalSpacing
+        self.topInset = topInset
     }
 
     /// Square cells: both axes use the line height so cells are visually square.
     /// lineHeightMultiple of 1.30 matches CodeEditorView defaultParagraphStyle.
-    public init(fontSize: CGFloat = 13, square: Bool = true) {
+    public init(fontSize: CGFloat = 13, square: Bool = true, topInset: CGFloat = 10) {
         let lineHeight = round(fontSize * 1.30)  // ~16.9pt for 13pt, matches NSParagraphStyle
+        self.topInset = topInset
         if square {
             self.horizontalSpacing = lineHeight
             self.verticalSpacing = lineHeight
