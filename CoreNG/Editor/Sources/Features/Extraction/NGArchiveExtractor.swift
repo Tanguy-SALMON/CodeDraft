@@ -22,6 +22,11 @@ public struct NGArchiveExtractor: Sendable {
     // MARK: - Public API
 
     public func extract(_ url: URL, kind: NGBinaryKind) async -> NGExtractionResult {
+        // Cloud files (iCloud / OneDrive File Provider) can be dataless placeholders. Force a
+        // full download before we hand the path to a command-line tool that expects a complete
+        // local file — otherwise gunzip/tar read a truncated stream and fail.
+        Self.ensureDownloaded(url)
+
         let dest = destinationFolder(for: url)
 
         // Reuse semantics: skip if non-stale extraction exists
@@ -51,12 +56,13 @@ public struct NGArchiveExtractor: Sendable {
                url.lastPathComponent.lowercased().hasSuffix(".tgz") {
                 extractOK = await runTar(source: url, destination: dest, flags: "xzf")
             } else {
-                // Plain .gz: gunzip to a named file
-                let outName = url.lastPathComponent.hasSuffix(".gz")
-                    ? String(url.lastPathComponent.dropLast(3))
-                    : url.deletingPathExtension().lastPathComponent
-                let outURL = dest.appendingPathComponent(outName)
-                extractOK = await runProcess("/usr/bin/gunzip", args: ["-c", url.path], writingTo: outURL)
+                // Plain .gz: decompress to a named file. We feed the bytes via stdin (see
+                // runDecompressStdin) so the child never opens the source path — that both
+                // avoids the pipe deadlock on a multi-GB dump and sidesteps TCC denials when
+                // the file lives in a protected cloud folder (OneDrive/iCloud CloudStorage).
+                let outURL = dest.appendingPathComponent(decompressedName(for: url, dropping: ".gz"))
+                extractOK = await runDecompressStdin("/usr/bin/gzip", args: ["-dc"],
+                                                     source: url, writingTo: outURL)
             }
         case .bzip2:
             if url.lastPathComponent.lowercased().contains(".tar.") ||
@@ -64,11 +70,9 @@ public struct NGArchiveExtractor: Sendable {
                url.pathExtension.lowercased() == "tbz2" {
                 extractOK = await runTar(source: url, destination: dest, flags: "xjf")
             } else {
-                let outName = url.lastPathComponent.hasSuffix(".bz2")
-                    ? String(url.lastPathComponent.dropLast(4))
-                    : url.deletingPathExtension().lastPathComponent
-                let outURL = dest.appendingPathComponent(outName)
-                extractOK = await runProcess("/usr/bin/bzip2", args: ["-dc", url.path], writingTo: outURL)
+                let outURL = dest.appendingPathComponent(decompressedName(for: url, dropping: ".bz2"))
+                extractOK = await runDecompressStdin("/usr/bin/bzip2", args: ["-dc"],
+                                                     source: url, writingTo: outURL)
             }
         case .tar:
             extractOK = await runTar(source: url, destination: dest, flags: "xf")
@@ -120,29 +124,79 @@ public struct NGArchiveExtractor: Sendable {
 
     // MARK: - Repack
 
-    /// Repacks a `.extracted/` folder back into the original archive using ditto.
-    /// - Parameters:
-    ///   - extractedFolder: The `*.extracted/` directory to compress.
-    ///   - destination: The target archive URL (the original file, overwritten).
+    /// Repacks a `.extracted/` folder back into the original archive, **matching the original
+    /// format** — a `.gz` recompresses as gzip, a `.tar.gz` as a gzipped tar, a `.zip` (and the
+    /// office/xar family) as a ditto ZIP. This is what makes the round-trip lossless: repacking
+    /// a `.gz` as a ZIP (the old behaviour) would silently corrupt the file.
     /// - Returns: `nil` on success, or a localised error string on failure.
     public func repack(extractedFolder: URL, to destination: URL) async -> String? {
-        // Use ditto -ck to create a ZIP-compatible archive.
+        let name = destination.lastPathComponent.lowercased()
+
+        // Tar families (compressed or not): pack the folder's *contents* back into a tarball.
+        if name.hasSuffix(".tar.gz") || name.hasSuffix(".tgz") {
+            return await repackTar(extractedFolder, to: destination, flags: "czf")
+        }
+        if name.hasSuffix(".tar.bz2") || name.hasSuffix(".tbz") || name.hasSuffix(".tbz2") {
+            return await repackTar(extractedFolder, to: destination, flags: "cjf")
+        }
+        if name.hasSuffix(".tar") {
+            return await repackTar(extractedFolder, to: destination, flags: "cf")
+        }
+
+        // Single-file compressors: the folder holds exactly the one decompressed file.
+        if name.hasSuffix(".gz") {
+            return await repackSingleFile(extractedFolder, to: destination, tool: "/usr/bin/gzip")
+        }
+        if name.hasSuffix(".bz2") {
+            return await repackSingleFile(extractedFolder, to: destination, tool: "/usr/bin/bzip2")
+        }
+
+        // Default: ZIP-compatible family (zip / xar / docx / xlsx / …) via ditto.
         // --sequesterRsrc: preserve macOS resource forks (needed for .docx round-trips).
         // --keepParent: pack the folder itself so the archive mirrors the original structure.
         let r = await ExtractionProcessRunner.run(
             executable: "/usr/bin/ditto",
-            arguments: [
-                "-ck",
-                "--sequesterRsrc",
-                "--keepParent",
-                extractedFolder.path,
-                destination.path,
-            ]
-        )
+            arguments: ["-ck", "--sequesterRsrc", "--keepParent",
+                        extractedFolder.path, destination.path])
         if r.exitCode == 0 { return nil }
         return r.stderr.isEmpty
             ? "ditto exited with code \(r.exitCode)"
             : r.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Recompress the single decompressed file inside a `.gz`/`.bz2` extraction back to the
+    /// original path (`tool -c <file> > destination`).
+    private func repackSingleFile(_ folder: URL, to destination: URL, tool: String) async -> String? {
+        let fm = FileManager.default
+        let items = (try? fm.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: [.skipsHiddenFiles])) ?? []
+        // The decompressed payload is the largest regular, non-note file.
+        let files = items.filter {
+            (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+                && !$0.lastPathComponent.hasPrefix("_")
+        }
+        guard let src = files.max(by: { fileSize($0) < fileSize($1) }) else {
+            return "No decompressed file was found to repack."
+        }
+        return await runProcess(tool, args: ["-c", src.path], writingTo: destination)
+            ? nil
+            : "\(URL(fileURLWithPath: tool).lastPathComponent) failed to recompress \(src.lastPathComponent)."
+    }
+
+    /// Repack a tar-family archive from the extracted folder's contents.
+    private func repackTar(_ folder: URL, to destination: URL, flags: String) async -> String? {
+        let r = await ExtractionProcessRunner.run(
+            executable: "/usr/bin/tar",
+            arguments: [flags, destination.path, "-C", folder.path, "."])
+        return r.exitCode == 0
+            ? nil
+            : (r.stderr.isEmpty ? "tar exited with code \(r.exitCode)"
+                                : r.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private func fileSize(_ url: URL) -> Int {
+        (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     }
 
     // MARK: - Destination
@@ -280,26 +334,119 @@ public struct NGArchiveExtractor: Sendable {
         return r.exitCode == 0
     }
 
+    /// Runs `executable args…` and streams its stdout straight into `output`.
+    ///
+    /// The stdout is redirected to the output file handle directly — NOT through an in-memory
+    /// `Pipe`. A multi-GB SQL dump would either blow up memory or, worse, deadlock: the 64 KB
+    /// pipe fills, the child blocks on write, and `waitUntilExit()` never returns. Streaming to
+    /// the file removes both failure modes and keeps memory flat regardless of dump size.
     @discardableResult
     private func runProcess(_ executable: String, args: [String], writingTo output: URL) async -> Bool {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
+                let fm = FileManager.default
+                fm.createFile(atPath: output.path, contents: nil)
+                guard let outHandle = try? FileHandle(forWritingTo: output) else {
+                    cont.resume(returning: false); return
+                }
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: executable)
                 process.arguments = args
-                let outPipe = Pipe()
-                process.standardOutput = outPipe
-                process.standardError = Pipe()
+                process.standardOutput = outHandle   // stream directly to disk
+                // Leave stderr inheriting the app's — decompressor errors are one-liners.
                 do {
                     try process.run()
                     process.waitUntilExit()
                 } catch {
+                    try? outHandle.close()
+                    try? fm.removeItem(at: output)
                     cont.resume(returning: false); return
                 }
-                if process.terminationStatus != 0 { cont.resume(returning: false); return }
-                let data = outPipe.fileHandleForReading.readDataToEndOfFile()
-                cont.resume(returning: (try? data.write(to: output)) != nil)
+                try? outHandle.close()
+                let ok = process.terminationStatus == 0
+                if !ok { try? fm.removeItem(at: output) }   // don't leave a partial file behind
+                cont.resume(returning: ok)
             }
+        }
+    }
+
+    /// The decompressed output filename for a single-file compressor. Strips the compression
+    /// suffix when present (`magento_stg.sql.gz` → `magento_stg.sql`); for a *renamed* archive
+    /// with an unrelated extension it falls back to the base name plus `.out`.
+    private func decompressedName(for url: URL, dropping suffix: String) -> String {
+        let name = url.lastPathComponent
+        if name.lowercased().hasSuffix(suffix) {
+            return String(name.dropLast(suffix.count))
+        }
+        let base = url.deletingPathExtension().lastPathComponent
+        return base.isEmpty ? "\(name).out" : "\(base).out"
+    }
+
+    /// Runs a stream decompressor (`gzip -dc` / `bzip2 -dc`) reading the *source file from
+    /// stdin* and writing the decompressed result straight to `output`.
+    ///
+    /// The app reads `source` itself (it holds the user's file grant) and pumps the bytes into
+    /// the child's stdin on a background queue, while the child's stdout streams directly to the
+    /// output file. Nothing is buffered in memory, there is no pipe-fill deadlock (stdout is a
+    /// file, not a pipe), and the child never opens the protected path — so a TCC-guarded cloud
+    /// folder can't deny it.
+    @discardableResult
+    private func runDecompressStdin(_ executable: String, args: [String],
+                                    source: URL, writingTo output: URL) async -> Bool {
+        await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let fm = FileManager.default
+                fm.createFile(atPath: output.path, contents: nil)
+                guard let outHandle = try? FileHandle(forWritingTo: output),
+                      let inHandle = try? FileHandle(forReadingFrom: source) else {
+                    try? fm.removeItem(at: output)
+                    cont.resume(returning: false); return
+                }
+                let stdinPipe = Pipe()
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: executable)
+                process.arguments = args
+                process.standardInput = stdinPipe
+                process.standardOutput = outHandle
+
+                // Pump source → child stdin on a background queue (1 MB chunks).
+                let feeder = DispatchQueue(label: "ng.decompress.feeder")
+                feeder.async {
+                    let w = stdinPipe.fileHandleForWriting
+                    while let chunk = try? inHandle.read(upToCount: 1 << 20), !chunk.isEmpty {
+                        do { try w.write(contentsOf: chunk) }
+                        catch { break }   // child exited early (bad stream) → stop feeding
+                    }
+                    try? w.close()
+                    try? inHandle.close()
+                }
+
+                do { try process.run(); process.waitUntilExit() }
+                catch {
+                    try? outHandle.close(); feeder.sync {}
+                    try? fm.removeItem(at: output)
+                    cont.resume(returning: false); return
+                }
+                feeder.sync {}   // let the feeder finish / close stdin
+                try? outHandle.close()
+                let ok = process.terminationStatus == 0
+                if !ok { try? fm.removeItem(at: output) }
+                cont.resume(returning: ok)
+            }
+        }
+    }
+
+    /// Best-effort: fault a cloud placeholder fully onto disk before extraction.
+    private static func ensureDownloaded(_ url: URL) {
+        // iCloud hint (harmless / no-op for other providers).
+        try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        // A coordinated read makes the File Provider (iCloud, OneDrive, Dropbox) materialise the
+        // item. We stream through it in chunks to force a full download without buffering it all.
+        var coordError: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
+            guard let fh = try? FileHandle(forReadingFrom: readURL) else { return }
+            defer { try? fh.close() }
+            while let chunk = try? fh.read(upToCount: 4 << 20), !chunk.isEmpty {}
         }
     }
 

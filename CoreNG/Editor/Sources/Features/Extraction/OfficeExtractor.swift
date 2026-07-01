@@ -25,13 +25,20 @@ enum ExtractionProcessRunner {
                     return
                 }
 
+                // Generous ceiling so a large archive (multi-GB DB dump) isn't killed mid-extract.
                 let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 60, execute: timeout)
+                DispatchQueue.global().asyncAfter(deadline: .now() + 600, execute: timeout)
+
+                // Drain stdout concurrently so a chatty tool can't fill the 64 KB pipe and
+                // deadlock against `waitUntilExit()` (the child blocks on write, we block on wait).
+                let outHandle = outPipe.fileHandleForReading
+                let drain = DispatchQueue(label: "extraction.stdout.drain")
+                drain.async { _ = outHandle.readDataToEndOfFile() }
 
                 process.waitUntilExit()
                 timeout.cancel()
 
-                _ = outPipe.fileHandleForReading.readDataToEndOfFile()
+                drain.sync {}   // ensure the stdout drain has finished
                 let stderr = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(),
                                    encoding: .utf8) ?? ""
                 continuation.resume(returning: Output(exitCode: process.terminationStatus, stderr: stderr))
