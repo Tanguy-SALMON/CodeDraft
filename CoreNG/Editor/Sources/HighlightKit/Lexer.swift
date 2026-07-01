@@ -632,6 +632,159 @@ public struct CLexer: Highlighter {
     }
 }
 
+// MARK: — PythonLexer
+
+/// Python highlighter: `#` line comments, `'…'`/`"…"` and triple-quoted strings
+/// (with `f`/`r`/`b`/`u` prefixes), numbers, keywords, `@decorators`, and the
+/// `def`→function / TitleCase→type heuristics.
+public struct PythonLexer: Highlighter {
+
+    private static let keywords: Set<String> = [
+        "False", "None", "True", "and", "as", "assert", "async", "await", "break",
+        "class", "continue", "def", "del", "elif", "else", "except", "finally",
+        "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal",
+        "not", "or", "pass", "raise", "return", "try", "while", "with", "yield",
+        "match", "case", "self", "cls",
+    ]
+
+    private static let stringPrefixes: Set<UInt8> = [
+        0x66, 0x46, 0x72, 0x52, 0x62, 0x42, 0x75, 0x55, // f F r R b B u U
+    ]
+
+    public init() {}
+
+    public func tokenize(_ bytes: [UInt8]) -> [HighlightSpan] {
+        lex(bytes, range: 0 ..< bytes.count)
+    }
+
+    public func tokenizeRange(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] {
+        // Triple-quoted strings span lines, so always lex the whole buffer for correctness.
+        lex(bytes, range: 0 ..< bytes.count)
+    }
+
+    private func lex(_ bytes: [UInt8], range: Range<Int>) -> [HighlightSpan] {
+        var spans: [HighlightSpan] = []
+        spans.reserveCapacity(range.count / 7)
+        var i = range.lowerBound
+        let end = range.upperBound
+
+        while i < end {
+            let b = bytes[i]
+
+            if isWhitespace(b) { i &+= 1; continue }
+
+            // Line comment  #…
+            if b == hash {
+                let start = i
+                while i < end && bytes[i] != newline { i &+= 1 }
+                spans.append(HighlightSpan(range: start ..< i, token: .comment))
+                continue
+            }
+
+            // String, optionally with an f/r/b/u prefix (or two, e.g. rb"").
+            if b == dquote || b == squote { i = lexString(bytes, from: i, end: end, into: &spans); continue }
+            if PythonLexer.stringPrefixes.contains(b) {
+                var p = i &+ 1
+                if p < end && PythonLexer.stringPrefixes.contains(bytes[p]) { p &+= 1 }
+                if p < end && (bytes[p] == dquote || bytes[p] == squote) {
+                    i = lexString(bytes, from: i, end: end, into: &spans, prefixLen: p - i)
+                    continue
+                }
+            }
+
+            // Decorator  @name
+            if b == 0x40 && i &+ 1 < end && isAlpha(bytes[i &+ 1]) {
+                let start = i
+                i &+= 1
+                while i < end && isAlphaNum(bytes[i]) { i &+= 1 }
+                spans.append(HighlightSpan(range: start ..< i, token: .function))
+                continue
+            }
+
+            // Numbers
+            if isDigit(b) || (b == 0x2E && i &+ 1 < end && isDigit(bytes[i &+ 1])) {
+                let start = i
+                if b == 0x30 && i &+ 1 < end && (bytes[i &+ 1] == 0x78 || bytes[i &+ 1] == 0x58) {
+                    i &+= 2
+                    while i < end && (isHexDigit(bytes[i]) || bytes[i] == 0x5F) { i &+= 1 }
+                } else {
+                    while i < end && (isDigit(bytes[i]) || bytes[i] == 0x5F) { i &+= 1 }
+                    if i < end && bytes[i] == 0x2E {
+                        i &+= 1
+                        while i < end && (isDigit(bytes[i]) || bytes[i] == 0x5F) { i &+= 1 }
+                    }
+                    if i < end && (bytes[i] == 0x65 || bytes[i] == 0x45) {
+                        i &+= 1
+                        if i < end && (bytes[i] == 0x2B || bytes[i] == 0x2D) { i &+= 1 }
+                        while i < end && isDigit(bytes[i]) { i &+= 1 }
+                    }
+                }
+                spans.append(HighlightSpan(range: start ..< i, token: .number))
+                continue
+            }
+
+            // Identifier / keyword / type / function
+            if isAlpha(b) {
+                let start = i
+                while i < end && isAlphaNum(bytes[i]) { i &+= 1 }
+                let word = String(bytes: bytes[start ..< i], encoding: .utf8) ?? ""
+                if PythonLexer.keywords.contains(word) {
+                    spans.append(HighlightSpan(range: start ..< i, token: .keyword))
+                } else if isUpper(b) {
+                    spans.append(HighlightSpan(range: start ..< i, token: .type))
+                } else {
+                    var j = i
+                    while j < end && isWhitespace(bytes[j]) { j &+= 1 }
+                    if j < end && bytes[j] == lpar {
+                        spans.append(HighlightSpan(range: start ..< i, token: .function))
+                    } else {
+                        spans.append(HighlightSpan(range: start ..< i, token: .variable))
+                    }
+                }
+                continue
+            }
+
+            i &+= 1
+        }
+
+        return resolveSpans(spans)
+    }
+
+    /// Lex a (possibly triple-quoted, possibly prefixed) string starting at `from`.
+    /// Returns the index just past the closing quote. `prefixLen` skips f/r/b/u letters.
+    private func lexString(_ bytes: [UInt8], from: Int, end: Int,
+                           into spans: inout [HighlightSpan], prefixLen: Int = 0) -> Int {
+        let start = from
+        var i = from &+ prefixLen
+        let quote = bytes[i]
+        // Triple-quoted?
+        if i &+ 2 < end && bytes[i &+ 1] == quote && bytes[i &+ 2] == quote {
+            i &+= 3
+            while i < end {
+                if bytes[i] == bslash && i &+ 1 < end { i &+= 2; continue }
+                if bytes[i] == quote && i &+ 2 < end && bytes[i &+ 1] == quote && bytes[i &+ 2] == quote {
+                    i &+= 3; break
+                }
+                if i &+ 2 >= end { i = end; break }
+                i &+= 1
+            }
+            spans.append(HighlightSpan(range: start ..< i, token: .string))
+            return i
+        }
+        // Single-line string
+        i &+= 1
+        while i < end {
+            let c = bytes[i]
+            if c == bslash && i &+ 1 < end { i &+= 2; continue }
+            if c == quote { i &+= 1; break }
+            if c == newline { break }
+            i &+= 1
+        }
+        spans.append(HighlightSpan(range: start ..< i, token: .string))
+        return i
+    }
+}
+
 // MARK: — GenericLexer
 
 /// Fallback lexer for unsupported languages. Recognises:
@@ -726,6 +879,7 @@ public func makeHighlighter(for language: Language) -> any Highlighter {
     switch language.id {
     case .swift:          return SwiftLexer()
     case .json:           return JsonLexer()
+    case .python:         return PythonLexer()
     case .c, .cpp, .objc: return CLexer()
     case .generic:        return GenericLexer()
     }
