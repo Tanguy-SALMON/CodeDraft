@@ -146,6 +146,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     if byteLen > 0, let bytes = try? await r.buffer.read(byteRange: 0..<byteLen) {
                         text = String(bytes: bytes, encoding: .utf8) ?? String(decoding: bytes, as: UTF8.self)
                     }
+                    // Fallback: no extension match (drafts, scripts) → sniff the shebang line.
+                    if lang == nil, let firstLine = text.split(separator: "\n", maxSplits: 1).first {
+                        lang = Language.forShebang(String(firstLine))
+                        currentLanguage = lang
+                    }
                     builtSurface = RichTextSurface(text: text, language: lang, dark: isDark)
                 } else {
                     // Viewport branch: never reads 0..<byteLength
@@ -762,13 +767,14 @@ extension EditorWindowController: NSToolbarDelegate {
     private static let tbNew = NSToolbarItem.Identifier("new")
     private static let tbOpen = NSToolbarItem.Identifier("open")
     private static let tbSave = NSToolbarItem.Identifier("save")
+    private static let tbRun = NSToolbarItem.Identifier("run")
     private static let tbFind = NSToolbarItem.Identifier("find")
     private static let tbAppearance = NSToolbarItem.Identifier("appearance")
     private static let tbPalette = NSToolbarItem.Identifier("palette")
     private static let tbLeft = NSToolbarItem.Identifier("toggleLeft")
 
     func setupToolbar(_ w: NSWindow) {
-        let tb = NSToolbar(identifier: "EditorToolbarV3")  // bumped so new items (logo, pin) appear in saved layouts
+        let tb = NSToolbar(identifier: "EditorToolbarV4")  // bumped so new items (logo, pin, run) appear in saved layouts
         tb.delegate = self
         tb.displayMode = .iconOnly
         tb.allowsUserCustomization = true
@@ -778,11 +784,11 @@ extension EditorWindowController: NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, .flexibleSpace, Self.tbFind, Self.tbPin, Self.tbAppearance, Self.tbPalette]
+        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, .flexibleSpace, Self.tbFind, Self.tbPin, Self.tbAppearance, Self.tbPalette]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbFind, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
+        [Self.tbLogo, Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, Self.tbFind, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -795,6 +801,7 @@ extension EditorWindowController: NSToolbarDelegate {
         case Self.tbNew:        return tbItem(id, "New", "doc.badge.plus", app, #selector(AppDelegate.newDocument(_:)))
         case Self.tbOpen:       return tbItem(id, "Open", "folder", app, #selector(AppDelegate.openDocument(_:)))
         case Self.tbSave:       return tbItem(id, "Save", "square.and.arrow.down", self, #selector(saveCurrentDocument))
+        case Self.tbRun:        return tbItem(id, "Run", "play.fill", app, #selector(AppDelegate.runCurrentDocument(_:)))
         case Self.tbFind:       return tbItem(id, "Find", "magnifyingglass", self, #selector(showFindBar(_:)))
         case Self.tbAppearance: return tbItem(id, "Toggle Appearance", "circle.lefthalf.filled", app, #selector(AppDelegate.toggleDarkMode(_:)))
         case Self.tbPalette:    return tbItem(id, "Command Palette", "command", app, #selector(AppDelegate.togglePalette(_:)))

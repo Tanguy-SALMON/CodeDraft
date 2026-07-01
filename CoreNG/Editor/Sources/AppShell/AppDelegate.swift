@@ -253,6 +253,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func newDocument(_ s: Any? = nil) { openCoordinator.newDocument() }
     @objc func openDocument(_ s: Any? = nil) { openCoordinator.runOpenPanel() }
     @objc func togglePalette(_ s: Any? = nil) { PaletteController.shared.toggle() }
+    /// Run the front document via the Runner feature's registered command (⌘R).
+    @objc func runCurrentDocument(_ s: Any? = nil) { appContext.commands.command(id: "run.play")?.run() }
 
     /// Deterministic ⌘⇧P → Command Palette, independent of NSMenu key-equivalent matching
     /// (lowercase/uppercase + .shift quirks). Case-insensitive; consumes the event when it fires.
