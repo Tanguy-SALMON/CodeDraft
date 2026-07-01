@@ -3,65 +3,99 @@ import FileKit
 import ProfileKit
 import HostKit
 
-final class StatusStripView: NSVisualEffectView {
+/// The bottom status **island** (îlot): a rounded, inset, floating capsule rather than an
+/// edge-to-edge bar. It tracks the window width and, when space runs short, progressively
+/// hides its least-useful segments — line-ending → encoding → tier → timing → theme →
+/// runner → language — always keeping the caret position. Progressive hiding is native
+/// `NSStackView` visibility-priority; no manual measuring.
+final class StatusStripView: NSView {
+
+    private let island = NSVisualEffectView()
+    private let stack = NSStackView()
+
     private let posLabel = makeLabel()
     private let encLabel = makeLabel()
     private let eolLabel = makeLabel()
     private let langLabel = makeLabel()
     private let tierLabel = TierChipView()
     private let launchLabel = makeLabel()
-    private var tierSep: NSTextField?
+    private let bolt = NSImageView()
+    private var timingSegment = NSStackView()
     private var hostChipViews: [NSView] = []
-    private var hostStack: NSStackView?
+
+    // Hide order — lower value detaches first as the island narrows.
+    private enum P {
+        static let eol: Float = 500, enc: Float = 550, tier: Float = 600
+        static let timing: Float = 650, lang: Float = 900
+        static let chipBase: Float = 780   // host chips (Runner, Themes …), descending by index
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        material = .headerView
-        blendingMode = .withinWindow
-        state = .active
         setup()
     }
     required init?(coder: NSCoder) { fatalError() }
 
     private func setup() {
-        // Flush docked bar with a hairline top separator (not a floating capsule).
-        let sep = NSBox()
-        sep.boxType = .separator
-        sep.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(sep)
+        // Rounded, floating island backdrop with a hairline border + soft shadow.
+        island.material = .headerView
+        island.blendingMode = .withinWindow
+        island.state = .active
+        island.wantsLayer = true
+        island.layer?.cornerRadius = 13
+        island.layer?.cornerCurve = .continuous
+        island.layer?.borderWidth = 0.5
+        island.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.6).cgColor
+        island.translatesAutoresizingMaskIntoConstraints = false
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)
+        shadow.shadowBlurRadius = 6
+        shadow.shadowOffset = NSSize(width: 0, height: -1)
+        island.shadow = shadow
+        addSubview(island)
 
-        let dot1 = dotLabel(); let dot2 = dotLabel(); let dot3 = dotLabel(); let dot4 = dotLabel(); let dot5 = dotLabel()
-        tierSep = dot4
-        dot4.isHidden = true  // shown only when a Fast/Scan tier chip is present
-        launchLabel.textColor = .tertiaryLabelColor
-
-        // Launch badge icon — SF Symbol (template image, dynamic system tint) so it adapts
-        // to light/dark theme automatically, instead of a fixed-color emoji.
-        let bolt = NSImageView()
-        bolt.image = NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "launch time")?
+        // Timing segment (bolt + label) grouped so they show/hide as one unit.
+        bolt.image = NSImage(systemSymbolName: "bolt.fill", accessibilityDescription: "timing")?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         bolt.contentTintColor = .tertiaryLabelColor
         bolt.setContentHuggingPriority(.required, for: .horizontal)
+        launchLabel.textColor = .tertiaryLabelColor
+        timingSegment = NSStackView(views: [bolt, launchLabel])
+        timingSegment.orientation = .horizontal
+        timingSegment.spacing = 4
 
-        let stack = NSStackView(views: [posLabel, dot1, encLabel, dot2, eolLabel, dot3, langLabel, dot4, tierLabel, dot5, bolt, launchLabel])
         stack.orientation = .horizontal
-        stack.spacing = 5
+        stack.spacing = 12
+        stack.alignment = .centerY
+        stack.detachesHiddenViews = true
         stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
-        addSubview(stack)
-        hostStack = stack
+        [posLabel, encLabel, eolLabel, langLabel, tierLabel, timingSegment].forEach {
+            stack.addArrangedSubview($0)
+        }
+        island.addSubview(stack)
 
+        // Position is pinned; everything else detaches by priority as the island shrinks.
+        stack.setVisibilityPriority(.mustHold, for: posLabel)
+        stack.setVisibilityPriority(.init(rawValue: P.lang),   for: langLabel)
+        stack.setVisibilityPriority(.init(rawValue: P.timing), for: timingSegment)
+        stack.setVisibilityPriority(.init(rawValue: P.tier),   for: tierLabel)
+        stack.setVisibilityPriority(.init(rawValue: P.enc),    for: encLabel)
+        stack.setVisibilityPriority(.init(rawValue: P.eol),    for: eolLabel)
+
+        // The island hugs its content on the left and caps to the window width, so it looks
+        // like a pill that grows/shrinks with the window and drops segments when squeezed.
+        let cap = island.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -20)
+        cap.priority = .required
         NSLayoutConstraint.activate([
-            sep.topAnchor.constraint(equalTo: topAnchor),
-            sep.leadingAnchor.constraint(equalTo: leadingAnchor),
-            sep.trailingAnchor.constraint(equalTo: trailingAnchor),
-            sep.heightAnchor.constraint(equalToConstant: 1),
-            stack.topAnchor.constraint(equalTo: sep.bottomAnchor),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            heightAnchor.constraint(equalToConstant: 26),
+            island.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            island.centerYAnchor.constraint(equalTo: centerYAnchor),
+            island.heightAnchor.constraint(equalToConstant: 26),
+            cap,
+            stack.leadingAnchor.constraint(equalTo: island.leadingAnchor, constant: 12),
+            island.trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: 12),
+            stack.centerYAnchor.constraint(equalTo: island.centerYAnchor),
         ])
+        island.setContentHuggingPriority(.required, for: .horizontal)
 
         posLabel.stringValue = "Ln 1, Col 1"
         encLabel.stringValue = "UTF-8"
@@ -69,32 +103,22 @@ final class StatusStripView: NSVisualEffectView {
         langLabel.stringValue = "Plain Text"
     }
 
+    // MARK: - Updates
+
     func update(from meta: OpenMetadata, policy: Policy?) {
         encLabel.stringValue = meta.encoding.displayName
         eolLabel.stringValue = meta.lineEnding == .crlf ? "CRLF" : meta.lineEnding == .cr ? "CR" : "LF"
-        if let pol = policy {
-            tierLabel.setTier(pol.tier)
-            tierSep?.isHidden = (pol.tier == .rich)
-        }
+        if let pol = policy { tierLabel.setTier(pol.tier) }
     }
 
     func updateSurfaceKind(_ kind: SurfaceKind) {
-        switch kind {
-        case .rich:
-            tierSep?.isHidden = true
-            tierLabel.setSurfaceKind(.rich)
-        case .viewport:
-            tierSep?.isHidden = false
-            tierLabel.setSurfaceKind(.viewport)
-        }
+        tierLabel.setSurfaceKind(kind)
     }
 
     func updateCaret(line: Int, col: Int, selLen: Int) {
-        if selLen > 0 {
-            posLabel.stringValue = "Ln \(line), Col \(col) (\(selLen) selected)"
-        } else {
-            posLabel.stringValue = "Ln \(line), Col \(col)"
-        }
+        posLabel.stringValue = selLen > 0
+            ? "Ln \(line), Col \(col) (\(selLen) selected)"
+            : "Ln \(line), Col \(col)"
     }
 
     func updateLanguage(_ name: String) { langLabel.stringValue = name }
@@ -106,8 +130,7 @@ final class StatusStripView: NSVisualEffectView {
 
     private var timingFade: DispatchWorkItem?
 
-    /// Show the most recent per-document timing metric (e.g. "Saved in 12 ms"), replacing the
-    /// launch badge, then fade back after 4 s. Sub-5ms ops are suppressed as noise.
+    /// Show the most recent per-document timing metric, then fade after 4 s. <5ms suppressed.
     func showTiming(label: String, duration: TimeInterval) {
         let ms = duration * 1000
         guard ms >= 5 else { return }
@@ -130,13 +153,14 @@ final class StatusStripView: NSVisualEffectView {
     }
 
     func updateHostChips(_ chips: [StatusStripChip]) {
-        // Remove previous host chip views
-        hostChipViews.forEach { $0.removeFromSuperview() }
+        hostChipViews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() }
         hostChipViews = []
-        guard let stack = hostStack else { return }
-        for chip in chips {
+        for (i, chip) in chips.enumerated() {
             let btn = HostChipButton(chip: chip)
             stack.addArrangedSubview(btn)
+            // Earlier chips (e.g. Runner) outrank later ones (e.g. Themes); all rank above the
+            // passive info segments so actions survive longer as the island narrows.
+            stack.setVisibilityPriority(.init(rawValue: P.chipBase - Float(i) * 30), for: btn)
             hostChipViews.append(btn)
         }
     }
@@ -148,14 +172,7 @@ final class StatusStripView: NSVisualEffectView {
         return f
     }
 
-    private func dotLabel() -> NSTextField {
-        let f = NSTextField(labelWithString: "·")
-        f.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        f.textColor = .tertiaryLabelColor
-        return f
-    }
-
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 26) }
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 34) }
 }
 
 private final class TierChipView: NSView {
