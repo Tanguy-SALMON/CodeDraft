@@ -66,7 +66,7 @@ public extension AppFeature {
             // Wave 1
             FavoritesFeature(),
             ExtractionFeature(),
-            ChatFeature(),
+            // ChatFeature(),  // AI Chat parked for now — re-enable once the core feels solid.
             RunnerFeature(),
             PasteToDraftFeature(),
             SemanticFeature(),
