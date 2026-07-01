@@ -30,6 +30,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ n: Notification) {
         AppDelegate.shared = self
+        // Minimap is ON by default (matching the legacy app's `showsMinimap = true`). A registered
+        // default means an untouched install shows it; the View-menu toggle / palette still flips it.
+        UserDefaults.standard.register(defaults: ["minimap.isVisible": true])
         // Regular app: Dock icon + visible window on launch. Set EDITOR_MENUBAR_AGENT=1
         // for the PRP-08 accessory (menu-bar-only, no Dock icon, light idle) mode.
         let agent = ProcessInfo.processInfo.environment["EDITOR_MENUBAR_AGENT"] == "1"
@@ -298,6 +301,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func togglePalette(_ s: Any? = nil) { PaletteController.shared.toggle() }
     /// Run the front document via the Runner feature's registered command (⌘R).
     @objc func runCurrentDocument(_ s: Any? = nil) { appContext.commands.command(id: "run.play")?.run() }
+    /// Show/hide the minimap for the key window (⌃⌘M).
+    @objc func toggleMinimap(_ s: Any? = nil) { appContext.commands.command(id: "minimap.toggle")?.run() }
     /// Open the standard macOS Settings window (⌘,).
     @objc func showSettings(_ s: Any? = nil) { SettingsWindowController.shared.show() }
 

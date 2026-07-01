@@ -238,24 +238,44 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             vp.wireStatus(strip, window: w)
         }
 
-        // Center editor pane: banner (top) + editor + flush docked status bar (bottom).
+        // Center editor pane: banner (top) + editor row + flush docked status bar (bottom).
         let editorView = sf.view
         // Do NOT set translatesAutoresizingMaskIntoConstraints = false on editorView here —
         // NSStackView manages its arranged subviews' layout internally; overriding TAMIC on
         // a subview while it is owned by a stack view causes conflicting constraints that
         // collapse the view to zero height.
-        let centerStack = NSStackView(views: [banner, editorView, strip])
+
+        // Editor row: [ editor | minimap slot ]. The slot is an empty accessory docked to the
+        // right of the scroll view. The Minimap feature mounts into it (via the
+        // editorTrailingContainer seam) so it sits *beside* the text and narrows it — matching
+        // the legacy app, where the minimap is a sibling in a horizontal stack rather than an
+        // overlay that hides the rightmost columns. Empty, the slot collapses to zero width.
+        let minimapSlot = NSView()
+        minimapSlot.translatesAutoresizingMaskIntoConstraints = false
+        let slotCollapse = minimapSlot.widthAnchor.constraint(equalToConstant: 0)
+        slotCollapse.priority = .defaultHigh   // yields to the mounted minimap's required 80 pt width
+        slotCollapse.isActive = true
+        minimapSlot.setContentHuggingPriority(.required, for: .horizontal)
+        minimapSlot.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let editorRow = NSStackView(views: [editorView, minimapSlot])
+        editorRow.orientation = .horizontal
+        editorRow.spacing = 0
+        editorRow.distribution = .fill
+        editorView.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        editorView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let centerStack = NSStackView(views: [banner, editorRow, strip])
         centerStack.orientation = .vertical
         centerStack.spacing = 0
         centerStack.distribution = .fill
-        // Banner and strip hug their intrinsic height; editor expands to fill all slack.
+        // Banner and strip hug their intrinsic height; the editor row expands to fill all slack.
         banner.setContentHuggingPriority(.required, for: .vertical)
         banner.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
-        editorView.setContentHuggingPriority(.defaultLow, for: .vertical)
-        editorView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        // Horizontal: editor must expand to fill the full pane width.
-        editorView.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        editorView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        editorRow.setContentHuggingPriority(.defaultLow, for: .vertical)
+        editorRow.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        // Horizontal: the editor row must expand to fill the full pane width.
+        editorRow.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        editorRow.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         strip.setContentHuggingPriority(.required, for: .vertical)
         strip.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
 
@@ -455,9 +475,25 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             // Overlay seam: background decoration features (grid, etc.) add plain subviews here.
             ctx.surfaces.overlayContainerView = { [weak w] in w?.contentView }
 
+            // Editor trailing accessory seam: the minimap docks into this per-window slot.
+            ctx.surfaces.editorTrailingContainer = { [weak minimapSlot] in minimapSlot }
+
             // Wire scroll seam so features (Minimap, etc.) can track and drive scrolling.
             // ctx is a struct; capture ctx.surfaces (WindowSurfaces class) weakly instead.
+            //
+            // scrollFraction = clipY / (docH − clipH)  → thumb position (0…1)
+            // visibleFraction = clipH / docH           → thumb *height* (fraction of doc on screen)
             let surfaces = ctx.surfaces
+            // Compute (scroll, visible) from a scroll view — shared by the push notification and
+            // the pull seam so both report identical geometry.
+            func metrics(of sv: NSScrollView) -> (scroll: CGFloat, visible: CGFloat) {
+                let clipY = sv.contentView.bounds.origin.y
+                let docH  = sv.documentView?.frame.height ?? 1
+                let clipH = sv.contentSize.height
+                let scroll = clipH >= docH ? 0 : clipY / max(1, docH - clipH)
+                let visible = docH > 0 ? clipH / docH : 1
+                return (max(0, min(1, scroll)), max(0, min(1, visible)))
+            }
             if let vp = sf as? ViewportSurface {
                 let sv = vp.scrollView
                 sv.contentView.postsBoundsChangedNotifications = true
@@ -468,12 +504,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 ) { [weak surfaces, weak sv] _ in
                     MainActor.assumeIsolated {
                         guard let surfaces, let sv else { return }
-                        let clipY = sv.contentView.bounds.origin.y
-                        let docH = sv.documentView?.frame.height ?? 1
-                        let clipH = sv.contentSize.height
-                        let fraction = clipH >= docH ? 0 : clipY / max(1, docH - clipH)
-                        surfaces.onScrollChange?(max(0, min(1, fraction)))
+                        let m = metrics(of: sv)
+                        surfaces.onScrollChange?(m.scroll, m.visible)
                     }
+                }
+                surfaces.editorViewportMetrics = { [weak sv] in
+                    guard let sv else { return (0, 1) }
+                    return metrics(of: sv)
                 }
                 surfaces.scrollToFraction = { [weak sv] fraction in
                     guard let sv else { return }
@@ -496,12 +533,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     ) { [weak surfaces, weak sv] _ in
                         MainActor.assumeIsolated {
                             guard let surfaces, let sv else { return }
-                            let clipY = sv.contentView.bounds.origin.y
-                            let docH = sv.documentView?.frame.height ?? 1
-                            let clipH = sv.contentSize.height
-                            let fraction = clipH >= docH ? 0 : clipY / max(1, docH - clipH)
-                            surfaces.onScrollChange?(max(0, min(1, fraction)))
+                            let m = metrics(of: sv)
+                            surfaces.onScrollChange?(m.scroll, m.visible)
                         }
+                    }
+                    surfaces.editorViewportMetrics = { [weak sv] in
+                        guard let sv else { return (0, 1) }
+                        return metrics(of: sv)
                     }
                     surfaces.scrollToFraction = { [weak tv] fraction in
                         guard let tv, let sv = tv.enclosingScrollView else { return }

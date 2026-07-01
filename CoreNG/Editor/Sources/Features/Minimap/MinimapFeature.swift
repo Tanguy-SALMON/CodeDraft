@@ -72,8 +72,11 @@ public final class MinimapFeature: AppFeature {
     }
 
     private func toggleFrontDocument() {
-        guard let ctrl = controllers.values.first else { return }
-        ctrl.toggle()
+        // Toggle the minimap for the *key* window's document, falling back to any controller
+        // (e.g. when the command fires with no key window). Matches the legacy per-window toggle.
+        let key = NSApp.keyWindow
+        let ctrl = controllers.values.first(where: { $0.window === key }) ?? controllers.values.first
+        ctrl?.toggle()
     }
 }
 
@@ -101,8 +104,10 @@ final class MinimapController {
             self?.ctx.surfaces.scrollToFraction?(fraction)
         }
 
-        ctx.surfaces.onScrollChange = { [weak self] fraction in
-            self?.model.scrollFraction = fraction
+        // Live scroll: track both thumb position and thumb height (visible fraction of the doc).
+        ctx.surfaces.onScrollChange = { [weak self] scroll, visible in
+            self?.model.scrollFraction = scroll
+            self?.model.visibleFraction = visible
         }
 
         Task { [weak self] in
@@ -129,6 +134,9 @@ final class MinimapController {
         scheduleRebuild()
     }
 
+    /// The document window this controller belongs to (via its per-window trailing slot).
+    var window: NSWindow? { ctx.surfaces.editorTrailingContainer?()?.window }
+
     func toggle() { if isVisible { hide() } else { show() } }
 
     func show() {
@@ -136,6 +144,7 @@ final class MinimapController {
         isVisible = true
         UserDefaults.standard.set(true, forKey: Self.udKey)
         mountOverlay()
+        pullViewportMetrics()
     }
 
     func hide() {
@@ -145,19 +154,23 @@ final class MinimapController {
         unmountOverlay()
     }
 
-    // MARK: - Overlay Mount / Unmount
+    // MARK: - Mount / Unmount
 
+    /// Dock the minimap into the editor's trailing slot so it sits *beside* the text (narrowing
+    /// it) rather than floating over the rightmost columns. The slot collapses to zero width when
+    /// the hosting view is removed, so the editor reclaims the space on hide.
     private func mountOverlay() {
-        guard let contentView = (NSApp.keyWindow ?? NSApp.mainWindow)?.contentView else { return }
+        guard let slot = ctx.surfaces.editorTrailingContainer?() else { return }
         guard hostingView == nil else { return }
 
         let hv = NSHostingView(rootView: MinimapHostView(model: model))
         hv.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(hv)
+        slot.addSubview(hv)
         NSLayoutConstraint.activate([
-            hv.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            hv.topAnchor.constraint(equalTo: contentView.topAnchor),
-            hv.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            hv.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
+            hv.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
+            hv.topAnchor.constraint(equalTo: slot.topAnchor),
+            hv.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
             hv.widthAnchor.constraint(equalToConstant: MinimapModel.width),
         ])
         hostingView = hv
@@ -166,6 +179,13 @@ final class MinimapController {
     private func unmountOverlay() {
         hostingView?.removeFromSuperview()
         hostingView = nil
+    }
+
+    /// Size the thumb correctly at mount time, before the user has scrolled once.
+    private func pullViewportMetrics() {
+        guard let m = ctx.surfaces.editorViewportMetrics?() else { return }
+        model.scrollFraction  = m.scroll
+        model.visibleFraction = m.visible
     }
 
     // MARK: - Debounced Rebuild
@@ -229,8 +249,11 @@ final class MinimapController {
         }
 
         await MainActor.run { [weak self] in
-            self?.model.lineLengths  = lengths
-            self?.model.indentRatios = indents
+            guard let self else { return }
+            self.model.lineLengths  = lengths
+            self.model.indentRatios = indents
+            // Re-size the thumb now that document height reflects the new content.
+            if self.isVisible { self.pullViewportMetrics() }
         }
     }
 

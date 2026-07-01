@@ -93,7 +93,7 @@ private struct GeneralPane: View {
 private struct AppearancePane: View {
     @AppStorage("appearanceMode") private var mode = "system"       // system | light | dark
     @AppStorage("showsEditorGrid") private var grid = false
-    @AppStorage("minimap.isVisible") private var minimap = false
+    @AppStorage("minimap.isVisible") private var minimap = true
     @AppStorage("NavigatorShowHidden") private var navHidden = false
     @AppStorage("NavigatorIconStyle") private var navIcon = "symbol"
 

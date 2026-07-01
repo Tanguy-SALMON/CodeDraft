@@ -22,9 +22,14 @@ public final class WindowSurfaces {
 
     public init() {}
 
-    // Scroll seam: AppShell fills in, features consume
-    public var onScrollChange: ((CGFloat) -> Void)?   // fires with fraction 0…1 on scroll
+    // Scroll seam: AppShell fills in, features consume.
+    // onScrollChange fires on every scroll with (scrollFraction 0…1, visibleFraction 0…1)
+    // where visibleFraction = visible height / document height — this sizes the minimap thumb.
+    public var onScrollChange: ((CGFloat, CGFloat) -> Void)?
     public var scrollToFraction: ((CGFloat) -> Void)? // call to scroll editor to fraction 0…1
+    // Pull seam: read the current (scrollFraction, visibleFraction) on demand — used to size the
+    // minimap thumb correctly at mount time, before the user has scrolled once.
+    public var editorViewportMetrics: (() -> (scroll: CGFloat, visible: CGFloat))?
 
     // Font seam: AppShell fills in, features consume
     public var currentFontSize: (() -> CGFloat)?  // returns editor's live font size (pt)
@@ -32,6 +37,11 @@ public final class WindowSurfaces {
     // Overlay seam: AppShell fills in (window contentView); features add plain overlay
     // subviews directly (no visual-effect wrapping) for background decorations like the grid.
     public var overlayContainerView: (() -> NSView?)?
+
+    // Editor trailing accessory: AppShell fills in with an empty, zero-width NSView docked to the
+    // right of the editor scroll view (inside the same layout row). The minimap mounts here so it
+    // sits *beside* the text and narrows it, rather than floating over the rightmost columns.
+    public var editorTrailingContainer: (() -> NSView?)?
 
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.

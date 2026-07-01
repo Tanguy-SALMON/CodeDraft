@@ -87,6 +87,10 @@ enum MainMenuBuilder {
         let m = NSMenu(title: "View")
         m.addItem(mi("Toggle Line Numbers", Selector(("toggleLineNumbers:")), "", []))
         m.addItem(mi("Toggle Soft Wrap", #selector(EditorWindowController.toggleSoftWrap), "", []))
+        let minimap = NSMenuItem(title: "Toggle Minimap", action: #selector(AppDelegate.toggleMinimap(_:)), keyEquivalent: "m")
+        minimap.keyEquivalentModifierMask = [.command, .control]
+        minimap.target = del
+        m.addItem(minimap)
         m.addItem(.separator())
 
         // Quick one-shortcut dark-mode switcher (⌃⌘D)
