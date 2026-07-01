@@ -46,6 +46,13 @@ final class RichTextSurface: EditingSurface {
     /// Rich tier keeps the whole document in the NSTextView — hand it to the bridge verbatim.
     var liveText: String? { editor.string }
 
+    /// Precise per-edit byte metrics from the text storage (P00): `(startByte, removedBytes,
+    /// insertedBytes)`. AppShell accumulates these into exact `TextChange`s.
+    var onEdit: ((Int, Int, Int) -> Void)? {
+        get { editor.onEdit }
+        set { editor.onEdit = newValue }
+    }
+
     /// Files dropped onto the editor → route to "open" (set by the window controller).
     var onOpenFileURLs: (([URL]) -> Void)? {
         get { editor.onDropFiles }

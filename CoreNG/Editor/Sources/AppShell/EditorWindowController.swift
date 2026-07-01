@@ -45,6 +45,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     // Text-Model Bridge (P00): coalesced mirror of the NSTextView into the HostKit buffer seam.
     private var mirrorTask: Task<Void, Never>?
     private var mirrorScheduled = false
+    // Precise per-edit changes captured since the last mirror flush (rich tier).
+    private var pendingChanges: [TextChange] = []
 
     // Language tracked for theme changes
     private var currentLanguage: Language?
@@ -344,6 +346,17 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 self?.scheduleBufferMirror(ctx)
             }
 
+            // Precise per-edit byte ranges (rich tier): accumulate them so the mirror emits
+            // exact TextChange events instead of a coarse whole-document change. This is what
+            // lets PasteToDraft tell a real paste from ordinary typing, and lets ChangeMarkers
+            // / Minimap react to the actual edited region.
+            (sf as? RichTextSurface)?.onEdit = { [weak self] startByte, removedBytes, insertedBytes in
+                self?.pendingChanges.append(
+                    TextChange(range: startByte..<(startByte + removedBytes),
+                               insertedLength: insertedBytes, provenance: .user)
+                )
+            }
+
             // Periodic autosave tick — drafts archive *while you type*, not only on close.
             // Gated on the dirty flag so a pristine document never wakes the archiver, and
             // the archiver's own content-hash guard makes an unchanged tick a cheap no-op.
@@ -510,7 +523,14 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         let newBytes = Array(text.utf8)
         let oldLen = await ctx.buffer.byteLength
         try? await ctx.buffer.applyBatch([Edit(range: 0..<oldLen, replacement: newBytes)])
-        ctx.changes.yield(TextChange(range: 0..<oldLen, insertedLength: newBytes.count, provenance: .user))
+        // The buffer is now current — emit the precise per-edit changes captured since the
+        // last flush so observers that read ctx.buffer see consistent state. The stream
+        // coalesces them into one batch; append order (= edit order) is preserved. Empty on
+        // a no-op flush (e.g. a close with no unsynced edits).
+        guard !pendingChanges.isEmpty else { return }
+        let batch = pendingChanges
+        pendingChanges.removeAll(keepingCapacity: true)
+        for change in batch { ctx.changes.yield(change) }
     }
 
     @MainActor

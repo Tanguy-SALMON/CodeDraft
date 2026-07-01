@@ -1,5 +1,6 @@
 import AppKit
 import HighlightKit
+import HostKit
 
 // MARK: — LineNumberRulerView
 
@@ -148,11 +149,26 @@ final class CodeEditorView: NSView {
     var string: String {
         get { textView.string }
         set {
+            // Programmatic load — suppress the storage delegate so it isn't reported as a
+            // user edit, and reset the byte-length baseline for precise edit metrics.
+            suppressEditEvents = true
             textView.string = newValue
+            lastByteLength = newValue.utf8.count
+            suppressEditEvents = false
             rulerView?.invalidate()
             scheduleHighlight()
         }
     }
+
+    /// Precise per-edit byte metrics (P00 fast-follow): fired on real character edits with
+    /// `(startByte, removedBytes, insertedBytes)`. Attribute-only edits (syntax highlighting)
+    /// and programmatic loads are excluded. AppShell turns these into exact `TextChange`s.
+    var onEdit: ((_ startByte: Int, _ removedBytes: Int, _ insertedBytes: Int) -> Void)?
+    /// UTF-8 byte length after the last processed edit — used to derive removed-byte counts.
+    private var lastByteLength = 0
+    /// True while applying a programmatic string set (initial load / font apply) so the
+    /// storage delegate does not mis-report it as a user edit.
+    private var suppressEditEvents = false
 
     override init(frame: NSRect) {
         // TextKit-1 editor text view that intercepts file drops (see DropOpenTextView).
@@ -188,6 +204,7 @@ final class CodeEditorView: NSView {
         setupRuler(sv: sv, tv: tv)
         setupObservers(tv: tv, sv: sv)
         tv.delegate = self
+        tv.textStorage?.delegate = self
 
         // Drop-to-open: a file dropped on the editor OPENS it (not insert-its-path).
         tv.onDropFiles = { [weak self] urls in self?.onDropFiles?(urls) }
@@ -359,6 +376,27 @@ extension CodeEditorView: NSTextViewDelegate {
         onTextChanged?()
         rulerView?.invalidate()
         scheduleHighlight()
+    }
+}
+
+// MARK: — NSTextStorageDelegate (precise per-edit byte metrics, P00)
+
+extension CodeEditorView: NSTextStorageDelegate {
+    func textStorage(_ textStorage: NSTextStorage,
+                     didProcessEditing editedMask: NSTextStorageEditActions,
+                     range editedRange: NSRange,
+                     changeInLength delta: Int) {
+        // Only real character edits — ignore attribute-only passes (syntax highlighting) and
+        // the programmatic string load (guarded by suppressEditEvents).
+        guard editedMask.contains(.editedCharacters), !suppressEditEvents else { return }
+        let (change, newLen) = TextChange.fromEditedRange(
+            newText: textStorage.string,
+            editedLocation: editedRange.location,
+            editedLength: editedRange.length,
+            previousByteLength: lastByteLength
+        )
+        lastByteLength = newLen
+        onEdit?(change.range.lowerBound, change.range.count, change.insertedLength)
     }
 }
 
