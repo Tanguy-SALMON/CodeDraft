@@ -169,6 +169,9 @@ final class CodeEditorView: NSView {
     /// True while applying a programmatic string set (initial load / font apply) so the
     /// storage delegate does not mis-report it as a user edit.
     private var suppressEditEvents = false
+    /// Above this document size, per-keystroke precise byte-range mapping is skipped (it is
+    /// O(document)); the buffer mirror still keeps `ctx.buffer` in sync off the main thread.
+    private static let preciseEditByteLimit = 512 * 1024
 
     override init(frame: NSRect) {
         // TextKit-1 editor text view that intercepts file drops (see DropOpenTextView).
@@ -412,6 +415,10 @@ extension CodeEditorView: NSTextStorageDelegate {
         // Only real character edits — ignore attribute-only passes (syntax highlighting) and
         // the programmatic string load (guarded by suppressEditEvents).
         guard editedMask.contains(.editedCharacters), !suppressEditEvents else { return }
+        // Precise byte-range mapping is O(document) (UTF-16→UTF-8), so skip it on big files to
+        // keep typing latency flat — the buffer mirror still syncs (off-main) so features that
+        // read the buffer stay correct; only the fine-grained change events are dropped.
+        guard textStorage.length <= Self.preciseEditByteLimit else { return }
         let (change, newLen) = TextChange.fromEditedRange(
             newText: textStorage.string,
             editedLocation: editedRange.location,

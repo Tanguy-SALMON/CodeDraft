@@ -588,8 +588,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     /// the P00 fast-follow (via `NSTextStorageDelegate.didProcessEditing`).
     @MainActor
     private func performMirror(_ ctx: DocumentContext, text: String) async {
-        let newBytes = Array(text.utf8)
         let oldLen = await ctx.buffer.byteLength
+        // Convert the whole document to UTF-8 off the main thread — on a large rich file this
+        // allocation is non-trivial and must never block typing. The buffer applyBatch already
+        // runs on the buffer actor (off main).
+        let newBytes = await Task.detached(priority: .utility) { Array(text.utf8) }.value
         try? await ctx.buffer.applyBatch([Edit(range: 0..<oldLen, replacement: newBytes)])
         // The buffer is now current — emit the precise per-edit changes captured since the
         // last flush so observers that read ctx.buffer see consistent state. The stream
