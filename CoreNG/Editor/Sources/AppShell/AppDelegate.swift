@@ -387,10 +387,48 @@ extension AppDelegate: NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         switch menu.title {
+        case "File":        rebuildFileRecents(menu)
         case "Favorites":   rebuildFavoritesMenu(menu)
-        case "Open Recent": rebuildRecentMenu(menu)
         default:            break
         }
+    }
+
+    /// Injects recent-file items inline into the File menu, immediately above the sentinel
+    /// separator (tag 98). All injected items carry tag 99 so they can be removed cleanly
+    /// on the next update without touching the static items (New, Open, Close, Save, …).
+    private func rebuildFileRecents(_ menu: NSMenu) {
+        // Strip previously-injected dynamic items.
+        for item in menu.items.filter({ $0.tag == 99 }) { menu.removeItem(item) }
+
+        guard let sentinelIdx = menu.items.firstIndex(where: { $0.tag == 98 }) else { return }
+        let urls = openCoordinator.recents.recentURLs()
+        guard !urls.isEmpty else { return }
+
+        var idx = sentinelIdx
+
+        let header = NSMenuItem(title: "Recent Files", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        header.tag = 99
+        menu.insertItem(header, at: idx); idx += 1
+
+        for url in urls.prefix(12) {
+            let it = NSMenuItem(title: url.lastPathComponent,
+                                action: #selector(openRecentFile(_:)),
+                                keyEquivalent: "")
+            it.target = self
+            it.representedObject = url
+            it.toolTip = url.path
+            it.tag = 99
+            menu.insertItem(it, at: idx); idx += 1
+        }
+
+        let clear = NSMenuItem(title: "Clear Recents",
+                               action: #selector(clearRecentFiles(_:)),
+                               keyEquivalent: "")
+        clear.target = self
+        clear.isEnabled = true
+        clear.tag = 99
+        menu.insertItem(clear, at: idx)
     }
 
     private func rebuildFavoritesMenu(_ menu: NSMenu) {
@@ -417,29 +455,6 @@ extension AppDelegate: NSMenuDelegate {
                 menu.addItem(it)
             }
         }
-    }
-
-    private func rebuildRecentMenu(_ menu: NSMenu) {
-        menu.removeAllItems()
-        let urls = openCoordinator.recents.recentURLs()
-        if urls.isEmpty {
-            let empty = NSMenuItem(title: "No Recent Files", action: nil, keyEquivalent: "")
-            empty.isEnabled = false
-            menu.addItem(empty)
-        } else {
-            for url in urls {
-                let it = NSMenuItem(title: url.lastPathComponent, action: #selector(openRecentFile(_:)), keyEquivalent: "")
-                it.target = self
-                it.representedObject = url
-                it.toolTip = url.path
-                menu.addItem(it)
-            }
-        }
-        menu.addItem(.separator())
-        let clear = NSMenuItem(title: "Clear Menu", action: #selector(clearRecentFiles(_:)), keyEquivalent: "")
-        clear.target = self
-        clear.isEnabled = !urls.isEmpty
-        menu.addItem(clear)
     }
 
     @objc func toggleFavorite(_ sender: Any?) {

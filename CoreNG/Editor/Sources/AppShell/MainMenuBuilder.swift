@@ -46,19 +46,17 @@ enum MainMenuBuilder {
         let openItem = NSMenuItem(title: "Open…", action: #selector(AppDelegate.openDocument(_:)), keyEquivalent: "o")
         openItem.target = del
         m.addItem(openItem)
-        // Open Recent — populated live from RecentFilesStore via AppDelegate (NSMenuDelegate).
-        let recentSub = NSMenu(title: "Open Recent")
-        recentSub.delegate = del
-        recentSub.autoenablesItems = false
-        let recentItem = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
-        recentItem.submenu = recentSub
-        m.addItem(recentItem)
-        m.addItem(.separator())
+        // Sentinel: AppDelegate.menuNeedsUpdate("File") inserts recent-file items (tag 99)
+        // immediately before this separator (tag 98) so keyboard shortcuts stay intact.
+        let sentinel = NSMenuItem.separator()
+        sentinel.tag = 98
+        m.addItem(sentinel)
         m.addItem(mi("Close", #selector(NSWindow.performClose(_:)), "w"))
         m.addItem(mi("Save", #selector(EditorWindowController.saveCurrentDocument), "s"))
         m.addItem(mi("Save As…", #selector(NSSavePanel.ok(_:)), "s", [.command, .shift]))
         m.addItem(.separator())
         m.addItem(mi("Revert to Saved", #selector(EditorWindowController.revertCurrentDocument), "", []))
+        m.delegate = del
         return wrap("File", m)
     }
 

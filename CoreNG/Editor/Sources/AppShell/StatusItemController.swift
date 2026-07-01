@@ -37,9 +37,45 @@ final class StatusItemController: NSObject {
         m.addItem(mi("New Document", #selector(menuNew), "n"))
         m.addItem(mi("Open…", #selector(menuOpen), "o"))
         m.addItem(mi("Open Command Palette", #selector(menuPalette), "p", [.command, .shift]))
-        m.addItem(.separator())
-        m.addItem(recentsItem())
-        m.addItem(favoritesItem())
+
+        // Favorites — inline, no submenu
+        let favURLs = coordinator.recents.favoriteURLs()
+        if !favURLs.isEmpty {
+            m.addItem(.separator())
+            let favHeader = NSMenuItem(title: "Favorites", action: nil, keyEquivalent: "")
+            favHeader.isEnabled = false
+            m.addItem(favHeader)
+            for url in favURLs {
+                let it = NSMenuItem(title: url.lastPathComponent, action: #selector(openRecent(_:)), keyEquivalent: "")
+                it.target = self
+                it.representedObject = url
+                it.image = NSWorkspace.shared.icon(forFile: url.path)
+                it.image?.size = NSSize(width: 16, height: 16)
+                if !coordinator.recents.isOnDisk(url) { it.isEnabled = false }
+                m.addItem(it)
+            }
+        }
+
+        // Recent Files — inline, no submenu
+        let recentURLs = coordinator.recents.recentURLs()
+        if !recentURLs.isEmpty {
+            m.addItem(.separator())
+            let recHeader = NSMenuItem(title: "Recent Files", action: nil, keyEquivalent: "")
+            recHeader.isEnabled = false
+            m.addItem(recHeader)
+            for url in recentURLs.prefix(12) {
+                let it = NSMenuItem(title: url.lastPathComponent, action: #selector(openRecent(_:)), keyEquivalent: "")
+                it.target = self
+                it.representedObject = url
+                it.image = NSWorkspace.shared.icon(forFile: url.path)
+                it.image?.size = NSSize(width: 16, height: 16)
+                if !coordinator.recents.isOnDisk(url) { it.isEnabled = false }
+                m.addItem(it)
+            }
+            let clear = NSMenuItem(title: "Clear Recents", action: #selector(clearRecents), keyEquivalent: "")
+            clear.target = self
+            m.addItem(clear)
+        }
 
         // HostKit status sections
         let sections = appContext.status.allSections()
@@ -75,61 +111,6 @@ final class StatusItemController: NSObject {
         if let action = sender.representedObject as? (@MainActor () -> Void) {
             action()
         }
-    }
-
-    private func recentsItem() -> NSMenuItem {
-        let urls = coordinator.recents.recentURLs()
-        let wrapper = NSMenuItem(title: "Recent Files", action: nil, keyEquivalent: "")
-        if urls.isEmpty {
-            let sub = NSMenu(title: "Recent Files")
-            let i = NSMenuItem(title: "No Recent Files", action: nil, keyEquivalent: "")
-            i.isEnabled = false
-            sub.addItem(i)
-            wrapper.submenu = sub
-            return wrapper
-        }
-        let sub = NSMenu(title: "Recent Files")
-        for url in urls.prefix(15) {
-            let item = NSMenuItem(title: url.lastPathComponent, action: #selector(openRecent(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = url
-            item.image = NSWorkspace.shared.icon(forFile: url.path)
-            item.image?.size = NSSize(width: 16, height: 16)
-            if !coordinator.recents.isOnDisk(url) { item.isEnabled = false }
-            sub.addItem(item)
-        }
-        sub.addItem(.separator())
-        let clear = NSMenuItem(title: "Clear Menu", action: #selector(clearRecents), keyEquivalent: "")
-        clear.target = self
-        sub.addItem(clear)
-        wrapper.submenu = sub
-        return wrapper
-    }
-
-    private func favoritesItem() -> NSMenuItem {
-        let urls = coordinator.recents.favoriteURLs()
-        let wrapper = NSMenuItem(title: "Favorites", action: nil, keyEquivalent: "")
-        let sub = NSMenu(title: "Favorites")
-        if urls.isEmpty {
-            let i = NSMenuItem(title: "No Favorites", action: nil, keyEquivalent: "")
-            i.isEnabled = false
-            sub.addItem(i)
-        } else {
-            for url in urls {
-                let item = NSMenuItem(title: url.lastPathComponent, action: #selector(openRecent(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = url
-                item.image = NSWorkspace.shared.icon(forFile: url.path)
-                item.image?.size = NSSize(width: 16, height: 16)
-                if !coordinator.recents.isOnDisk(url) { item.isEnabled = false }
-                sub.addItem(item)
-            }
-            sub.addItem(.separator())
-        }
-        let manage = NSMenuItem(title: "Manage Favorites…", action: nil, keyEquivalent: "")
-        sub.addItem(manage)
-        wrapper.submenu = sub
-        return wrapper
     }
 
     @objc private func menuNew() { coordinator.newDocument() }
