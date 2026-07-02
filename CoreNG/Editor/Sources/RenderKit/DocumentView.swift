@@ -56,11 +56,9 @@ public final class DocumentView: NSView {
         let f = NSFont(name: "SFMono-Regular", size: 13)
             ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         self.editorFont = f
-        let tc = theme.color(for: .other)
-        self.textAttrs = [
-            .font: f,
-            .foregroundColor: NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: tc.a)
-        ]
+        // Provisional high-contrast text (corrected on first applyTheme, once in a window).
+        let bgLum = theme.background.map { Self.luminance($0.r, $0.g, $0.b) } ?? 0.1
+        self.textAttrs = [.font: f, .foregroundColor: Self.highContrastText(luminance: bgLum)]
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
@@ -145,9 +143,74 @@ public final class DocumentView: NSView {
     }
 
     func rect(forLines range: Range<Int>) -> CGRect {
-        let y = metrics.frameY(forLine: range.lowerBound, scrollScale: scrollScale)
+        let y = localY(forLine: range.lowerBound)
         let h = CGFloat(range.count) * metrics.lineHeight
         return CGRect(x: 0, y: y, width: frame.width, height: h)
+    }
+
+    /// On-screen Y for `line`, anchored to `currentVisible`'s first line at the FULL
+    /// (uncompressed) `lineHeight` — the fix for the huge-file "lines overlap" bug.
+    ///
+    /// `ViewportMetrics.frameY(forLine:scrollScale:)` compresses spacing between lines by
+    /// `scrollScale` so a multi-GB file's total height still fits the ~10M-point CALayer limit —
+    /// correct for the SCROLLBAR's notion of where a line sits, but wrong for drawing: at
+    /// `scrollScale ≈ 37` (a 3.2 GB / 13.9M-line file), consecutive lines would sit `lineHeight/37`
+    /// apart while each is still drawn at full `lineHeight`, so ~37 lines visually stack on the
+    /// same pixels (dense, garbled text). This anchors the small on-screen window (a few dozen
+    /// cached lines) to the compressed position of its first line, then steps by the *natural*
+    /// line height for the handful of lines actually being drawn — identical to `frameY` when
+    /// `scrollScale == 1` (small/medium files: `anchorLine == line`, zero offset), so there is no
+    /// behavior change for any file that isn't past the compression threshold.
+    /// Lines within this many rows of `currentVisible` are treated as "local" (natural spacing).
+    /// Far beyond that — e.g. a Cmd+End jump to line 13.9M while the view still shows line 1 —
+    /// natural-height extrapolation from the old anchor would diverge by hundreds of millions of
+    /// points (an early, unfixed version of this method did exactly that, producing a caret rect
+    /// outside the view's actual bounds and silently failing to scroll). Comfortably larger than
+    /// the visible window + cache eviction margin (~50 lines) while nowhere near a real "jump".
+    private static let localWindowMargin = 1000
+
+    /// Anchor point that `localY`/`line(atLocalY:)` both step relative to — factored into one place
+    /// so the two stay true inverses of each other. When `currentVisible`'s window reaches the
+    /// file's TRUE last line, anchors backward from the frame's bottom edge instead of forward from
+    /// the window's (compressed) start. Forward-anchoring here would overshoot the frame: near the
+    /// boundary, a whole screen's worth of *real* lines is squeezed short of the true edge (see the
+    /// note on `ViewportMetrics.naturalRange`), so the window's compressed start sits further from
+    /// the edge than its own natural-height extent — rendering it forward would push content below
+    /// the document view's own bounds, outside anything AppKit will actually draw or let you scroll to.
+    private func windowAnchor() -> (line: Int, y: CGFloat) {
+        let anchorLine = currentVisible.isEmpty ? 0 : currentVisible.lowerBound
+        if !currentVisible.isEmpty, currentVisible.upperBound >= cachedLineCount {
+            let (totalHeight, _) = metrics.frameHeight(lineCount: cachedLineCount)
+            return (anchorLine, totalHeight - CGFloat(currentVisible.count) * metrics.lineHeight)
+        }
+        return (anchorLine, metrics.frameY(forLine: anchorLine, scrollScale: scrollScale))
+    }
+
+    func localY(forLine line: Int) -> CGFloat {
+        guard !currentVisible.isEmpty else {
+            return metrics.frameY(forLine: line, scrollScale: scrollScale)
+        }
+        let nearWindow = (currentVisible.lowerBound - Self.localWindowMargin)
+            ..< (currentVisible.upperBound + Self.localWindowMargin)
+        guard nearWindow.contains(line) else {
+            // Far outside the rendered window: fall back to the approximate compressed position.
+            // This is only ever used to get a distant target roughly on-screen (triggering a
+            // scroll + `ensureVisibleLinesLoaded`); once `currentVisible` catches up to include
+            // `line`, subsequent calls return the precise, non-overlapping local position.
+            return metrics.frameY(forLine: line, scrollScale: scrollScale)
+        }
+        let (anchorLine, anchorY) = windowAnchor()
+        return anchorY + CGFloat(line - anchorLine) * metrics.lineHeight
+    }
+
+    /// Inverse of `localY` — the line under a click/drag point, point-accurate regardless of
+    /// `scrollScale` (unlike `ViewportMetrics.line(atFrameY:)`, which only has scrollbar-level
+    /// precision once compression kicks in). Shares `windowAnchor()` with `localY` so the two never
+    /// drift apart near the file's last-line boundary.
+    func line(atLocalY y: CGFloat) -> Int {
+        let (anchorLine, anchorY) = windowAnchor()
+        let l = anchorLine + Int(floor((y - anchorY) / metrics.lineHeight))
+        return min(max(0, l), max(0, cachedLineCount - 1))
     }
 
     override public func prepareContent(in rect: NSRect) {
@@ -164,9 +227,26 @@ public final class DocumentView: NSView {
         return .textBackgroundColor
     }
 
+    // The viewport is monochrome (no syntax colours), so its text must be a HIGH-CONTRAST
+    // colour against the background — not the theme's stylised `.other` (e.g. a muted gray-green),
+    // which reads as washed-out on a plain dump. Derived from the resolved background luminance
+    // so it's legible whether the background is a dark theme or the system light editor bg.
     var themeTextColor: NSColor {
-        let c = theme.color(for: .other)
-        return NSColor(calibratedRed: c.r, green: c.g, blue: c.b, alpha: c.a)
+        let bg = themeBackground.usingColorSpace(.deviceRGB) ?? themeBackground
+        let lum = Self.luminance(bg.redComponent, bg.greenComponent, bg.blueComponent)
+        return Self.highContrastText(luminance: lum)
+    }
+
+    /// Perceptual (Rec. 601) luminance of an sRGB colour, each channel 0...1.
+    private static func luminance(_ r: Double, _ g: Double, _ b: Double) -> Double {
+        0.299 * r + 0.587 * g + 0.114 * b
+    }
+
+    /// Near-white on a dark background, near-black on a light one.
+    private static func highContrastText(luminance: Double) -> NSColor {
+        luminance < 0.5
+            ? NSColor(calibratedWhite: 0.93, alpha: 1)
+            : NSColor(calibratedWhite: 0.12, alpha: 1)
     }
 
     // Build attributed string for a render line that applies highlight spans.
@@ -241,7 +321,7 @@ public final class DocumentView: NSView {
         if showCurrentLineBand && fr {
             let caretLine = caretLineCol.line
             if range.contains(caretLine) {
-                let bandY = metrics.frameY(forLine: caretLine, scrollScale: ss)
+                let bandY = localY(forLine: caretLine)
                 let bandRect = CGRect(x: 0, y: bandY, width: frame.width, height: metrics.lineHeight)
                 NSColor.selectedTextBackgroundColor.withAlphaComponent(0.1).setFill()
                 bandRect.fill()
@@ -252,26 +332,32 @@ public final class DocumentView: NSView {
 
         ctx.saveGState()
         ctx.textMatrix = .identity
-        // Crisp grayscale antialiasing. `setShouldSmoothFonts(false)` avoids the heavy/bold
-        // look that font-smoothing gives on dark backgrounds; subpixel positioning keeps
-        // monospaced columns evenly spaced.
+        // Match AppKit text legibility: antialiasing + font smoothing (macOS stem-darkening,
+        // which is what keeps light-on-dark text from looking thin/washed out) + subpixel
+        // positioning so monospaced columns stay evenly spaced.
         ctx.setShouldAntialias(true)
-        ctx.setShouldSmoothFonts(false)
+        ctx.setShouldSmoothFonts(true)
         ctx.setShouldSubpixelPositionFonts(true)
-        ctx.setShouldSubpixelQuantizeFonts(true)
+
+        // Centers the glyph box within the (line-spaced) line height so the extra leading is
+        // split above and below the text rather than dumped under it. Depends only on the font
+        // and line height, not the line index — computed once per frame, not per visible line.
+        let extraLeading = max(0, metrics.lineHeight - (editorFont.ascender - editorFont.descender))
 
         for i in range {
+            let originY = localY(forLine: i)
+            // `range` (from `lineRange(intersecting:)`) is anchored correctly but can still list
+            // more lines than fit on screen at extreme scroll depth; natural spacing means Y is
+            // monotonically increasing, so once we've passed the dirty rect there's nothing left
+            // to draw or cache-miss on.
+            if originY > dirtyRect.maxY { break }
             guard let rl = lineCache[i] else { continue }
-            let originY = metrics.frameY(forLine: i, scrollScale: ss)
             let origin = CGPoint(x: leadingInset, y: originY)
 
             // Build attributed string with syntax coloring applied.
             let lineByteOff = lineStartOffsets[i] ?? cachedByteOffset(forLine: i)
             let attrStr = attributedString(for: rl, lineByteOffset: lineByteOff)
 
-            // Center the glyph box within the (line-spaced) line height so the extra leading is
-            // split above and below the text rather than dumped under it.
-            let extraLeading = max(0, metrics.lineHeight - (editorFont.ascender - editorFont.descender))
             ctx.saveGState()
             ctx.translateBy(x: 0, y: originY + metrics.lineHeight)
             ctx.scaleBy(x: 1, y: -1)
@@ -320,7 +406,7 @@ public final class DocumentView: NSView {
             let clampedHi = min(selRange.upperBound, lineEnd)
             guard clampedLo < clampedHi else { continue }
 
-            let originY = metrics.frameY(forLine: i, scrollScale: scrollScale)
+            let originY = localY(forLine: i)
             let attrs = textAttrs
             let colLo = clampedLo - lineStart
             let colHi = clampedHi - lineStart
@@ -351,7 +437,7 @@ public final class DocumentView: NSView {
     func caretRect() -> CGRect? {
         let lineIdx = caretLineCol.line
         let col = caretLineCol.column
-        let originY = metrics.frameY(forLine: lineIdx, scrollScale: scrollScale)
+        let originY = localY(forLine: lineIdx)
         let x: CGFloat
         if let rl = lineCache[lineIdx] {
             x = leadingInset + rl.xOffset(forByteColumn: col, attrs: textAttrs)
@@ -437,7 +523,7 @@ public final class DocumentView: NSView {
     }
 
     func byteOffset(forPoint p: CGPoint) async -> Int {
-        let lineIdx = metrics.line(atFrameY: p.y, scrollScale: scrollScale, lineCount: cachedLineCount)
+        let lineIdx = line(atLocalY: p.y)
         if lineCache[lineIdx] == nil {
             if let text = try? await buffer.readStringForLines(lineIdx..<(lineIdx + 1)) {
                 let lines = text.components(separatedBy: "\n")
@@ -508,8 +594,8 @@ public final class DocumentView: NSView {
         if lo < hi {
             let loLC = await buffer.lineColumn(atByteOffset: lo)
             let hiLC = await buffer.lineColumn(atByteOffset: hi)
-            let y0 = metrics.frameY(forLine: loLC.line, scrollScale: scrollScale)
-            let y1 = metrics.frameY(forLine: hiLC.line, scrollScale: scrollScale)
+            let y0 = localY(forLine: loLC.line)
+            let y1 = localY(forLine: hiLC.line)
             setNeedsDisplay(CaretGeometry.invalidationRect(fromLineY: y0, toLineY: y1, lineHeight: metrics.lineHeight, width: frame.width))
         }
         if let r = caretRect() { setNeedsDisplay(r) }
@@ -774,11 +860,7 @@ public final class DocumentView: NSView {
     public func setPresentation(font: NSFont, lineSpacing: CGFloat) {
         editorFont = font
         metrics = ViewportMetrics(font: font, lineSpacing: lineSpacing)
-        let tc = theme.color(for: .other)
-        textAttrs = [
-            .font: font,
-            .foregroundColor: NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: tc.a)
-        ]
+        textAttrs = [.font: font, .foregroundColor: themeTextColor]
         for rl in lineCache.values { rl.invalidateCTLine() }
         Task { @MainActor [weak self] in await self?.updateFrameSize() }
         setNeedsDisplay(bounds)
@@ -823,12 +905,8 @@ extension DocumentView: HighlightSink {
     public func apply(spans: [HighlightSpan], theme: Theme) {
         self.highlightSpans = spans
         self.theme = theme
-        // Refresh base text color from new theme and invalidate CTLine caches.
-        let tc = theme.color(for: .other)
-        textAttrs = [
-            .font: editorFont,
-            .foregroundColor: NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: tc.a)
-        ]
+        // Refresh base text color from the new theme (high-contrast) and invalidate CTLine caches.
+        textAttrs = [.font: editorFont, .foregroundColor: themeTextColor]
         for rl in lineCache.values { rl.invalidateCTLine() }
         setNeedsDisplay(bounds)
     }

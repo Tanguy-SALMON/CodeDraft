@@ -63,6 +63,79 @@ final class ViewportLayoutTests: XCTestCase {
         XCTAssertLessThan(dv.lineCache.count, 500, "must not materialize the whole document")
     }
 
+    // Reproduces the reported "huge file renders as overlapping garbage" bug: at extreme
+    // `scrollScale` compression, consecutive real lines must still be drawn a full line height
+    // apart. `frameY` alone (compressed) would space them `lineHeight/scrollScale` apart instead —
+    // a small fraction of a line — causing dozens of lines to visually stack on the same pixels.
+    @MainActor
+    func test_localY_neverOverlaps_atExtremeCompression() {
+        let m = ViewportMetrics()
+        let lineCount = 13_944_739   // matches the real-world 3.2GB/13.9M-line repro file
+        let buf = DocumentBuffer.empty()
+        let dv = DocumentView(buffer: buf, metrics: m, theme: .defaultDark)
+        let (h, scale) = m.frameHeight(lineCount: lineCount)
+        XCTAssertGreaterThan(scale, 30, "sanity: this fixture must actually trigger heavy compression")
+        dv.cachedLineCount = lineCount
+        dv.scrollScale = scale
+        dv.frame = CGRect(x: 0, y: 0, width: 800, height: h)
+
+        // A window deep in the file (not at either boundary).
+        dv.currentVisible = 7_000_000..<7_000_040
+
+        var previousY: CGFloat?
+        for line in dv.currentVisible {
+            let y = dv.localY(forLine: line)
+            if let prev = previousY {
+                XCTAssertEqual(y - prev, m.lineHeight, accuracy: 0.01,
+                                "consecutive lines must be exactly one line height apart — less means overlap")
+            }
+            previousY = y
+        }
+    }
+
+    // Reproduces the follow-up regression found while fixing the above: jumping to the end of a
+    // huge (compressed) document must (a) never hand `caretRect()`/`scrollToVisible` a position
+    // outside the document's actual (capped) frame, and (b) the window that results from
+    // scrolling all the way to the bottom must still reach the file's TRUE last line — a naive
+    // forward-anchored compressed estimate falls ~1,000+ lines short of it at this scrollScale.
+    @MainActor
+    func test_endOfHugeDocument_scrollsAndReachesTrueLastLine() async {
+        let m = ViewportMetrics()
+        let lineCount = 13_944_739
+        let buf = DocumentBuffer.empty()
+        let dv = DocumentView(buffer: buf, metrics: m, theme: .defaultDark)
+        let (h, scale) = m.frameHeight(lineCount: lineCount)
+        dv.cachedLineCount = lineCount
+        dv.scrollScale = scale
+        dv.frame = CGRect(x: 0, y: 0, width: 800, height: h)
+
+        // Simulates the state right after opening: the loaded window is still near the top.
+        dv.currentVisible = 0..<40
+        dv.caretLineCol = LineColumn(line: lineCount - 1, column: 0)
+
+        // Before any scrolling has happened, caretRect() must stay within the document's capped
+        // frame — never the runaway (hundreds-of-millions-of-points) value naive local
+        // extrapolation across 13.9M lines would produce, which `scrollToVisible` cannot act on.
+        guard let rect = dv.caretRect() else { return XCTFail("caretRect() returned nil") }
+        XCTAssertGreaterThanOrEqual(rect.minY, 0)
+        XCTAssertLessThanOrEqual(rect.maxY, h + m.lineHeight + 1,
+                                 "caret rect must stay within the capped frame so scrollToVisible can act on it")
+
+        // What `ensureVisibleLinesLoaded` computes once scrolled all the way to the bottom.
+        let visibleHeight: CGFloat = 800
+        let bottomRect = CGRect(x: 0, y: h - visibleHeight, width: 800, height: visibleHeight)
+        let range = m.visibleLineRange(visibleRect: bottomRect, lineCount: lineCount, scrollScale: scale, overdraw: 4)
+        XCTAssertEqual(range.upperBound, lineCount, "bottom-of-file window must reach the true last line")
+        XCTAssertTrue(range.contains(lineCount - 1))
+
+        // Once `currentVisible` reflects that window, the last line's position must be sane
+        // (within the frame) and non-overlapping relative to its neighbours.
+        dv.currentVisible = range
+        let y = dv.localY(forLine: lineCount - 1)
+        XCTAssertGreaterThanOrEqual(y, 0)
+        XCTAssertLessThanOrEqual(y, h + m.lineHeight)
+    }
+
     // The doc-view frame height is set from the virtual height when attached.
     @MainActor
     func test_documentView_frame_height_from_virtual_height() async {

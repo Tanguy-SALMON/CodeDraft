@@ -25,8 +25,7 @@ public final class GutterView: NSView {
     }
 
     override public func draw(_ dirtyRect: NSRect) {
-        guard let m = metrics else { return }
-        let dv = documentView
+        guard let m = metrics, let dv = documentView else { return }
         // Use a slightly lighter gutter background that adapts to the appearance.
         NSColor.controlBackgroundColor.setFill()
         bounds.fill()
@@ -39,11 +38,11 @@ public final class GutterView: NSView {
         sep.lineWidth = 1
         sep.stroke()
 
-        let scrollView = dv?.enclosingScrollView
+        let scrollView = dv.enclosingScrollView
         let clip = scrollView?.contentView
         let visRect = clip?.bounds ?? .zero
-        let lc = max(dv?.cachedLineCount ?? 1, 1)   // always show at least line 1
-        let ss = dv?.scrollScale ?? 1
+        let lc = max(dv.cachedLineCount, 1)   // always show at least line 1
+        let ss = dv.scrollScale
 
         let lineRange = m.visibleLineRange(visibleRect: visRect, lineCount: lc, scrollScale: ss, overdraw: 1)
         let caretLine = primaryCaretLine()
@@ -59,7 +58,11 @@ public final class GutterView: NSView {
         ]
 
         for line in lineRange {
-            let y = m.frameY(forLine: line, scrollScale: ss) - (clip?.bounds.minY ?? 0)
+            // Local (non-compressed) Y, matching DocumentView's own line positions exactly —
+            // frameY alone would overlap gutter numbers the same way it overlapped the text
+            // (see DocumentView.localY) once a huge file compresses `scrollScale`.
+            let docY = dv.localY(forLine: line)
+            let y = docY - (clip?.bounds.minY ?? 0)
             let lh = m.lineHeight
 
             if line == caretLine {
