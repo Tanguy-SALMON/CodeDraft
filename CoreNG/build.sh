@@ -88,6 +88,20 @@ step() { c "1;36" "==> $1"; }
 ok()   { c "1;32" "    $1"; }
 warn() { c "1;33" "    $1"; }
 
+# Auto-increment the patch number (X.Y.Z[-suffix] -> X.Y.(Z+1)[-suffix]) on every successful
+# compile, so the displayed app version ticks forward each build without any manual step.
+# A deliberate release (new major/minor, or a specific patch + changelog entry) still goes
+# through ./bump-version.sh, which sets VERSION to whatever it's given — this only ever adds 1.
+bump_patch() {
+    local v="$1" suffix="" numeric="$1" major minor patch
+    if [[ "$v" == *-* ]]; then
+        numeric="${v%%-*}"
+        suffix="-${v#*-}"
+    fi
+    IFS='.' read -r major minor patch <<< "$numeric"
+    echo "${major:-0}.${minor:-0}.$(( ${patch:-0} + 1 ))${suffix}"
+}
+
 # ----- fast path: just run, no bundle -----------------------------------------
 if $RUN_ONLY; then
     step "swift run ${EXEC_PRODUCT} (${CONFIG})"
@@ -110,6 +124,14 @@ fi
 BIN="$(swift build --package-path "$PKG_DIR" -c "$CONFIG" --show-bin-path)/${EXEC_PRODUCT}"
 [ -x "$BIN" ] || { c "1;31" "binary not found at $BIN"; exit 1; }
 ok "binary: $BIN"
+
+# Compile succeeded — tick the patch version forward and persist it to VERSION so the next
+# build starts from it too. Uses the freshly-bumped value for everything below (Info.plist,
+# archived build filename).
+NEW_VERSION="$(bump_patch "$VERSION")"
+echo "$NEW_VERSION" > "$PWD/VERSION"
+ok "version: ${VERSION} -> ${NEW_VERSION} (patch auto-incremented)"
+VERSION="$NEW_VERSION"
 
 # ----- 2. assemble the .app bundle --------------------------------------------
 step "Assembling ${APP_NAME}.app"

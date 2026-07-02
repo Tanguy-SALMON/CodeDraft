@@ -102,12 +102,20 @@ edited by hand:
 - [`CHANGELOG.md`](CHANGELOG.md) — one entry per version.
 - The matching annotated git tag (`v<VERSION>`).
 
-Bump all of the above in one shot:
+**`build.sh` auto-increments the patch number on every successful compile** (`make debug` /
+`make app` / `make install` / `make notarize` / `make zip` all go through it — `make run`
+doesn't, since it calls `swift run` directly with no bundle). `2.3.1-alpha` → `2.3.2-alpha` →
+`2.3.3-alpha` ... each build, so `VERSION` is a tracked file that changes underneath you as a
+normal side effect of building — expect it to show up in `git status`; commit it whenever you
+like, or let a later `bump-version.sh` run overwrite it. A failed compile does not bump it.
+
+For a deliberate release (new major/minor, a specific patch number, and a real changelog
+entry + git tag), bump all of the above in one shot instead:
 
 ```bash
 ./bump-version.sh 2.4.0-alpha "short summary of what changed"
 # updates VERSION + CHANGELOG.md, commits both, tags v2.4.0-alpha (local only — not pushed)
-make notarize   # next build embeds the new version automatically
+make notarize   # next build embeds the new version automatically (then ticks to 2.4.1-alpha)
 ```
 
 ---
