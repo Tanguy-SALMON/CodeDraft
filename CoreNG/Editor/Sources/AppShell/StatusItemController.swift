@@ -12,8 +12,13 @@ final class StatusItemController: NSObject {
         self.coordinator = coordinator
         self.appContext = appContext
         super.init()
+        // Without an autosaveName, macOS has no identity to remember this item's slot by, so its
+        // position can drift (or seem to vanish) relative to other menu-bar extras between
+        // launches. A stable name pins it to one spot, matching the legacy app's behavior.
+        statusItem.autosaveName = "com.codedraft.CodeDraft.statusItem"
         guard let b = statusItem.button else { return }
         b.image = StatusItemController.makeMenuBarIcon()
+        b.toolTip = "CodeDraft — drop a file to open it, or a folder for project mode"
         b.target = self
         b.action = #selector(clicked)
         b.sendAction(on: [.leftMouseUp])
