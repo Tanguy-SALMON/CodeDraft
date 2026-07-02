@@ -148,6 +148,45 @@ signal about editor performance:
 
 ---
 
+## Smart Run: route database files to Myd1.app / SQLAgent.app
+
+Database-related files (SQL dumps, SQLite databases, connection/query files) currently have
+no dedicated run action — the play button falls through `NGSmartRunner` to
+`.openExternally`/`.revealInFinder`, whichever LaunchServices' default handler happens to be.
+The user has separate client apps for this — **Myd1.app** and **SQLAgent.app** (MySQL,
+SQLite, Postgres clients, "M1") — and wants the play button to open matching files there
+directly, not via whatever the system default happens to be.
+
+**Current behaviour:** `.sql`/`.sqlite`/`.db`/etc. files have no `NGScriptCatalog` entry, so
+`NGSmartRunner.resolveAction` falls through to the LaunchServices default app (or reveal-in-
+Finder if the editor itself is the default handler for that extension).
+
+**Target behaviour:** clicking play on a database-related file opens it in Myd1.app or
+SQLAgent.app (whichever is installed / the more specific match — e.g. a `.sql` dump vs. a
+live connection file), bypassing LaunchServices' generic default-app resolution.
+
+**Where to wire:**
+- `CoreNG/Editor/Sources/Features/Runner/NGSmartRunner.swift` — `NGFileAction` needs a new
+  case, e.g. `case openInApp(bundleID: String, url: URL)`, distinct from `.openExternally`
+  (which hands off to whatever LaunchServices resolves, not a specific app). Add a check
+  before the `.openExternally` fallback: if the extension is database-related, resolve to
+  `.openInApp(...)` instead.
+- `CoreNG/Editor/Sources/Features/Runner/NGScriptCatalog.swift` — add a
+  `isDatabaseExtension(_:)` (or similar) covering `.sql`, `.sqlite`, `.sqlite3`, `.db`,
+  `.psql`, `.pgsql`, `.mysql` (extend as needed — confirm the exact set Myd1/SQLAgent handle).
+- `RunnerFeature.swift` (wherever `NGFileAction` cases are actually executed, e.g. the
+  `.run`/`.openExternally` switch) — add the `.openInApp` case: resolve the app by bundle ID
+  via `NSWorkspace.shared.urlForApplication(withBundleIdentifier:)`, falling back to the
+  other one (Myd1 ↔ SQLAgent) if the first isn't installed, and to the existing
+  `.openExternally`/`.revealInFinder` behavior if neither is present. Confirm the real bundle
+  IDs for Myd1.app and SQLAgent.app before wiring (`mdls -name kMDItemCFBundleIdentifier` on
+  each `.app`, or `Contents/Info.plist`).
+- Consider: should this only apply to files the editor didn't create as a draft (i.e. real
+  on-disk `.sql` files), same "resolved, on-disk file" precondition `NGSmartRunner` already
+  documents for its other cases?
+
+---
+
 ## (Deferred) Viewport-mode text render quality
 
 The `ViewportSurface` (RenderKit's `DocumentRenderView`) uses CoreText for line layout but
