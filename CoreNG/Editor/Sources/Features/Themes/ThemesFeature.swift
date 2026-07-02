@@ -59,10 +59,13 @@ public final class ThemesFeature: AppFeature {
 
         app.commands.register(perVariant + [cycleCommand])
 
-        // Apply the first immersive dark theme by default on launch (instead of plain).
-        if let first = store.variants.first {
-            app.theme.set(first.theme)
-            currentIndex = 0
+        // Restore the last-picked theme (written by the run closures above); fall back to the
+        // first immersive dark variant (instead of plain) if nothing was ever picked.
+        let savedName = UserDefaults.standard.string(forKey: "theme.current.name")
+        let restored = savedName.flatMap { store.variant(named: $0) }
+        if let variant = restored ?? store.variants.first {
+            app.theme.set(variant.theme)
+            currentIndex = store.variants.firstIndex { $0.name == variant.name } ?? 0
         }
 
         // Status chip so the themes feature is visible in the status strip

@@ -237,6 +237,18 @@ public final class DocumentView: NSView {
         return Self.highContrastText(luminance: lum)
     }
 
+    // Selection / current-line-band highlight colour, sourced from the theme's own accent (falling
+    // back through its caret/keyword colour, same as `Theme.caretColor`) instead of the raw system
+    // `NSColor.selectedTextBackgroundColor`. The system accent is whatever the user picked in macOS
+    // System Settings and isn't guaranteed to read against a theme's dark background — a muted
+    // accent blended at low alpha over a near-black bg can end up nearly indistinguishable from it.
+    // Each theme's accent is chosen to be vivid against its own background, so anchoring the
+    // highlight to it keeps selection visible no matter the system accent color.
+    var themeAccentColor: NSColor {
+        let c = theme.caretColor
+        return NSColor(calibratedRed: c.r, green: c.g, blue: c.b, alpha: c.a)
+    }
+
     /// Perceptual (Rec. 601) luminance of an sRGB colour, each channel 0...1.
     private static func luminance(_ r: Double, _ g: Double, _ b: Double) -> Double {
         0.299 * r + 0.587 * g + 0.114 * b
@@ -323,7 +335,7 @@ public final class DocumentView: NSView {
             if range.contains(caretLine) {
                 let bandY = localY(forLine: caretLine)
                 let bandRect = CGRect(x: 0, y: bandY, width: frame.width, height: metrics.lineHeight)
-                NSColor.selectedTextBackgroundColor.withAlphaComponent(0.1).setFill()
+                themeAccentColor.withAlphaComponent(0.1).setFill()
                 bandRect.fill()
             }
         }
@@ -394,7 +406,7 @@ public final class DocumentView: NSView {
         guard !selection.isCaret else { return }
         let selRange = selection.range
         let alpha: CGFloat = isFocused ? 0.3 : 0.15
-        NSColor.selectedTextBackgroundColor.withAlphaComponent(alpha).setFill()
+        themeAccentColor.withAlphaComponent(alpha).setFill()
 
         for i in range {
             guard let rl = lineCache[i] else { continue }

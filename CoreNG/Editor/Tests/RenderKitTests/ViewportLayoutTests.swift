@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import BufferKit
+import HighlightKit
 @testable import RenderKit
 
 // Step 1 acceptance: virtual-height container sizing + correct visible-range layout
@@ -149,5 +150,42 @@ final class ViewportLayoutTests: XCTestCase {
         let expected = m.frameHeight(lineCount: 300).height
         XCTAssertEqual(dv.frame.height, expected, accuracy: 0.5)
         XCTAssertGreaterThan(dv.frame.width, 0, "container must be sized (not the invisible-text bug)")
+    }
+
+    // Reproduces the reported "dark text on dark background" bug against a REAL immersive-dark
+    // theme (same shape as ThemeStore's "Black Magic Forest — Deep Undergrowth": #121212
+    // background, a light-sage `.other`). The viewport is monochrome, so base text must come from
+    // `themeTextColor`'s high-contrast override — never the theme's raw `.other`/token colour,
+    // which some variants deliberately make dark/muted (e.g. comments) for the RICH tier's
+    // colored-syntax look, and would be unreadable if used as the viewport's flat text colour.
+    @MainActor
+    func test_viewportTextColor_isHighContrast_onRealImmersiveDarkTheme() {
+        let keywordGreen = ThemeColor(r: 61.0/255, g: 222.0/255, b: 144.0/255)     // #3dde90
+        let mutedComment = ThemeColor(r: 80.0/255, g: 104.0/255, b: 88.0/255)      // #506858 — dark muted
+        let sageOther     = ThemeColor(r: 184.0/255, g: 204.0/255, b: 184.0/255)   // #b8ccb8
+        let bg            = ThemeColor(r: 18.0/255, g: 18.0/255, b: 18.0/255)      // #121212
+        let colors: [HighlightToken: ThemeColor] = [
+            .keyword: keywordGreen,
+            .comment: mutedComment,   // dark muted — must NOT be used as base viewport text
+            .other:   sageOther,
+        ]
+        let realWorldTheme = Theme(colors: colors, background: bg, accent: keywordGreen)
+
+        let m = ViewportMetrics()
+        let buf = DocumentBuffer.empty()
+        let dv = DocumentView(buffer: buf, metrics: m, theme: .defaultLight)
+        dv.applyTheme(realWorldTheme)
+
+        let text = dv.themeTextColor.usingColorSpace(.deviceRGB)!
+        let lum = 0.299 * text.redComponent + 0.587 * text.greenComponent + 0.114 * text.blueComponent
+        XCTAssertGreaterThan(lum, 0.8, "base viewport text must be near-white against a #121212 bg — got \(text)")
+
+        // themeAccentColor must be the theme's own accent (keyword-green), not a raw system color.
+        let expectedAccent = NSColor(calibratedRed: 61.0/255, green: 222.0/255, blue: 144.0/255, alpha: 1)
+            .usingColorSpace(.deviceRGB)!
+        let accent = dv.themeAccentColor.usingColorSpace(.deviceRGB)!
+        XCTAssertEqual(accent.redComponent, expectedAccent.redComponent, accuracy: 0.01)
+        XCTAssertEqual(accent.greenComponent, expectedAccent.greenComponent, accuracy: 0.01)
+        XCTAssertEqual(accent.blueComponent, expectedAccent.blueComponent, accuracy: 0.01)
     }
 }
