@@ -181,6 +181,11 @@ public final class DraftSearchEngine: Sendable {
     private static let titleBoost:    Double = 1.15
     /// Additive bonus when the raw query appears as a literal substring.
     private static let phraseBonus:   Double = 0.2
+    /// Additive bonus when the query equals the draft's *entire* (normalized) title. The subword
+    /// tokeniser emits `parse` as an exact token for both the title `parse` and the title
+    /// `parse-csv`, so without this a whole-title hit and a same-token subword hit tie; this lifts
+    /// the whole-title match above the subword/prefix one (exact > prefix > contains).
+    private static let titleExactBonus: Double = 0.5
     /// Minimum query-token length for prefix matching to apply.
     private static let prefixMinLength: Int  = 3
 
@@ -331,13 +336,18 @@ public final class DraftSearchEngine: Sendable {
             }
             var finalScore = isInTitle ? meanScore * Self.titleBoost : meanScore
 
-            // Phrase bonus: exact literal substring in title or body.
-            let content = bodyContent(for: record)
+            // Phrase bonus: exact literal substring in title or body (body incl. preview + tags).
+            let content = searchableBody(for: record)
             let phraseInTitle = DraftTokenizer.normalize(record.title).contains(normalizedQuery)
             let phraseInBody  = DraftTokenizer.normalize(content).contains(normalizedQuery)
             let phraseHit = phraseInTitle || phraseInBody
             if phraseHit {
                 finalScore += Self.phraseBonus
+            }
+
+            // Whole-title exact bonus: query equals the entire title (not just a subword of it).
+            if DraftTokenizer.normalize(record.title) == normalizedQuery {
+                finalScore += Self.titleExactBonus
             }
 
             // 5. Apply score floor.
@@ -436,19 +446,39 @@ public final class DraftSearchEngine: Sendable {
     /// Returns the body `TokenIndex` for `record`, building and caching it on first access.
     /// Mtime-gated: if a fresh entry already has a body index, it is returned immediately.
     private func ensureBodyIndex(for record: DraftRecord) -> TokenIndex {
-        lock.withLock {
-            if let existing = cache[record.url],
-               existing.modified == record.modified,
-               let idx = existing.bodyIndex {
-                return idx
-            }
-            // Body not yet indexed — load content and build index.
-            let text = (try? String(contentsOf: record.url, encoding: .utf8)) ?? ""
-            let idx = Self.buildTokenIndex(for: text)
-            cache[record.url]?.content = text
-            cache[record.url]?.bodyIndex = idx
-            return idx
+        // Fast path: a fresh cached index needs no disk read.
+        let cached = lock.withLock { () -> TokenIndex? in
+            guard let e = cache[record.url], e.modified == record.modified else { return nil }
+            return e.bodyIndex
         }
+        if let cached { return cached }
+
+        // Build from the full searchable body (disk content + preview + tags). `searchableBody`
+        // (via `bodyContent`) acquires the lock itself, so it MUST run outside our lock —
+        // `NSLock` is not recursive.
+        let idx = Self.buildTokenIndex(for: searchableBody(for: record))
+        lock.withLock { cache[record.url]?.bodyIndex = idx }
+        return idx
+    }
+
+    /// The full searchable body text for a draft: on-disk content + `preview` + `tags`.
+    ///
+    /// The preview and tags are always folded in so a draft is findable by them even when its
+    /// file is missing or empty — in the normal app the preview is a prefix of the on-disk body,
+    /// but tags live in a sidecar the body read never sees, and a record can be searched before
+    /// its file exists. Tags are stored with a leading `#`; it is stripped so a plain-word query
+    /// (`python`) matches the `#python` tag.
+    private func searchableBody(for record: DraftRecord) -> String {
+        let disk = bodyContent(for: record)
+        var parts: [String] = []
+        if !disk.isEmpty { parts.append(disk) }
+        if !record.preview.isEmpty { parts.append(record.preview) }
+        if !record.tags.isEmpty {
+            parts.append(record.tags
+                .map { $0.hasPrefix("#") ? String($0.dropFirst()) : $0 }
+                .joined(separator: " "))
+        }
+        return parts.joined(separator: "\n")
     }
 
     /// Returns the cached full content for `record`, reading from disk once per mtime epoch.
