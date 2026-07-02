@@ -100,13 +100,16 @@ final class SurfaceRouterTests: XCTestCase {
     }
 
     func testRichFastBoundary() {
-        // Files at/above 50MB → fast (viewport); below → rich
+        // Files at/above 50MB → fast (viewport); below → rich.
+        // Use a wide avgLineLength (~400) so neither fixture trips the *separate* line-count
+        // route (estimatedLines = byteCount/avgLineLength ≥ 200_000 → fast): this test is about
+        // the 50MB *byte* boundary in isolation. 49_999_999/400 ≈ 125k lines, well under 200k.
         let below = DocumentProfile(
             byteCount: 49_999_999,
             ext: "txt",
             kind: .plain,
-            avgLineLength: 80,
-            maxLineLength: 200,
+            avgLineLength: 400,
+            maxLineLength: 800,
             hasNewlineInHead: true,
             isWritable: true,
             isBinary: false,
@@ -123,8 +126,8 @@ final class SurfaceRouterTests: XCTestCase {
             byteCount: 50_000_000,
             ext: "txt",
             kind: .plain,
-            avgLineLength: 80,
-            maxLineLength: 200,
+            avgLineLength: 400,
+            maxLineLength: 800,
             hasNewlineInHead: true,
             isWritable: true,
             isBinary: false,
