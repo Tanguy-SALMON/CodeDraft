@@ -92,13 +92,22 @@ with no Gatekeeper warning.
 
 ## Versioning
 
-- `CFBundleShortVersionString` ← latest git tag (e.g. `v0.3.0` → `0.3.0`), default `0.1.0`.
-- `CFBundleVersion` ← `git rev-list --count HEAD` (monotonic build number).
+The user-facing version lives in exactly **one** place: [`VERSION`](VERSION) (plain text,
+e.g. `2.3.1-alpha`). Everything else derives from it at build time — nothing else should be
+edited by hand:
 
-Tag a release to bump the user-facing version:
+- `CFBundleShortVersionString` ← `VERSION` (so the About panel always matches).
+- `CFBundleVersion` ← `git rev-list --count HEAD` (monotonic build number, unrelated to `VERSION`).
+- Archived build filenames (`~/Builds/CodeDraft-builds/CodeDraft-<VERSION>-<commit>-<stamp>.app`).
+- [`CHANGELOG.md`](CHANGELOG.md) — one entry per version.
+- The matching annotated git tag (`v<VERSION>`).
+
+Bump all of the above in one shot:
 
 ```bash
-git tag v0.3.0 && make notarize
+./bump-version.sh 2.4.0-alpha "short summary of what changed"
+# updates VERSION + CHANGELOG.md, commits both, tags v2.4.0-alpha (local only — not pushed)
+make notarize   # next build embeds the new version automatically
 ```
 
 ---
@@ -109,6 +118,9 @@ git tag v0.3.0 && make notarize
 |---|---|
 | `build.sh` | Build → bundle → sign → (notarize/install) → launch. |
 | `Makefile` | Friendly shortcuts over `build.sh`. |
+| `VERSION` | The one source of truth for the app version — see "Versioning" above. |
+| `CHANGELOG.md` | Version history, one entry per release, kept in sync by `bump-version.sh`. |
+| `bump-version.sh` | Bumps `VERSION` + `CHANGELOG.md`, commits, tags — the one command to release a new version. |
 | `Resources/Info.plist.in` | Bundle Info.plist template (`@VERSION@`/`@BUILD@`/`@MIN_OS@` substituted at build). |
 | `Resources/CodeDraft.entitlements` | Sandbox-off + hardened-runtime exceptions for the helper subprocesses. |
 | `Editor/` | The CoreNG SwiftPM package (the editor itself). |

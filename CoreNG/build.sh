@@ -77,8 +77,9 @@ BUNDLE_ID="com.codedraft.CodeDraft"
 EXEC_PRODUCT="TextCore"                     # SwiftPM executable product name
 APP="$PWD/${APP_NAME}.app"
 MIN_OS="14.0"
-VERSION="$(git -C "$REPO_ROOT" describe --tags --abbrev=0 2>/dev/null || echo 0.1.0)"
-VERSION="${VERSION#v}"
+# Single source of truth: the VERSION file (bump it with ./bump-version.sh, which also
+# updates CHANGELOG.md and tags the release — see "Versioning" in DEPLOY.md).
+VERSION="$(cat "$PWD/VERSION" 2>/dev/null || echo 0.1.0)"
 BUILD_NUM="$(git -C "$REPO_ROOT" rev-list --count HEAD 2>/dev/null || echo 1)"
 COMMIT="$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 
