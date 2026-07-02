@@ -148,6 +148,34 @@ signal about editor performance:
 
 ---
 
+## Menu-bar reorganization + "Merge All Windows" toolbar button
+
+Personal-fit tidying of the main menu bar (`CoreNG/Editor/Sources/AppShell/MainMenuBuilder.swift`,
+`MainMenuBuilder.build` builds the top-level order) plus a window-merge affordance in the title bar.
+
+**Menu bar (left part) — reorganize:**
+- **Move Format → Font elsewhere.** The whole `Format` menu currently exists only to hold the
+  `Font` submenu (`formatMenu(_:)`: Bigger/Smaller/Default Size + the monospaced-family list). Fold
+  it into a better home — either the **View** menu (near Appearance/Theme) or the **Settings**
+  window (a "General → Font" pane, which the separate "Settings modal" backlog item already wants) —
+  and drop the top-level `Format` item so the bar is shorter.
+- **Drop the Find menu.** `findMenu()` (Find… / Find Next / Find Previous / Use Selection for Find /
+  Find and Replace…) is never used from the menu — the in-editor find UI covers it. Remove the
+  top-level `Find` item (keep the ⌘F etc. key equivalents working via the responder chain / the
+  editor's own find, so shortcuts don't regress).
+- General intent: a leaner left-hand menu set. Reassess whether every top-level menu earns its slot.
+
+**Title-bar button — Merge All Windows:**
+- macOS already provides "Merge All Windows" / "Move Tab to New Window" (window tabbing) and the
+  user likes it — surface a one-click **merge icon in the window toolbar** so it doesn't require the
+  Window menu. Wire a toolbar item (see `EditorWindowController.setupToolbar(_:)` and its
+  `tbItem`/`pinItem`/`peekItem` builders) with a `rectangle.stack`/`square.on.square`-style SF
+  Symbol whose action is `#selector(NSWindow.mergeAllWindows(_:)`) (the standard AppKit selector),
+  routed through the responder chain so it targets the key window. Optionally validate/hide it when
+  only one window is open.
+
+---
+
 ## Status-item menu says "TextCore" instead of "CodeDraft"
 
 The menu-bar status-item dropdown shows **"About TextCore"** and **"Quit TextCore"** — `TextCore`
