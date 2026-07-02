@@ -259,6 +259,19 @@ public final class DocumentView: NSView {
         return NSColor(calibratedRed: c.r, green: c.g, blue: c.b, alpha: c.a)
     }
 
+    // Opaque base fill for the selection / current-line band. Derived from the accent, but a bright
+    // accent (the immersive themes use vivid cyan/green/yellow, luminance > 0.5) makes a highlight
+    // band that the light body text can't be read over; those are darkened so the (unchanged,
+    // high-contrast) text stays legible on top. Dark accents are used as-is. Callers apply alpha.
+    var selectionColor: NSColor {
+        let a = themeAccentColor.usingColorSpace(.deviceRGB) ?? themeAccentColor
+        let lum = Self.luminance(a.redComponent, a.greenComponent, a.blueComponent)
+        guard lum > 0.5 else { return a }
+        return NSColor(deviceRed: a.redComponent * 0.45,
+                       green: a.greenComponent * 0.45,
+                       blue: a.blueComponent * 0.45, alpha: 1)
+    }
+
     /// Perceptual (Rec. 601) luminance of an sRGB colour, each channel 0...1.
     private static func luminance(_ r: Double, _ g: Double, _ b: Double) -> Double {
         0.299 * r + 0.587 * g + 0.114 * b
@@ -345,7 +358,7 @@ public final class DocumentView: NSView {
             if range.contains(caretLine) {
                 let bandY = localY(forLine: caretLine)
                 let bandRect = CGRect(x: 0, y: bandY, width: frame.width, height: metrics.lineHeight)
-                themeAccentColor.withAlphaComponent(0.1).setFill()
+                selectionColor.withAlphaComponent(0.12).setFill()
                 bandRect.fill()
             }
         }
@@ -415,8 +428,8 @@ public final class DocumentView: NSView {
     func drawSelection(in range: Range<Int>, isFocused: Bool, ctx: CGContext) {
         guard !selection.isCaret else { return }
         let selRange = selection.range
-        let alpha: CGFloat = isFocused ? 0.3 : 0.15
-        themeAccentColor.withAlphaComponent(alpha).setFill()
+        let alpha: CGFloat = isFocused ? 0.45 : 0.22
+        selectionColor.withAlphaComponent(alpha).setFill()
 
         for i in range {
             guard let rl = lineCache[i] else { continue }

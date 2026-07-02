@@ -39,6 +39,15 @@ public final class DocumentRenderView: NSView {
         // become first responder / receive typing).
         let clip = FlippedClipView()
         clip.drawsBackground = false
+        // `DocumentView.localY` maps a line to a Y *relative to the current visible window* (the
+        // compressed-coordinate fix for multi-GB files), so the same line does NOT sit at a fixed
+        // document-Y as you scroll. AppKit's copy-on-scroll optimisation assumes fixed coordinates:
+        // it blits the old pixels shifted by the scroll delta, then redraws only the newly-exposed
+        // strip with the *new* anchor — so the copied region and the fresh strip disagree, and long
+        // lines split (their left half re-anchored, their right half still the shifted copy). Turn
+        // the copy off and repaint the whole visible rect on every scroll so all lines share one
+        // anchor. Cheap here: the viewport only ever draws the handful of on-screen lines.
+        clip.copiesOnScroll = false
         sv.contentView = clip
         sv.documentView = dv
 
@@ -75,6 +84,10 @@ public final class DocumentRenderView: NSView {
             queue: .main
         ) { [weak dv, weak gv] _ in
             Task { @MainActor in
+                // Full repaint so every visible line re-anchors to the current window (see the
+                // copiesOnScroll note above); without this, already-visible lines keep stale
+                // positions from the pre-scroll anchor.
+                dv?.needsDisplay = true
                 dv?.ensureVisibleLinesLoaded()
                 gv?.needsDisplay = true
             }
