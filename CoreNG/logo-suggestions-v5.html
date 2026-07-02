@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeDraft — Logo v5: The Dot Matrix Display</title>
+<style>
+  :root{ --bg:#f5f5f7; --fg:#1d1d1f; --muted:#86868b; --line:#e3e3e6; --card:#fff; }
+  [data-theme="dark"]{ --bg:#0a0a0c; --fg:#f5f5f7; --muted:#8d8d93; --line:#262629; --card:#161618; }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--bg);color:var(--fg);
+    font:400 15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;padding:56px 28px 96px;transition:background .3s,color .3s}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  h1{font:600 34px/1.1 -apple-system,"SF Pro Display",sans-serif;letter-spacing:-.02em;margin:0}
+  .sub{color:var(--muted);margin:10px 0 0;max-width:700px}
+  .pill{display:inline-block;margin-top:14px;font-size:12.5px;color:var(--fg);
+    background:var(--card);border:1px solid var(--line);border-radius:980px;padding:6px 13px}
+  .toggle{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:980px;
+    padding:9px 16px;font-size:13px;cursor:pointer;transition:.2s}
+  .toggle:hover{transform:translateY(-1px)}
+  .sectlabel{margin:56px 0 -14px;font:600 13px/1 -apple-system,sans-serif;letter-spacing:.06em;
+    text-transform:uppercase;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));gap:30px 26px;margin-top:34px}
+  .card{display:flex;flex-direction:column;align-items:center;text-align:center}
+  .iconwrap{width:188px;height:188px;
+    filter:drop-shadow(0 22px 34px rgba(20,40,90,.26)) drop-shadow(0 3px 8px rgba(0,0,0,.18));
+    transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+  .card:hover .iconwrap{transform:translateY(-6px) scale(1.015)}
+  .tile{position:relative;width:188px;height:188px;overflow:hidden}
+  .tile .layer{position:absolute;inset:0}
+  .tile svg.glyph{position:absolute;inset:0;width:100%;height:100%}
+  .gloss{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 42%);pointer-events:none}
+  .meta{margin-top:18px}
+  .num{font-size:12px;color:var(--muted);letter-spacing:.04em}
+  .name{font:600 16px/1.25 -apple-system,sans-serif;letter-spacing:-.01em;margin:3px 0 4px}
+  .tag{display:inline-block;margin-left:7px;font-size:10px;font-weight:600;color:var(--muted);
+    border:1px solid var(--line);border-radius:5px;padding:1px 6px;vertical-align:middle;letter-spacing:.02em}
+  .desc{font-size:12.5px;color:var(--muted);max-width:200px;margin:0 auto}
+  .dockwrap{margin-top:84px;text-align:center}
+  .dockwrap h2{font:600 19px/1 -apple-system,sans-serif;margin:0 0 20px}
+  .dock{display:inline-flex;gap:14px;align-items:flex-end;padding:14px 20px;
+    background:rgba(150,150,160,.16);border:1px solid var(--line);border-radius:26px;backdrop-filter:blur(20px)}
+  .dock .iconwrap{width:62px;height:62px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.22))}
+  .dock .tile{width:62px;height:62px}
+  .dock .d{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+  .dock .d:hover{transform:translateY(-10px) scale(1.18)}
+  footer{margin-top:80px;color:var(--muted);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:26px}
+  code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12px;background:var(--card);padding:2px 6px;border-radius:6px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>The Dot Matrix Display</h1>
+      <p class="sub">A different idea for the cyan <b>#1afad9</b> square dots: stop scattering them, and let
+      them <b>draw</b>. The dark squircle becomes a tiny LED panel — the same dots now spell letters, sketch
+      tools, and light up shapes. The star trick is the <b>ghost field</b>: dim dots fill the whole grid,
+      bright dots surface the glyph — which <i>is</i> the app’s story (everything’s kept; search lights up
+      what matters).</p>
+      <div class="pill">💡 One primitive — a grid of dots — turned on and off. Add dots, hide dots, and it says anything.</div>
+    </div>
+    <button class="toggle" id="themeBtn">◐ Page appearance</button>
+  </header>
+
+  <div class="sectlabel">Letters — the dots become the mark</div>
+  <div class="grid" id="grid-letters"></div>
+
+  <div class="sectlabel">Tools &amp; symbols — the dots become the action</div>
+  <div class="grid" id="grid-tools"></div>
+
+  <div class="sectlabel">Ghost field — dim everywhere, bright surfaces the meaning</div>
+  <div class="grid" id="grid-ghost"></div>
+
+  <div class="dockwrap"><h2>In the Dock</h2><div class="dock" id="dock"></div></div>
+  <footer>Live SVG. Pick one → it maps to <code>CoreNG/Tools/gen-midnight-icon.swift</code>.</footer>
+</div>
+<script>
+function squircle(size,n=5,steps=88){const c=size/2,p=[];for(let i=0;i<=steps;i++){const t=2*Math.PI*i/steps,ct=Math.cos(t),st=Math.sin(t);
+  const x=c+c*Math.sign(ct)*Math.pow(Math.abs(ct),2/n),y=c+c*Math.sign(st)*Math.pow(Math.abs(st),2/n);p.push((i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2));}return p.join(' ')+' Z';}
+const SQ188=squircle(188),SQ62=squircle(62);
+const W='#ffffff',CY='#1afad9',BL='#1742d1';
+const GHOST='rgba(255,255,255,0.11)';
+
+const defs=`<defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${CY}"/><stop offset="1" stop-color="${BL}"/></linearGradient></defs>`;
+
+// The whole idea: a grid of rounded-square dots.
+//   '#' = lit (on colour)   '.' = ghost (dim, only if ghost:true)   ' ' = empty (never drawn)
+function matrix(rows,{on=CY,ghost=false,size=13,gap=8,cx=100,cy=100,rx=0.32}={}){
+  const R=rows.length, Cn=Math.max(...rows.map(r=>r.length));
+  const Wd=Cn*size+(Cn-1)*gap, Hd=R*size+(R-1)*gap;
+  const x0=cx-Wd/2+size/2, y0=cy-Hd/2+size/2;
+  let out='';
+  for(let r=0;r<R;r++){const row=rows[r]||'';
+    for(let c=0;c<Cn;c++){const ch=row[c]||' ';
+      if(ch===' ')continue; if(ch==='.'&&!ghost)continue;
+      const x=x0+c*(size+gap), y=y0+r*(size+gap);
+      const col= ch==='#' ? on : GHOST;
+      out+=`<rect x="${(x-size/2).toFixed(1)}" y="${(y-size/2).toFixed(1)}" width="${size}" height="${size}" rx="${(size*rx).toFixed(1)}" fill="${col}"/>`;
+    }
+  }
+  return out;
+}
+
+// ---- patterns (5×7 unless noted) ---------------------------------------
+const P = {
+  C:[".###.","#...#","#....","#....","#....","#...#",".###."],
+  D:["###..","#..#.","#...#","#...#","#...#","#..#.","###.."],
+  ibeam:[".###.","..#..","..#..","..#..","..#..","..#..",".###."],
+  nib:["....#","...##","..##.",".##..","##...","#....","....."],
+  play:["#....","##...","###..","####.","###..","##...","#...."],
+  down:["..#..","..#..","..#..","#####",".###.","..#..","....."],
+  plus:["..#..","..#..","..#..","#####","..#..","..#..","..#.."],
+  bookmark:["#####","#...#","#...#","#...#","#...#","#...#","##.##"],
+  find:[".###.","#...#","#...#","#...#",".###.","....#","....#"],
+  prompt:[".....","#....",".#...","..#..",".#...","#....",".####"],
+  // 7×7 ghost-field glyphs
+  arc7:[".......","...##..","....##.",".....##","....##.","...##..","......."],
+  check7:[".......",".....#.","....#..","#...#..",".#.#...","..#....","......."],
+};
+
+const LETTERS=[
+ {name:'Matrix C', tag:'letter', desc:'The dots stop floating and become the letter. Pure, legible, unmistakably ours.',
+  g:()=>matrix(P.C)},
+ {name:'Matrix D', tag:'letter', desc:'Co<b>d</b>e·<b>D</b>raft. The D reads instantly as a dot glyph — a sibling mark.',
+  g:()=>matrix(P.D)},
+ {name:'Gradient C', tag:'letter', desc:'Same C, each dot shading cyan → blue for a little depth on the panel.',
+  g:()=>matrix(P.C,{on:'url(#cg)'})},
+ {name:'I-Beam', tag:'letter', desc:'The text cursor, drawn in dots. Says “editor” before you read a word.',
+  g:()=>matrix(P.ibeam)},
+];
+
+const TOOLS=[
+ {name:'Nib', tag:'draft', desc:'A single diagonal stroke of dots — the pen, the draft, the act of writing.',
+  g:()=>matrix(P.nib,{on:'url(#cg)'})},
+ {name:'Run', tag:'action', desc:'A play triangle in dots — the run button that makes CodeDraft more than a notepad.',
+  g:()=>matrix(P.play,{on:'url(#cg)'})},
+ {name:'Drop In', tag:'open', desc:'A down-arrow — “open anything.” Drop any file on the icon and it opens.',
+  g:()=>matrix(P.down)},
+ {name:'Keep', tag:'save', desc:'A bookmark with the classic notch — “save everything,” automatically.',
+  g:()=>matrix(P.bookmark)},
+ {name:'Find', tag:'search', desc:'A magnifier in dots — the advanced search that hands your drafts back.',
+  g:()=>matrix(P.find)},
+ {name:'New', tag:'create', desc:'A plus — a fresh draft in one keystroke. The quietest, calmest mark here.',
+  g:()=>matrix(P.plus)},
+ {name:'Prompt', tag:'shell', desc:'“>_” — the terminal prompt. Nods to running code, feels developer-first.',
+  g:()=>matrix(P.prompt)},
+];
+
+const GHOSTS=[
+ {name:'Ghost C', tag:'search', desc:'The whole grid glows faintly; the C lights up. Everything is kept — search surfaces it.',
+  g:()=>matrix(P.C,{ghost:true})},
+ {name:'Ghost D', tag:'search', desc:'Same trick on the D — a dim field with one bright meaning pulled out of it.',
+  g:()=>matrix(P.D,{ghost:true})},
+ {name:'Signal', tag:'echo', desc:'A cyan arc lit in a field of ghosts — the “Echo” idea, now as a signal in the noise.',
+  g:()=>matrix(P.arc7,{ghost:true})},
+ {name:'Found', tag:'match', desc:'A checkmark rising out of the ghost field — the moment search finds what you saved.',
+  g:()=>matrix(P.check7,{ghost:true})},
+];
+
+function bgDark(){return `<div class="layer" style="background:radial-gradient(120% 100% at 50% 0%,#26262e,#0f0f13 72%)"></div>`;}
+function tile(g,sqPath){return `<div class="iconwrap"><div class="tile" style="clip-path:path('${sqPath}')">
+  ${bgDark()}<svg class="glyph" viewBox="0 0 200 200">${defs}${g()}</svg><div class="gloss"></div></div></div>`;}
+
+function render(id,list,start){document.getElementById(id).innerHTML=list.map((c,i)=>`<div class="card">${tile(c.g,SQ188)}
+  <div class="meta"><div class="num">${String(start+i).padStart(2,'0')}</div>
+  <div class="name">${c.name}<span class="tag">${c.tag}</span></div>
+  <div class="desc">${c.desc}</div></div></div>`).join('');}
+
+render('grid-letters',LETTERS,1);
+render('grid-tools',TOOLS,LETTERS.length+1);
+render('grid-ghost',GHOSTS,LETTERS.length+TOOLS.length+1);
+
+const ALL=[...LETTERS,...TOOLS,...GHOSTS];
+document.getElementById('dock').innerHTML=ALL.map(c=>`<div class="d">${tile(c.g,SQ62)}</div>`).join('');
+document.getElementById('themeBtn').onclick=()=>{const c=document.documentElement.getAttribute('data-theme');
+  document.documentElement.setAttribute('data-theme',c==='dark'?'light':'dark');};
+</script>
+</body>
+</html>

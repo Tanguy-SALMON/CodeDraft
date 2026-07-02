@@ -57,6 +57,7 @@ against the HostKit seams, and test scenarios.
 | [P26](P26-menu-bar-favorites.md) | Menu-bar favorites | ✅ — present; dedupe two favorites stores |
 | [P27](P27-huge-files-performance.md) | Stays fluid on huge files | ✅ — mmap/piece-table + policy routing + chunked search |
 | [P29](P29-hex-image-preview.md) | Hex ⇄ picture live preview | ❌ 4/5 — contextual toolbar switcher + image decode over the hex view; edit bytes → glitch pixels |
+| [P31](P31-performance-benchmarks-website.md) | Performance benchmarks on the website | 🟡 2/5 — PRP written, layout mocked up in `perf-suggestions.html`; `Bench report` JSON exporter + site wiring not yet built |
 
 ## Roll-up
 - ✅ **Ported (9):** P03, P07, P08, P10, P15, P18, P22, P26, P27
