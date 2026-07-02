@@ -229,12 +229,22 @@ public final class DocumentView: NSView {
 
     // The viewport is monochrome (no syntax colours), so its text must be a HIGH-CONTRAST
     // colour against the background — not the theme's stylised `.other` (e.g. a muted gray-green),
-    // which reads as washed-out on a plain dump. Derived from the resolved background luminance
-    // so it's legible whether the background is a dark theme or the system light editor bg.
+    // which reads as washed-out on a plain dump.
+    //
+    // When the theme defines an explicit background (the 12 immersive themes: #121212) we derive
+    // contrast from *its* luminance. When it does NOT (the built-in `.defaultDark`/`.defaultLight`
+    // leave `background == nil`, and a window can briefly build on that default before a themed
+    // one is applied), we must NOT resolve the dynamic `NSColor.textBackgroundColor` via
+    // `usingColorSpace` — that runs here in `apply`/`setPresentation`, OUTSIDE any draw context,
+    // so the dynamic colour resolves in the process-default *light* appearance and wrongly reports
+    // a light background → dark text painted onto the actually-dark view (the "dark-on-dark" bug).
+    // Instead, read the view's real `effectiveAppearance` so contrast always matches what's drawn.
     var themeTextColor: NSColor {
-        let bg = themeBackground.usingColorSpace(.deviceRGB) ?? themeBackground
-        let lum = Self.luminance(bg.redComponent, bg.greenComponent, bg.blueComponent)
-        return Self.highContrastText(luminance: lum)
+        if let bg = theme.background {
+            return Self.highContrastText(luminance: Self.luminance(bg.r, bg.g, bg.b))
+        }
+        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return Self.highContrastText(luminance: isDark ? 0.1 : 0.9)
     }
 
     // Selection / current-line-band highlight colour, sourced from the theme's own accent (falling

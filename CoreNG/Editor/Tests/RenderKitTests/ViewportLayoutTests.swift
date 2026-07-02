@@ -188,4 +188,23 @@ final class ViewportLayoutTests: XCTestCase {
         XCTAssertEqual(accent.greenComponent, expectedAccent.greenComponent, accuracy: 0.01)
         XCTAssertEqual(accent.blueComponent, expectedAccent.blueComponent, accuracy: 0.01)
     }
+
+    // Repro for the "dark text on dark background" bug: when the active theme has NO explicit
+    // background (the built-in `.defaultDark`, which a window can briefly build on before a themed
+    // one is applied), `themeTextColor` must still be light in a dark-appearance view. The old
+    // implementation resolved the dynamic `NSColor.textBackgroundColor` via `usingColorSpace`
+    // outside a draw context — which defaults to the *light* appearance and returned dark text.
+    @MainActor
+    func test_viewportTextColor_isLight_onNilBackgroundThemeInDarkAppearance() {
+        let m = ViewportMetrics()
+        let buf = DocumentBuffer.empty()
+        let dv = DocumentView(buffer: buf, metrics: m, theme: .defaultLight)
+        dv.appearance = NSAppearance(named: .darkAqua)   // force the view into dark mode
+        dv.applyTheme(.defaultDark)                       // .defaultDark has background == nil
+
+        let text = dv.themeTextColor.usingColorSpace(.deviceRGB)!
+        let lum = 0.299 * text.redComponent + 0.587 * text.greenComponent + 0.114 * text.blueComponent
+        XCTAssertGreaterThan(lum, 0.8,
+            "nil-background theme in a dark view must still paint light text — got \(text)")
+    }
 }
