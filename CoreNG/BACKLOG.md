@@ -148,6 +148,27 @@ signal about editor performance:
 
 ---
 
+## Status-item menu says "TextCore" instead of "CodeDraft"
+
+The menu-bar status-item dropdown shows **"About TextCore"** and **"Quit TextCore"** — `TextCore`
+is the SwiftPM *executable product* name leaking into user-facing strings. The main menu bar
+already says the right thing ("About CodeDraft" / "Quit CodeDraft").
+
+**Fix (trivial, user-facing only):**
+- `CoreNG/Editor/Sources/AppShell/StatusItemController.swift:107` — `"About TextCore"` → `"About CodeDraft"`
+- `CoreNG/Editor/Sources/AppShell/StatusItemController.swift:109` — `"Quit TextCore"` → `"Quit CodeDraft"`
+  (matches `MainMenuBuilder.swift`, which is already correct.)
+
+**Do NOT touch** the other `TextCore` occurrences — they are internal identifiers, not display
+text, and renaming them breaks existing installs:
+- `AutosaveStore.swift` — `"TextCore/Autosave"` autosave directory path (renaming orphans users'
+  recovered autosaves).
+- `AppDelegate.swift` — `"TextCoreAppearance"` UserDefaults key (renaming resets the saved
+  light/dark preference).
+- `build.sh` / `Makefile` — `EXEC_PRODUCT="TextCore"` is the real SwiftPM product name.
+
+---
+
 ## Status-item menu: "Add to Favorites" action + Favorites above History
 
 Two tweaks to the menu-bar (top-bar) status-item dropdown:
