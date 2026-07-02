@@ -15,7 +15,7 @@ public protocol OpenInterceptor: Sendable {
 
 public final class OpenRouter: Sendable {
     private let lock = NSLock()
-    private var interceptors: [any OpenInterceptor] = []
+    private nonisolated(unsafe) var interceptors: [any OpenInterceptor] = []
 
     public init() {}
 

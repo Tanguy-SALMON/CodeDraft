@@ -10,7 +10,7 @@ public enum DocumentEvent: Sendable, Equatable {
 
 public final class DocumentLifecycle: Sendable {
     private let lock = NSLock()
-    private var continuations: [UUID: AsyncStream<DocumentEvent>.Continuation] = [:]
+    private nonisolated(unsafe) var continuations: [UUID: AsyncStream<DocumentEvent>.Continuation] = [:]
 
     public init() {}
 

@@ -41,9 +41,9 @@ public struct TextChange: Sendable {
 
 public final class TextChangeStream: Sendable {
     private let lock = NSLock()
-    private var pending: [TextChange] = []
-    private var continuations: [UUID: AsyncStream<[TextChange]>.Continuation] = [:]
-    private var scheduled = false
+    private nonisolated(unsafe) var pending: [TextChange] = []
+    private nonisolated(unsafe) var continuations: [UUID: AsyncStream<[TextChange]>.Continuation] = [:]
+    private nonisolated(unsafe) var scheduled = false
 
     public init() {}
 

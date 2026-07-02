@@ -18,9 +18,9 @@ public struct Decoration: Identifiable, Sendable {
     public let id: String
     public var range: Range<Int>
     public let kind: DecorationKind
-    public let revert: (@MainActor () -> Void)?
+    public let revert: (@MainActor @Sendable () -> Void)?
 
-    public init(id: String, range: Range<Int>, kind: DecorationKind, revert: (@MainActor () -> Void)? = nil) {
+    public init(id: String, range: Range<Int>, kind: DecorationKind, revert: (@MainActor @Sendable () -> Void)? = nil) {
         self.id = id; self.range = range; self.kind = kind; self.revert = revert
     }
 }
@@ -29,14 +29,14 @@ public struct ResolvedDecoration: Sendable {
     public let id: String
     public let range: Range<Int>
     public let kind: DecorationKind
-    public let revert: (@MainActor () -> Void)?
+    public let revert: (@MainActor @Sendable () -> Void)?
 }
 
 public final class DecorationStore: Sendable {
     // sorted by range.lowerBound; mutations protected by lock
     private let lock = NSLock()
-    private var items: [Decoration] = []
-    private var invalidationConts: [UUID: AsyncStream<Void>.Continuation] = [:]
+    private nonisolated(unsafe) var items: [Decoration] = []
+    private nonisolated(unsafe) var invalidationConts: [UUID: AsyncStream<Void>.Continuation] = [:]
 
     public init() {}
 

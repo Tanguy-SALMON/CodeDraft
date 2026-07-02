@@ -236,7 +236,7 @@ public final class DraftSearchEngine: Sendable {
     /// Protects `cache` — `NSLock` is re-entrant-safe and allocation-free.
     private let lock = NSLock()
     /// Key: stable draft URL (absolute string). Invalidated when `modified` changes.
-    private var cache: [URL: Entry] = [:]
+    private nonisolated(unsafe) var cache: [URL: Entry] = [:]
 
     // MARK: - Init
 

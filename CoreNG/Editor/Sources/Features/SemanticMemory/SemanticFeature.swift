@@ -1,7 +1,6 @@
 import Foundation
 import BufferKit
 import HostKit
-import Features
 
 /// #27 Semantic Memory & Auto-Tags — on-device embeddings (lexical-gated) + auto-#tags.
 ///

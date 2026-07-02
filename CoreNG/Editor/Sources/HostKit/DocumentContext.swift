@@ -1,5 +1,5 @@
 import BufferKit
-import EditKit
+@preconcurrency import EditKit
 import SearchKit
 
 public struct DocumentContext: Sendable {

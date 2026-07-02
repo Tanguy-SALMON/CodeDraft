@@ -8,8 +8,8 @@ public protocol ThemeProviding: Sendable {
 
 public final class ThemeProvider: ThemeProviding, Sendable {
     private let lock = NSLock()
-    private var _current: Theme
-    private var continuations: [UUID: AsyncStream<Theme>.Continuation] = [:]
+    private nonisolated(unsafe) var _current: Theme
+    private nonisolated(unsafe) var continuations: [UUID: AsyncStream<Theme>.Continuation] = [:]
 
     public init(initial: Theme = .defaultLight) {
         _current = initial

@@ -13,8 +13,8 @@ public struct StatusMenuItem: Sendable, Identifiable {
     public let id: String
     public let label: String
     public let symbolName: String?
-    public let action: @MainActor () -> Void
-    public init(id: String, label: String, symbolName: String? = nil, action: @escaping @MainActor () -> Void) {
+    public let action: @MainActor @Sendable () -> Void
+    public init(id: String, label: String, symbolName: String? = nil, action: @escaping @MainActor @Sendable () -> Void) {
         self.id = id; self.label = label; self.symbolName = symbolName; self.action = action
     }
 }
@@ -23,17 +23,17 @@ public struct StatusStripChip: Sendable, Identifiable {
     public let id: String
     public let label: String
     public let symbolName: String?
-    public let action: (@MainActor () -> Void)?
-    public init(id: String, label: String, symbolName: String? = nil, action: (@MainActor () -> Void)? = nil) {
+    public let action: (@MainActor @Sendable () -> Void)?
+    public init(id: String, label: String, symbolName: String? = nil, action: (@MainActor @Sendable () -> Void)? = nil) {
         self.id = id; self.label = label; self.symbolName = symbolName; self.action = action
     }
 }
 
 public final class StatusContributions: Sendable {
     private let lock = NSLock()
-    private var sections: [String: StatusItemSection] = [:]
-    private var chips: [String: StatusStripChip] = [:]
-    private var continuations: [UUID: AsyncStream<Void>.Continuation] = [:]
+    private nonisolated(unsafe) var sections: [String: StatusItemSection] = [:]
+    private nonisolated(unsafe) var chips: [String: StatusStripChip] = [:]
+    private nonisolated(unsafe) var continuations: [UUID: AsyncStream<Void>.Continuation] = [:]
 
     public init() {}
 

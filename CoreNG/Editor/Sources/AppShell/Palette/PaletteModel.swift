@@ -3,7 +3,7 @@ import Combine
 import HostKit
 
 @MainActor
-enum PaletteItem: Identifiable {
+enum PaletteItem: Identifiable, Sendable {
     case command(PaletteCommand, FuzzyMatch)
     case file(FileHit, FuzzyMatch)
 
