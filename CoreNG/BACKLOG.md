@@ -148,6 +148,29 @@ signal about editor performance:
 
 ---
 
+## Status-item menu: "Add to Favorites" action + Favorites above History
+
+Two tweaks to the menu-bar (top-bar) status-item dropdown:
+
+1. **Add an "Add to Favorites" item** for the current front document, so a file can be favorited
+   straight from the top-bar menu without going through the editor. It should favorite the front
+   window's file (disabled/hidden for an unsaved untitled scratch that has no URL yet), and ideally
+   toggle to "Remove from Favorites" when the current file is already a favorite.
+
+2. **Favorites must sit above Recent Files (history)** in the menu order.
+
+**Where to wire:**
+- `CoreNG/Editor/Sources/AppShell/StatusItemController.swift` — `buildMenu()`. Note: Favorites is
+  *already* built before Recent Files here (favorites section, then recents section), so #2 may
+  already hold in this menu — verify against the running build; if the perceived order is wrong it
+  may be the main menu bar instead (`MainMenuBuilder.swift`), fix there too.
+- For #1: add an item near the top (before the Favorites list) that resolves the front window's
+  document URL (via the key `EditorWindowController` / its backing URL) and calls the favorites
+  store toggle used by `FavoritesFeature` (`FavoritesStore` — same path the ⌘B / favorites command
+  uses). Reuse that store so state stays consistent with the inline Favorites list already shown.
+
+---
+
 ## Smart Run: route database files to Myd1.app / SQLAgent.app
 
 Database-related files (SQL dumps, SQLite databases, connection/query files) currently have
