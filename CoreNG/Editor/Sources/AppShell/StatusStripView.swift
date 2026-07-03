@@ -85,15 +85,18 @@ final class StatusStripView: NSView {
         stack.setVisibilityPriority(.init(rawValue: P.eol),     for: eolLabel)
         stack.setVisibilityPriority(.init(rawValue: P.version), for: versionLabel)
 
-        // The island hugs its content on the left and caps to the window width, so it looks
-        // like a pill that grows/shrinks with the window and drops segments when squeezed.
+        // The island hugs its own content and caps to the window width, staying centered as a
+        // pill that shrinks and drops segments when squeezed — never pinned to either edge.
         let cap = island.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -20)
         cap.priority = .required
+        let leadingFloor = island.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 10)
+        leadingFloor.priority = .required
         NSLayoutConstraint.activate([
-            island.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            island.centerXAnchor.constraint(equalTo: centerXAnchor),
             island.centerYAnchor.constraint(equalTo: centerYAnchor),
             island.heightAnchor.constraint(equalToConstant: 26),
             cap,
+            leadingFloor,
             stack.leadingAnchor.constraint(equalTo: island.leadingAnchor, constant: 12),
             island.trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: 12),
             stack.centerYAnchor.constraint(equalTo: island.centerYAnchor),
