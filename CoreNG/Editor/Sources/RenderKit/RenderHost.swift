@@ -79,12 +79,13 @@ public final class DocumentRenderView: NSView {
         NotificationCenter.default.addObserver(
             forName: NSView.boundsDidChangeNotification,
             object: clip,
-            queue: .main
+            queue: nil   // ← nil, NOT .main: .main *queues* the block for a later runloop pass
+                         //   even when posted from the main thread, so every scroll tick would
+                         //   present a stale frame first. nil runs it synchronously on the
+                         //   posting (main) thread, inside the same transaction as the scroll —
+                         //   the repaint lands in the same display commit as the bounds change.
         ) { [weak dv, weak gv] _ in
-            // SYNCHRONOUS on purpose (the block already runs on the main queue): a `Task` hop
-            // here would defer the repaint + fetch past AppKit's own draw for this scroll tick,
-            // so the frame would render with the previous state and only be corrected a runloop
-            // later — the exact torn-frames-while-scrolling bug on huge files.
+            // Bounds changes for a scrolling clip always post on the main thread.
             MainActor.assumeIsolated {
                 dv?.needsDisplay = true
                 dv?.ensureVisibleLinesLoaded()

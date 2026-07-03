@@ -266,9 +266,21 @@ public final class DocumentView: NSView {
         needsDisplay = true
     }
 
-    override public func prepareContent(in rect: NSRect) {
-        let expanded = rect.insetBy(dx: 0, dy: -rect.height)
-        super.prepareContent(in: expanded)
+    // This view's draw position is deliberately NOT stable in document coordinates: `localY`
+    // maps a line to a Y derived from the LIVE clip origin (so a multi-GB file fits the ~10M-pt
+    // frame cap). AppKit's responsive scrolling pre-renders overdraw tiles on the assumption that
+    // a document point keeps a fixed position, then blits them into place on scroll — but a tile
+    // rendered at one clip origin is wrong at any other, so it gets stitched next to a freshly
+    // drawn band at a different offset: lines cut mid-glyph, gutter numbers off by a row. Opt out
+    // entirely; every scroll does a full visible-rect repaint (cheap — only ~40 lines are drawn),
+    // which is always self-consistent because all passes read the same live-origin mapping.
+    override public class var isCompatibleWithResponsiveScrolling: Bool { false }
+
+    // Never let AppKit extend the prepared area beyond what's visible: overdrawn rows would be
+    // rendered for the current origin and then shown at a different scroll position (see above).
+    override public var preparedContentRect: NSRect {
+        get { visibleRect }
+        set { /* ignore — overdraw is invalid under clip-relative geometry */ }
     }
 
     // Background color from the active theme when it defines one (so the huge-file tier matches
