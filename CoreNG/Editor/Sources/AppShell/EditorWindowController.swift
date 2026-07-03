@@ -243,7 +243,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         // Drop a file onto the editor → open it (interceptors run, e.g. office/binary extraction).
         (sf as? RichTextSurface)?.onOpenFileURLs = { [weak self] urls in
             guard let self else { return }
-            for url in urls {
+            var remaining = urls
+            // Dropping onto a blank, untouched window loads the first file INTO this window
+            // instead of always spawning a new one — reuses the same in-place load the file
+            // navigator uses when switching documents (openRouter interceptors still apply),
+            // gated on "no file yet + no unsaved edits" so a drop can never clobber work.
+            if self.fileURL == nil, !self.isDirty, let first = remaining.first {
+                remaining.removeFirst()
+                self.openFromNavigator(first)
+            }
+            for url in remaining {
                 // Dropping a folder fills *this* window's navigator (legacy behaviour) rather
                 // than spawning a new window; files still route through the open pipeline.
                 if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
