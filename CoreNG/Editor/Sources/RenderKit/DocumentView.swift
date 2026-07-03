@@ -91,8 +91,8 @@ public final class DocumentView: NSView {
     }
 
     func ensureVisibleLinesLoaded() {
-        guard let clip = enclosingScrollView?.contentView else { return }
-        let range = metrics.visibleLineRange(visibleRect: clip.bounds, lineCount: cachedLineCount, scrollScale: scrollScale, overdraw: 4)
+        guard enclosingScrollView?.contentView != nil else { return }
+        let range = visibleLines(overdraw: 4)
         guard !range.isEmpty else { return }
         guard range != currentVisible || lineCache.isEmpty else { return }
         currentVisible = range
@@ -148,69 +148,122 @@ public final class DocumentView: NSView {
         return CGRect(x: 0, y: y, width: frame.width, height: h)
     }
 
-    /// On-screen Y for `line`, anchored to `currentVisible`'s first line at the FULL
-    /// (uncompressed) `lineHeight` — the fix for the huge-file "lines overlap" bug.
-    ///
-    /// `ViewportMetrics.frameY(forLine:scrollScale:)` compresses spacing between lines by
-    /// `scrollScale` so a multi-GB file's total height still fits the ~10M-point CALayer limit —
-    /// correct for the SCROLLBAR's notion of where a line sits, but wrong for drawing: at
-    /// `scrollScale ≈ 37` (a 3.2 GB / 13.9M-line file), consecutive lines would sit `lineHeight/37`
-    /// apart while each is still drawn at full `lineHeight`, so ~37 lines visually stack on the
-    /// same pixels (dense, garbled text). This anchors the small on-screen window (a few dozen
-    /// cached lines) to the compressed position of its first line, then steps by the *natural*
-    /// line height for the handful of lines actually being drawn — identical to `frameY` when
-    /// `scrollScale == 1` (small/medium files: `anchorLine == line`, zero offset), so there is no
-    /// behavior change for any file that isn't past the compression threshold.
-    /// Lines within this many rows of `currentVisible` are treated as "local" (natural spacing).
-    /// Far beyond that — e.g. a Cmd+End jump to line 13.9M while the view still shows line 1 —
-    /// natural-height extrapolation from the old anchor would diverge by hundreds of millions of
-    /// points (an early, unfixed version of this method did exactly that, producing a caret rect
-    /// outside the view's actual bounds and silently failing to scroll). Comfortably larger than
-    /// the visible window + cache eviction margin (~50 lines) while nowhere near a real "jump".
-    private static let localWindowMargin = 1000
+    // MARK: - Viewport geometry (pure mapping — no stored anchor)
+    //
+    // A multi-GB file's natural height (lineCount × lineHeight ≈ 265M points for a 13.9M-line
+    // file) exceeds what a CALayer-backed view can address, so the document frame is capped at
+    // ~10M points (`ViewportMetrics.frameHeight`) and the scrollbar operates in that compressed
+    // space — while lines must still DRAW a full `lineHeight` apart. The mapping between the two
+    // spaces used to be anchored on `currentVisible`, state that only updated after the async
+    // line fetch: during every scroll tick the clip origin was already new while the anchor was
+    // still old, and different passes (text vs gutter vs selection vs decorations) could disagree
+    // — the torn / misaligned frames seen on huge files. This mapping instead derives everything
+    // from the clip origin AT CALL TIME, so any single frame is self-consistent by construction:
+    //
+    //   topLineF = clipMinY / (totalH − clipH) × (lineCount − visibleRows)    // compressed
+    //   topLineF = clipMinY / lineHeight                                       // fits/uncompressed
+    //   localY(line) = clipMinY + (line − topLineF) × lineHeight
+    //
+    // Properties: with no compression this reduces *exactly* to `line × lineHeight` (identical to
+    // a plain text view — zero behavior change for small files, natural rubber-band because the
+    // ratio is left unclamped); scrolled fully to the bottom (ratio = 1) the file's TRUE last
+    // line lands exactly at the clip's bottom edge — no special case; and `currentVisible` keeps
+    // a purely bookkeeping role (which lines to fetch/cache), with no geometric meaning at all.
 
-    /// Anchor point that `localY`/`line(atLocalY:)` both step relative to — factored into one place
-    /// so the two stay true inverses of each other. When `currentVisible`'s window reaches the
-    /// file's TRUE last line, anchors backward from the frame's bottom edge instead of forward from
-    /// the window's (compressed) start. Forward-anchoring here would overshoot the frame: near the
-    /// boundary, a whole screen's worth of *real* lines is squeezed short of the true edge (see the
-    /// note on `ViewportMetrics.naturalRange`), so the window's compressed start sits further from
-    /// the edge than its own natural-height extent — rendering it forward would push content below
-    /// the document view's own bounds, outside anything AppKit will actually draw or let you scroll to.
-    private func windowAnchor() -> (line: Int, y: CGFloat) {
-        let anchorLine = currentVisible.isEmpty ? 0 : currentVisible.lowerBound
-        if !currentVisible.isEmpty, currentVisible.upperBound >= cachedLineCount {
-            let (totalHeight, _) = metrics.frameHeight(lineCount: cachedLineCount)
-            return (anchorLine, totalHeight - CGFloat(currentVisible.count) * metrics.lineHeight)
+    /// The clip viewport this view is scrolled within. Falls back to the view's own bounds when
+    /// not inside a scroll view (headless tests) — the document then "fits", giving natural Ys.
+    private func clipInfo() -> (minY: CGFloat, height: CGFloat) {
+        guard let clip = enclosingScrollView?.contentView else {
+            return (0, max(bounds.height, 1))
         }
-        return (anchorLine, metrics.frameY(forLine: anchorLine, scrollScale: scrollScale))
+        return (clip.bounds.minY, max(clip.bounds.height, 1))
     }
 
+    /// Fractional line index at the viewport's top edge for a given clip origin — the single
+    /// source of truth mapping scroll position → lines. Pure function of its inputs.
+    func topLineF(clipMinY: CGFloat, clipHeight: CGFloat) -> CGFloat {
+        let lc = CGFloat(max(cachedLineCount, 1))
+        let (totalH, _) = metrics.frameHeight(lineCount: max(cachedLineCount, 1))
+        let visRows = clipHeight / metrics.lineHeight
+        let scrollable = totalH - clipHeight
+        guard scrollable > 0, lc > visRows else {
+            return clipMinY / metrics.lineHeight
+        }
+        return clipMinY / scrollable * (lc - visRows)
+    }
+
+    /// Inverse of `topLineF` — the clip origin that puts fractional line `top` at the viewport's
+    /// top edge. Used to scroll *precisely* to a line under compression, where aiming
+    /// `scrollToVisible` at a rect whose position itself depends on the scroll would feed back.
+    func clipOriginY(forTopLine top: CGFloat) -> CGFloat {
+        let lc = CGFloat(max(cachedLineCount, 1))
+        let (totalH, _) = metrics.frameHeight(lineCount: max(cachedLineCount, 1))
+        let (_, clipH) = clipInfo()
+        let visRows = clipH / metrics.lineHeight
+        let scrollable = totalH - clipH
+        guard scrollable > 0, lc > visRows else { return top * metrics.lineHeight }
+        return top / (lc - visRows) * scrollable
+    }
+
+    /// On-screen Y for `line` — full `lineHeight` spacing, anchored to the live clip origin.
     func localY(forLine line: Int) -> CGFloat {
-        guard !currentVisible.isEmpty else {
-            return metrics.frameY(forLine: line, scrollScale: scrollScale)
-        }
-        let nearWindow = (currentVisible.lowerBound - Self.localWindowMargin)
-            ..< (currentVisible.upperBound + Self.localWindowMargin)
-        guard nearWindow.contains(line) else {
-            // Far outside the rendered window: fall back to the approximate compressed position.
-            // This is only ever used to get a distant target roughly on-screen (triggering a
-            // scroll + `ensureVisibleLinesLoaded`); once `currentVisible` catches up to include
-            // `line`, subsequent calls return the precise, non-overlapping local position.
-            return metrics.frameY(forLine: line, scrollScale: scrollScale)
-        }
-        let (anchorLine, anchorY) = windowAnchor()
-        return anchorY + CGFloat(line - anchorLine) * metrics.lineHeight
+        let (minY, h) = clipInfo()
+        let top = topLineF(clipMinY: minY, clipHeight: h)
+        return minY + (CGFloat(line) - top) * metrics.lineHeight
     }
 
     /// Inverse of `localY` — the line under a click/drag point, point-accurate regardless of
-    /// `scrollScale` (unlike `ViewportMetrics.line(atFrameY:)`, which only has scrollbar-level
-    /// precision once compression kicks in). Shares `windowAnchor()` with `localY` so the two never
-    /// drift apart near the file's last-line boundary.
+    /// compression. Same mapping, so the two can never drift apart.
     func line(atLocalY y: CGFloat) -> Int {
-        let (anchorLine, anchorY) = windowAnchor()
-        let l = anchorLine + Int(floor((y - anchorY) / metrics.lineHeight))
+        let (minY, h) = clipInfo()
+        let top = topLineF(clipMinY: minY, clipHeight: h)
+        let l = Int(floor(top + (y - minY) / metrics.lineHeight))
         return min(max(0, l), max(0, cachedLineCount - 1))
+    }
+
+    /// Lines intersecting `rect` (view coordinates) under the live mapping, clamped to the
+    /// document, padded by `overdraw` rows on each side.
+    func lines(in rect: CGRect, overdraw: Int = 0) -> Range<Int> {
+        guard cachedLineCount > 0, rect.height > 0 else { return 0..<0 }
+        let (minY, h) = clipInfo()
+        let top = topLineF(clipMinY: minY, clipHeight: h)
+        let lo = Int(floor(top + (rect.minY - minY) / metrics.lineHeight)) - overdraw
+        let hi = Int(ceil(top + (rect.maxY - minY) / metrics.lineHeight)) + overdraw
+        let clampedLo = max(0, lo)
+        let clampedHi = min(cachedLineCount, hi)
+        guard clampedLo < clampedHi else { return 0..<0 }
+        return clampedLo..<clampedHi
+    }
+
+    /// The viewport's currently-visible lines (what should be fetched and drawn right now).
+    func visibleLines(overdraw: Int = 0) -> Range<Int> {
+        guard let clip = enclosingScrollView?.contentView else {
+            return lines(in: bounds, overdraw: overdraw)
+        }
+        return lines(in: clip.bounds, overdraw: overdraw)
+    }
+
+    /// Scrolls so the caret's line is inside the viewport. Uncompressed documents use the exact
+    /// rect (which also reveals horizontally); compressed ones compute the clip origin directly
+    /// from the inverse mapping — `scrollToVisible` against a caret rect is unusable there, since
+    /// the rect's Y moves with every scroll (feedback) and can sit far outside the capped frame.
+    func revealCaret() {
+        if scrollScale <= 1 {
+            if let r = caretRect() { scrollToVisible(r) }
+            return
+        }
+        guard let clip = enclosingScrollView?.contentView else { return }
+        let line = CGFloat(caretLineCol.line)
+        let (minY, h) = clipInfo()
+        let top = topLineF(clipMinY: minY, clipHeight: h)
+        let visRows = h / metrics.lineHeight
+        if line >= top, line + 1 <= top + visRows { return }   // already fully visible
+        let targetTop = line < top ? line : line + 1 - visRows
+        let y = max(0, clipOriginY(forTopLine: max(0, targetTop)))
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: y))
+        enclosingScrollView?.reflectScrolledClipView(clip)
+        ensureVisibleLinesLoaded()
+        needsDisplay = true
     }
 
     override public func prepareContent(in rect: NSRect) {
@@ -347,11 +400,13 @@ public final class DocumentView: NSView {
         bg.setFill()
         dirtyRect.fill()
 
-        let lc = max(cachedLineCount, 1)   // always at least 1 so empty doc shows caret
-        let ss = scrollScale
         let fr = window?.firstResponder == self
 
-        let range = metrics.lineRange(intersecting: dirtyRect, lineCount: lc, scrollScale: ss)
+        // Lines under the dirty rect via the pure clip-origin mapping — the same mapping every
+        // other pass (gutter, selection, caret, decorations) uses, so one frame is always
+        // internally consistent. Empty doc still gets line 0 so the caret shows.
+        var range = lines(in: dirtyRect)
+        if range.isEmpty && cachedLineCount <= 1 { range = 0..<1 }
 
         if showCurrentLineBand && fr {
             let caretLine = caretLineCol.line
@@ -381,10 +436,8 @@ public final class DocumentView: NSView {
 
         for i in range {
             let originY = localY(forLine: i)
-            // `range` (from `lineRange(intersecting:)`) is anchored correctly but can still list
-            // more lines than fit on screen at extreme scroll depth; natural spacing means Y is
-            // monotonically increasing, so once we've passed the dirty rect there's nothing left
-            // to draw or cache-miss on.
+            // Natural spacing means Y is monotonically increasing, so once we've passed the
+            // dirty rect there's nothing left to draw or cache-miss on.
             if originY > dirtyRect.maxY { break }
             guard let rl = lineCache[i] else { continue }
             let origin = CGPoint(x: leadingInset, y: originY)
@@ -850,7 +903,7 @@ public final class DocumentView: NSView {
     func afterMove(old: SelectionModel) async {
         await invalidateSelectionChange(old: old)
         resetBlink()
-        if let r = caretRect() { scrollToVisible(r) }
+        revealCaret()
         editingDelegate?.documentView(self, selectionDidChange: selection)
     }
 
@@ -918,7 +971,7 @@ public final class DocumentView: NSView {
             guard let self else { return }
             await self.updateCaretLineCol()
             self.resetBlink()
-            if let r = self.caretRect() { self.scrollToVisible(r) }
+            self.revealCaret()
             self.setNeedsDisplay(self.bounds)
         }
     }

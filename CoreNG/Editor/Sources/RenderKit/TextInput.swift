@@ -100,7 +100,7 @@ extension DocumentView: NSTextInputClient {
 
     public func characterIndex(for point: NSPoint) -> Int {
         let p = convert(window?.convertPoint(fromScreen: point) ?? point, from: nil)
-        let lineIdx = metrics.line(atFrameY: p.y, scrollScale: scrollScale, lineCount: cachedLineCount)
+        let lineIdx = line(atLocalY: p.y)
         guard let rl = lineCache[lineIdx] else { return cachedByteOffset(forLine: lineIdx) }
         let col = rl.byteColumn(forX: p.x - leadingInset, attrs: textAttrs)
         return cachedByteOffset(forLine: lineIdx) + col
@@ -139,7 +139,7 @@ extension DocumentView: NSTextInputClient {
         guard let m = marked, !m.string.isEmpty else { return }
         let lc = caretLineCol
         guard lineRange.contains(lc.line) else { return }
-        let originY = metrics.frameY(forLine: lc.line, scrollScale: scrollScale)
+        let originY = localY(forLine: lc.line)
         let x = caretRect()?.minX ?? leadingInset
         let attrs: [NSAttributedString.Key: Any] = [
             .font: editorFont,

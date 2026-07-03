@@ -38,13 +38,12 @@ public final class GutterView: NSView {
         sep.lineWidth = 1
         sep.stroke()
 
-        let scrollView = dv.enclosingScrollView
-        let clip = scrollView?.contentView
-        let visRect = clip?.bounds ?? .zero
-        let lc = max(dv.cachedLineCount, 1)   // always show at least line 1
-        let ss = dv.scrollScale
+        let clip = dv.enclosingScrollView?.contentView
 
-        let lineRange = m.visibleLineRange(visibleRect: visRect, lineCount: lc, scrollScale: ss, overdraw: 1)
+        // Same pure clip-origin mapping as the document view's own passes — the gutter can
+        // never disagree with the text about which line sits at which Y.
+        var lineRange = dv.visibleLines(overdraw: 1)
+        if lineRange.isEmpty && dv.cachedLineCount <= 1 { lineRange = 0..<1 }   // always show line 1
         let caretLine = primaryCaretLine()
 
         let numAttrs: [NSAttributedString.Key: Any] = [

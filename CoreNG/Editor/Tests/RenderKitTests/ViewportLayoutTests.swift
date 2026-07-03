@@ -64,77 +64,106 @@ final class ViewportLayoutTests: XCTestCase {
         XCTAssertLessThan(dv.lineCache.count, 500, "must not materialize the whole document")
     }
 
+    /// Builds a DocumentView inside a real (flipped-clip) scroll view, exactly as RenderHost
+    /// wires it — the pure clip-origin geometry needs a live clip to be exercised.
+    @MainActor
+    private func makeScrolled(lineCount: Int, clipHeight: CGFloat = 800) -> (dv: DocumentView, clip: NSClipView, totalH: CGFloat) {
+        let m = ViewportMetrics()
+        let dv = DocumentView(buffer: DocumentBuffer.empty(), metrics: m, theme: .defaultDark)
+        let (h, scale) = m.frameHeight(lineCount: lineCount)
+        dv.cachedLineCount = lineCount
+        dv.scrollScale = scale
+        let sv = NSScrollView(frame: NSRect(x: 0, y: 0, width: 800, height: clipHeight))
+        sv.borderType = .noBorder
+        sv.hasVerticalScroller = false
+        sv.hasHorizontalScroller = false
+        let clip = FlippedClipView()
+        sv.contentView = clip
+        sv.documentView = dv
+        dv.frame = CGRect(x: 0, y: 0, width: 800, height: h)
+        return (dv, clip, h)
+    }
+
     // Reproduces the reported "huge file renders as overlapping garbage" bug: at extreme
-    // `scrollScale` compression, consecutive real lines must still be drawn a full line height
-    // apart. `frameY` alone (compressed) would space them `lineHeight/scrollScale` apart instead —
-    // a small fraction of a line — causing dozens of lines to visually stack on the same pixels.
+    // compression, consecutive real lines must still be drawn a full line height apart, wherever
+    // the clip is scrolled. `frameY` alone (compressed) would space them `lineHeight/scrollScale`
+    // apart — a fraction of a line — stacking dozens of lines on the same pixels.
     @MainActor
     func test_localY_neverOverlaps_atExtremeCompression() {
         let m = ViewportMetrics()
         let lineCount = 13_944_739   // matches the real-world 3.2GB/13.9M-line repro file
-        let buf = DocumentBuffer.empty()
-        let dv = DocumentView(buffer: buf, metrics: m, theme: .defaultDark)
-        let (h, scale) = m.frameHeight(lineCount: lineCount)
+        let (_, scale) = m.frameHeight(lineCount: lineCount)
         XCTAssertGreaterThan(scale, 30, "sanity: this fixture must actually trigger heavy compression")
-        dv.cachedLineCount = lineCount
-        dv.scrollScale = scale
-        dv.frame = CGRect(x: 0, y: 0, width: 800, height: h)
+        let (dv, clip, totalH) = makeScrolled(lineCount: lineCount)
 
-        // A window deep in the file (not at either boundary).
-        dv.currentVisible = 7_000_000..<7_000_040
-
-        var previousY: CGFloat?
-        for line in dv.currentVisible {
-            let y = dv.localY(forLine: line)
-            if let prev = previousY {
-                XCTAssertEqual(y - prev, m.lineHeight, accuracy: 0.01,
-                                "consecutive lines must be exactly one line height apart — less means overlap")
+        // Probe the top, a deep middle position, and the very bottom of the scroll range.
+        for clipY in [0, (totalH - 800) * 0.5, totalH - 800] {
+            clip.scroll(to: NSPoint(x: 0, y: clipY))
+            let range = dv.visibleLines(overdraw: 2)
+            XCTAssertFalse(range.isEmpty)
+            var previousY: CGFloat?
+            for line in range {
+                let y = dv.localY(forLine: line)
+                if let prev = previousY {
+                    XCTAssertEqual(y - prev, m.lineHeight, accuracy: 0.01,
+                                   "consecutive lines must be exactly one line height apart — less means overlap")
+                }
+                // The mapping must be its own inverse — clicks land on the line that was drawn.
+                XCTAssertEqual(dv.line(atLocalY: y + m.lineHeight / 2), line,
+                               "line(atLocalY:) must invert localY at clipY=\(clipY)")
+                previousY = y
             }
-            previousY = y
+            // The first fully-visible line must sit within one line height of the clip's top.
+            let firstY = dv.localY(forLine: range.lowerBound)
+            XCTAssertLessThanOrEqual(abs(firstY - clipY), m.lineHeight * CGFloat(3),
+                                     "visible window must hug the clip origin")
         }
     }
 
-    // Reproduces the follow-up regression found while fixing the above: jumping to the end of a
-    // huge (compressed) document must (a) never hand `caretRect()`/`scrollToVisible` a position
-    // outside the document's actual (capped) frame, and (b) the window that results from
-    // scrolling all the way to the bottom must still reach the file's TRUE last line — a naive
-    // forward-anchored compressed estimate falls ~1,000+ lines short of it at this scrollScale.
+    // Scrolled fully to the bottom, the mapping must land the file's TRUE last line exactly at
+    // the clip's bottom edge (the old anchor-based code fell ~1,000+ lines short of the end), and
+    // `revealCaret()` on a far caret (Cmd+End right after opening) must scroll the clip there.
     @MainActor
-    func test_endOfHugeDocument_scrollsAndReachesTrueLastLine() async {
+    func test_endOfHugeDocument_scrollsAndReachesTrueLastLine() {
         let m = ViewportMetrics()
         let lineCount = 13_944_739
-        let buf = DocumentBuffer.empty()
-        let dv = DocumentView(buffer: buf, metrics: m, theme: .defaultDark)
-        let (h, scale) = m.frameHeight(lineCount: lineCount)
-        dv.cachedLineCount = lineCount
-        dv.scrollScale = scale
-        dv.frame = CGRect(x: 0, y: 0, width: 800, height: h)
+        let (dv, clip, totalH) = makeScrolled(lineCount: lineCount)
 
-        // Simulates the state right after opening: the loaded window is still near the top.
-        dv.currentVisible = 0..<40
-        dv.caretLineCol = LineColumn(line: lineCount - 1, column: 0)
-
-        // Before any scrolling has happened, caretRect() must stay within the document's capped
-        // frame — never the runaway (hundreds-of-millions-of-points) value naive local
-        // extrapolation across 13.9M lines would produce, which `scrollToVisible` cannot act on.
-        guard let rect = dv.caretRect() else { return XCTFail("caretRect() returned nil") }
-        XCTAssertGreaterThanOrEqual(rect.minY, 0)
-        XCTAssertLessThanOrEqual(rect.maxY, h + m.lineHeight + 1,
-                                 "caret rect must stay within the capped frame so scrollToVisible can act on it")
-
-        // What `ensureVisibleLinesLoaded` computes once scrolled all the way to the bottom.
-        let visibleHeight: CGFloat = 800
-        let bottomRect = CGRect(x: 0, y: h - visibleHeight, width: 800, height: visibleHeight)
-        let range = m.visibleLineRange(visibleRect: bottomRect, lineCount: lineCount, scrollScale: scale, overdraw: 4)
+        // Scroll to the very bottom: the visible window must contain the true last line, and
+        // that line's Y must sit exactly one line height above the clip's bottom edge.
+        clip.scroll(to: NSPoint(x: 0, y: totalH - 800))
+        let range = dv.visibleLines()
         XCTAssertEqual(range.upperBound, lineCount, "bottom-of-file window must reach the true last line")
         XCTAssertTrue(range.contains(lineCount - 1))
+        let lastY = dv.localY(forLine: lineCount - 1)
+        XCTAssertEqual(lastY, clip.bounds.minY + 800 - m.lineHeight, accuracy: 1.0,
+                       "true last line must land exactly at the clip's bottom edge")
 
-        // Once `currentVisible` reflects that window, the last line's position must be sane
-        // (within the frame) and non-overlapping relative to its neighbours.
-        dv.currentVisible = range
-        let y = dv.localY(forLine: lineCount - 1)
-        XCTAssertGreaterThanOrEqual(y, 0)
-        XCTAssertLessThanOrEqual(y, h + m.lineHeight)
+        // Cmd+End semantics: from the top, revealing a caret on the last line must scroll the
+        // clip so that line is inside the viewport — computed via the inverse mapping, since a
+        // caret rect's position depends on the scroll itself under compression.
+        clip.scroll(to: NSPoint(x: 0, y: 0))
+        dv.caretLineCol = LineColumn(line: lineCount - 1, column: 0)
+        dv.revealCaret()
+        let revealed = dv.visibleLines()
+        XCTAssertTrue(revealed.contains(lineCount - 1),
+                      "revealCaret must bring the caret's line into the visible window")
+    }
+
+    // With no compression the mapping must reduce EXACTLY to `line × lineHeight`, independent of
+    // where the clip is scrolled — i.e. small files behave bit-identically to a plain text view.
+    @MainActor
+    func test_localY_isNatural_whenUncompressed() {
+        let m = ViewportMetrics()
+        let (dv, clip, totalH) = makeScrolled(lineCount: 1000)
+        XCTAssertEqual(dv.scrollScale, 1.0)
+        for clipY in [0, totalH * 0.3, totalH - 800] {
+            clip.scroll(to: NSPoint(x: 0, y: clipY))
+            for line in [0, 1, 500, 999] {
+                XCTAssertEqual(dv.localY(forLine: line), CGFloat(line) * m.lineHeight, accuracy: 0.001,
+                               "uncompressed docs must keep fixed natural coordinates (clipY=\(clipY))")
+            }
+        }
     }
 
     // The doc-view frame height is set from the virtual height when attached.

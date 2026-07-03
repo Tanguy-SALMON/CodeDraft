@@ -29,7 +29,6 @@ extension DocumentView {
         cmds.reserveCapacity(decos.count)
 
         let lh = metrics.lineHeight
-        let ss = scrollScale
         let fw = frame.width
 
         for deco in decos {
@@ -39,9 +38,12 @@ extension DocumentView {
             let startLine = lineForOffset(dr.lowerBound, in: lineRange)
             let endLine = lineForOffset(dr.upperBound - 1, in: lineRange)
 
+            // All Ys come from `localY` — the same live clip-origin mapping the text/gutter/
+            // selection passes use. `frameY` (compressed scrollbar space) would misplace every
+            // decoration once a huge file compresses coordinates.
             switch deco.kind {
             case .gutterMarker(let sym, let tint):
-                let y = metrics.frameY(forLine: startLine, scrollScale: ss)
+                let y = localY(forLine: startLine)
                 let rect = NSRect(x: 0, y: y, width: gutterWidth, height: lh)
                 cmds.append(DecorationDrawCmd(
                     deco: deco,
@@ -51,14 +53,14 @@ extension DocumentView {
 
             case .background(let tint):
                 for li in startLine...endLine {
-                    let y = metrics.frameY(forLine: li, scrollScale: ss)
+                    let y = localY(forLine: li)
                     let rect = NSRect(x: gutterWidth, y: y, width: fw - gutterWidth, height: lh)
                     cmds.append(DecorationDrawCmd(deco: deco, rect: rect, shape: .fillRect(rect, tint.nsColor.withAlphaComponent(0.2))))
                 }
 
             case .leftBorder(let tint):
                 for li in startLine...endLine {
-                    let y = metrics.frameY(forLine: li, scrollScale: ss)
+                    let y = localY(forLine: li)
                     let rect = NSRect(x: gutterWidth, y: y, width: 3, height: lh)
                     cmds.append(DecorationDrawCmd(deco: deco, rect: rect, shape: .borderRect(rect, tint.nsColor)))
                 }
@@ -71,7 +73,7 @@ extension DocumentView {
                 if let rl = lineCache[startLine], colLo < colHi {
                     let x0 = leadingInset + rl.xOffset(forByteColumn: colLo, attrs: textAttrs)
                     let x1 = leadingInset + rl.xOffset(forByteColumn: colHi, attrs: textAttrs)
-                    let y = metrics.frameY(forLine: startLine, scrollScale: ss)
+                    let y = localY(forLine: startLine)
                     let rect = NSRect(x: x0, y: y, width: max(x1 - x0, 2), height: lh)
                     cmds.append(DecorationDrawCmd(deco: deco, rect: rect, shape: .fillRect(rect, tint.nsColor.withAlphaComponent(0.25))))
                 }
@@ -103,11 +105,7 @@ extension DocumentView {
         guard _decorationSource != nil else { return nil }
         let visibleByteRange = visibleByteRangeApprox()
         guard !visibleByteRange.isEmpty else { return nil }
-        let lineRange = metrics.lineRange(
-            intersecting: enclosingScrollView?.contentView.bounds ?? bounds,
-            lineCount: cachedLineCount,
-            scrollScale: scrollScale
-        )
+        let lineRange = visibleLines()
         guard !lineRange.isEmpty else { return nil }
         let cmds = resolveDecorationCmds(visibleByteRange: visibleByteRange, lineRange: lineRange, gutterWidth: leadingInset)
         for cmd in cmds.reversed() {
