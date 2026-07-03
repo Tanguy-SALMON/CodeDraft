@@ -104,6 +104,13 @@ final class SurfaceRouterTests: XCTestCase {
         // Use a wide avgLineLength (~400) so neither fixture trips the *separate* line-count
         // route (estimatedLines = byteCount/avgLineLength ≥ 200_000 → fast): this test is about
         // the 50MB *byte* boundary in isolation. 49_999_999/400 ≈ 125k lines, well under 200k.
+        //
+        // This boundary must stay well below what RichTextSurface can actually hold: the rich-
+        // tier open path in EditorWindowController does an UNBOUNDED full-file read + single-
+        // String decode ("Bounded read — only for files that resolve to rich tier (small)" is
+        // a load-bearing invariant, not a comment) — raising this gate lets a big file reach
+        // that path, which silently fails to produce a window at all (confirmed empirically
+        // with a real 221MB file 2026-07-03; see the .sqlDump case in Policy.swift.refine).
         let below = DocumentProfile(
             byteCount: 49_999_999,
             ext: "txt",

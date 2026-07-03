@@ -102,6 +102,14 @@ private func refine(base: Policy, profile p: DocumentProfile) -> Policy {
         pol.capabilities.insert(.statementNav)
         pol.highlight = pol.tier == .rich ? .visibleOnly : .none
         pol.statusLabel = "Fast mode — SQL dump, statement nav"
+        // Forced to fast/viewport regardless of size: EditorWindowController's rich-tier open
+        // path does an UNBOUNDED `read(byteRange: 0..<byteLength)` + single-String decode,
+        // documented there as "Bounded read — only for files that resolve to rich tier
+        // (small)" — an invariant, not a suggestion. SQL dumps are routinely hundreds of MB;
+        // letting one reach rich tier hands RichTextSurface (NSTextView/TextKit) a
+        // quarter-billion-character String, which silently fails to produce a window at all
+        // (AppKit's exception handler swallows whatever throws — no crash, no error shown,
+        // the file just never opens). Confirmed empirically 2026-07-03 with a real 221MB dump.
         if pol.tier == .rich { pol.tier = .fast; pol.render.softWrap = false }
     case .diff:
         pol.capabilities.insert(.hunkColoring)

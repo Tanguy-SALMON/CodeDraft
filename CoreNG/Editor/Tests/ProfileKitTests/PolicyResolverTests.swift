@@ -80,6 +80,9 @@ final class PolicyResolverTests: XCTestCase {
     }
 
     func testSQLDumpIsFastStatementNav() {
+        // Forced to fast regardless of size — see the comment on the .sqlDump case in
+        // Policy.swift.refine: rich tier's open path does an unbounded full-file read that
+        // silently fails to produce a window on large files (confirmed empirically).
         let p = makeProfile(byteCount: 10_000, kind: .sqlDump)
         let pol = resolvePolicy(for: p)
         XCTAssertEqual(pol.tier, .fast)
