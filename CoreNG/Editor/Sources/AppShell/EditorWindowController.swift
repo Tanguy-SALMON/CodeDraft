@@ -123,6 +123,17 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         return w
     }
 
+    /// Pushes character + word counts to the status strip from whatever `sf.liveText` currently
+    /// holds — `nil` for the viewport surface, which the strip renders as "not available".
+    private static func pushCounts(from sf: any EditingSurface, to strip: StatusStripView) {
+        guard let text = sf.liveText else {
+            strip.updateCounts(chars: nil, words: nil)
+            return
+        }
+        let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+        strip.updateCounts(chars: text.count, words: words)
+    }
+
     private func loadContent(url: URL?) async {
         openStart = CFAbsoluteTimeGetCurrent()
         let t0 = CFAbsoluteTimeGetCurrent()
@@ -232,12 +243,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         if let ms = AppDelegate.launchMillis { strip.setLaunch(ms: ms) }
         strip.updateSurfaceKind(sf.kind)
 
-        // Wire surface callbacks
-        sf.onSelectionChange = { [weak strip] line, col in
-            strip?.updateCaret(line: line, col: col, selLen: 0)
-        }
-        sf.onTextChange = { [weak w] in
+        // Character + word counts, not caret position — the viewport surface's liveText is nil
+        // (it streams a buffer that may be multi-GB and must never be read whole), so counts are
+        // simply unavailable there rather than forcing a full-file read on every keystroke.
+        Self.pushCounts(from: sf, to: strip)
+        sf.onTextChange = { [weak w, weak sf, weak strip] in
             w?.isDocumentEdited = true
+            if let sf, let strip { Self.pushCounts(from: sf, to: strip) }
         }
 
         // Drop a file onto the editor → open it (interceptors run, e.g. office/binary extraction).
@@ -439,6 +451,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             sf.onTextChange = { [weak self, weak w] in
                 w?.isDocumentEdited = true
                 self?.scheduleBufferMirror(ctx)
+                if let self, let strip = self.statusStrip {
+                    Self.pushCounts(from: sf, to: strip)
+                }
             }
 
             // Precise per-edit byte ranges (rich tier): accumulate them so the mirror emits

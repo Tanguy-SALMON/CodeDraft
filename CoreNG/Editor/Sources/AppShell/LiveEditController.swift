@@ -47,18 +47,15 @@ final class LiveEditController: DocumentViewDelegate {
             dv.setCaret(toByteOffset: head)
             self.renderView?.invalidateGutter()
             let lc = await self.buffer.lineColumn(atByteOffset: head)
-            self.statusStrip?.updateCaret(line: lc.line + 1, col: lc.column + 1, selLen: 0)
             self.onSelectionChange?(lc.line + 1, lc.column + 1)
         }
     }
 
     private func updateStatusCaret(sel: SelectionModel) {
         let caret = sel.caret
-        let selLen = sel.range.count
         Task { @MainActor [weak self] in
             guard let self else { return }
             let lc = await self.buffer.lineColumn(atByteOffset: caret)
-            self.statusStrip?.updateCaret(line: lc.line + 1, col: lc.column + 1, selLen: selLen)
             self.onSelectionChange?(lc.line + 1, lc.column + 1)
         }
     }

@@ -104,7 +104,7 @@ final class StatusStripView: NSView {
         ])
         island.setContentHuggingPriority(.required, for: .horizontal)
 
-        posLabel.stringValue = "Ln 1, Col 1"
+        posLabel.stringValue = "0 chars, 0 words"
         encLabel.stringValue = "UTF-8"
         eolLabel.stringValue = "LF"
         langLabel.stringValue = "Plain Text"
@@ -132,10 +132,27 @@ final class StatusStripView: NSView {
         tierLabel.setSurfaceKind(kind)
     }
 
-    func updateCaret(line: Int, col: Int, selLen: Int) {
-        posLabel.stringValue = selLen > 0
-            ? "Ln \(line), Col \(col) (\(selLen) selected)"
-            : "Ln \(line), Col \(col)"
+    /// Character + word counts for the document. `nil` means "not available" (the streaming
+    /// huge-file viewport surface never holds its full text in memory — computing this would
+    /// mean reading a multi-GB buffer whole, which the architecture forbids — see `liveText`).
+    func updateCounts(chars: Int?, words: Int?) {
+        guard let chars, let words else {
+            posLabel.stringValue = "— chars, — words"
+            posLabel.toolTip = "Not available for large files"
+            return
+        }
+        posLabel.stringValue = "\(Self.formatCount(chars)) chars, \(Self.formatCount(words)) words"
+        posLabel.toolTip = nil
+    }
+
+    private static let countFormatter: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        return f
+    }()
+
+    private static func formatCount(_ n: Int) -> String {
+        countFormatter.string(from: NSNumber(value: n)) ?? String(n)
     }
 
     func updateLanguage(_ name: String) { langLabel.stringValue = name }
