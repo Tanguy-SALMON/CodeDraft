@@ -398,35 +398,37 @@ final class CodeEditorView: NSView {
         storage.beginEditing()
         // Reset to default text color
         storage.addAttribute(.foregroundColor, value: NSColor.textColor, range: fullRange)
-        // Apply spans
+
+        // Spans arrive in ascending byte order from the tokenizer, so a single forward pass
+        // over the string's Unicode scalars converts every byte offset to its UTF-16 offset
+        // in O(n) total. Re-walking from the string start per span (the previous approach)
+        // was O(spans × n) — on HTML's dense span stream (~1 span per 15-25 bytes) a 216 KB
+        // file took ~40s to open.
+        var scalars = str.unicodeScalars.makeIterator()
+        var currentScalar = scalars.next()
+        var byteCursor = 0
+        var utf16Cursor = 0
+        let storageLen = storage.length
+
+        func utf16Offset(forByteOffset target: Int) -> Int {
+            while byteCursor < target, let scalar = currentScalar {
+                byteCursor += UTF8.width(scalar)
+                utf16Cursor += UTF16.width(scalar)
+                currentScalar = scalars.next()
+            }
+            return utf16Cursor
+        }
+
         for span in spans {
             let tc = theme.color(for: span.token)
             let nsColor = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: tc.a)
-            // Convert UTF-8 byte range to UTF-16 NSRange
-            guard let nsRange = utf8RangeToUTF16NSRange(span.range, in: str, storageLen: storage.length) else { continue }
+            let startU16 = utf16Offset(forByteOffset: span.range.lowerBound)
+            let endU16 = utf16Offset(forByteOffset: span.range.upperBound)
+            let nsRange = NSRange(location: startU16, length: endU16 - startU16)
+            guard nsRange.location >= 0, nsRange.upperBound <= storageLen else { continue }
             storage.addAttribute(.foregroundColor, value: nsColor, range: nsRange)
         }
         storage.endEditing()
-    }
-
-    private func utf8RangeToUTF16NSRange(_ byteRange: Range<Int>, in str: String, storageLen: Int) -> NSRange? {
-        let utf8 = str.utf8
-        let count = utf8.count
-        guard byteRange.lowerBound <= count && byteRange.upperBound <= count else { return nil }
-
-        let startIdx = utf8.index(utf8.startIndex, offsetBy: byteRange.lowerBound)
-        let endIdx = utf8.index(utf8.startIndex, offsetBy: byteRange.upperBound)
-
-        guard let startChar = startIdx.samePosition(in: str),
-              let endChar = endIdx.samePosition(in: str) else { return nil }
-
-        let utf16 = str.utf16
-        let startU16 = startChar.samePosition(in: utf16).map { utf16.distance(from: utf16.startIndex, to: $0) } ?? 0
-        let endU16 = endChar.samePosition(in: utf16).map { utf16.distance(from: utf16.startIndex, to: $0) } ?? startU16
-
-        let nsRange = NSRange(location: startU16, length: endU16 - startU16)
-        guard nsRange.location >= 0 && nsRange.upperBound <= storageLen else { return nil }
-        return nsRange
     }
 }
 
