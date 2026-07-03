@@ -44,13 +44,6 @@ public final class RunnerFeature: AppFeature {
                 run: { [weak self] in self?.runFrontDocument(services: services) }
             )
         ])
-
-        // Status chip to show runner is active
-        app.status.contribute(chip: StatusStripChip(
-            id: "runner.chip",
-            label: "Runner",
-            symbolName: "play.fill"
-        ))
     }
 
     // MARK: - Private

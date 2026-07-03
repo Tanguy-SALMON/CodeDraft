@@ -24,10 +24,11 @@ final class StatusStripView: NSView {
     private var timingSegment = NSStackView()
     private var hostChipViews: [NSView] = []
 
-    // Hide order — lower value detaches first as the island narrows.
+    // Hide order — lower value detaches first as the island narrows. Character info (encoding,
+    // line ending) is the least useful at a glance, so it drops before the version — which is
+    // worth keeping on screen longer to answer "which build is this?" while resizing/debugging.
     private enum P {
-        static let version: Float = 450
-        static let eol: Float = 500, enc: Float = 550, tier: Float = 600
+        static let eol: Float = 400, enc: Float = 450, version: Float = 500, tier: Float = 600
         static let timing: Float = 650, lang: Float = 900
         static let chipBase: Float = 780   // host chips (Runner, Themes …), descending by index
     }

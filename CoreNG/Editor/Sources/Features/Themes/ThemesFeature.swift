@@ -67,13 +67,6 @@ public final class ThemesFeature: AppFeature {
             app.theme.set(variant.theme)
             currentIndex = store.variants.firstIndex { $0.name == variant.name } ?? 0
         }
-
-        // Status chip so the themes feature is visible in the status strip
-        app.status.contribute(chip: StatusStripChip(
-            id: "themes.chip",
-            label: "Themes",
-            symbolName: "paintbrush.fill"
-        ))
     }
 
     // MARK: - Private
