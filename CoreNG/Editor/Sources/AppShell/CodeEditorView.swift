@@ -399,11 +399,12 @@ final class CodeEditorView: NSView {
         // Reset to default text color
         storage.addAttribute(.foregroundColor, value: NSColor.textColor, range: fullRange)
 
-        // Spans arrive in ascending byte order from the tokenizer, so a single forward pass
-        // over the string's Unicode scalars converts every byte offset to its UTF-16 offset
-        // in O(n) total. Re-walking from the string start per span (the previous approach)
-        // was O(spans × n) — on HTML's dense span stream (~1 span per 15-25 bytes) a 216 KB
-        // file took ~40s to open.
+        // Spans arrive in ascending, non-overlapping byte order — every lexer's tokenize()
+        // returns resolveSpans(spans), which sorts by lowerBound and drops overlaps (see
+        // HighlightKit/Lexer.swift) — so a single forward pass over the string's Unicode
+        // scalars converts every byte offset to its UTF-16 offset in O(n) total. Re-walking
+        // from the string start per span (the previous approach) was O(spans × n) — on HTML's
+        // dense span stream (~1 span per 15-25 bytes) a 216 KB file took ~40s to open.
         var scalars = str.unicodeScalars.makeIterator()
         var currentScalar = scalars.next()
         var byteCursor = 0
@@ -419,9 +420,18 @@ final class CodeEditorView: NSView {
             return utf16Cursor
         }
 
+        // One NSColor per token kind (there are only a handful) instead of one per span.
+        var colorCache: [HighlightToken: NSColor] = [:]
+        func color(for token: HighlightToken) -> NSColor {
+            if let cached = colorCache[token] { return cached }
+            let tc = theme.color(for: token)
+            let made = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: tc.a)
+            colorCache[token] = made
+            return made
+        }
+
         for span in spans {
-            let tc = theme.color(for: span.token)
-            let nsColor = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: tc.a)
+            let nsColor = color(for: span.token)
             let startU16 = utf16Offset(forByteOffset: span.range.lowerBound)
             let endU16 = utf16Offset(forByteOffset: span.range.upperBound)
             let nsRange = NSRange(location: startU16, length: endU16 - startU16)
