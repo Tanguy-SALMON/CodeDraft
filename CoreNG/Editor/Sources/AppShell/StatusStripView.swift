@@ -5,16 +5,15 @@ import HostKit
 
 /// The bottom status **island** (îlot): a rounded, inset, floating capsule rather than an
 /// edge-to-edge bar. It tracks the window width and, when space runs short, progressively
-/// hides its least-useful segments — line-ending → encoding → tier → timing → theme →
-/// runner → language — always keeping the caret position. Progressive hiding is native
-/// `NSStackView` visibility-priority; no manual measuring.
+/// hides its least-useful segments — line-ending → version → tier → timing → language —
+/// always keeping the character/word count. Progressive hiding is native `NSStackView`
+/// visibility-priority; no manual measuring.
 final class StatusStripView: NSView {
 
     private let island = NSVisualEffectView()
     private let stack = NSStackView()
 
     private let posLabel = makeLabel()
-    private let encLabel = makeLabel()
     private let eolLabel = makeLabel()
     private let langLabel = makeLabel()
     private let tierLabel = TierChipView()
@@ -28,7 +27,7 @@ final class StatusStripView: NSView {
     // line ending) is the least useful at a glance, so it drops before the version — which is
     // worth keeping on screen longer to answer "which build is this?" while resizing/debugging.
     private enum P {
-        static let eol: Float = 400, enc: Float = 450, version: Float = 500, tier: Float = 600
+        static let eol: Float = 400, version: Float = 500, tier: Float = 600
         static let timing: Float = 650, lang: Float = 900
         static let chipBase: Float = 780   // host chips (Runner, Themes …), descending by index
     }
@@ -72,7 +71,7 @@ final class StatusStripView: NSView {
         stack.alignment = .centerY
         stack.detachesHiddenViews = true
         stack.translatesAutoresizingMaskIntoConstraints = false
-        [posLabel, encLabel, eolLabel, langLabel, tierLabel, timingSegment, versionLabel].forEach {
+        [posLabel, eolLabel, langLabel, tierLabel, timingSegment, versionLabel].forEach {
             stack.addArrangedSubview($0)
         }
         island.addSubview(stack)
@@ -82,7 +81,6 @@ final class StatusStripView: NSView {
         stack.setVisibilityPriority(.init(rawValue: P.lang),    for: langLabel)
         stack.setVisibilityPriority(.init(rawValue: P.timing),  for: timingSegment)
         stack.setVisibilityPriority(.init(rawValue: P.tier),    for: tierLabel)
-        stack.setVisibilityPriority(.init(rawValue: P.enc),     for: encLabel)
         stack.setVisibilityPriority(.init(rawValue: P.eol),     for: eolLabel)
         stack.setVisibilityPriority(.init(rawValue: P.version), for: versionLabel)
 
@@ -105,7 +103,6 @@ final class StatusStripView: NSView {
         island.setContentHuggingPriority(.required, for: .horizontal)
 
         posLabel.stringValue = "0 chars, 0 words"
-        encLabel.stringValue = "UTF-8"
         eolLabel.stringValue = "LF"
         langLabel.stringValue = "Plain Text"
 
@@ -123,7 +120,6 @@ final class StatusStripView: NSView {
     // MARK: - Updates
 
     func update(from meta: OpenMetadata, policy: Policy?) {
-        encLabel.stringValue = meta.encoding.displayName
         eolLabel.stringValue = meta.lineEnding == .crlf ? "CRLF" : meta.lineEnding == .cr ? "CR" : "LF"
         if let pol = policy { tierLabel.setTier(pol.tier) }
     }
