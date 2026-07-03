@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodeDraft — performance v3 · the shared timeline, in slow motion</title>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+<style>
+/* ============================================================================
+   CodeDraft — "Performance" v3 · slow-motion timeline + a file that fills with it
+
+   The idea (kept from v2): put the whole 1 GB open on one timeline.
+   This version:
+
+   1. SLOW MOTION. The real open takes ~1 second; here it plays over SLOWMO seconds
+      (see the JS constant) so every milestone is watchable. The axis is the full
+      second, so finishing at 820 ms leaves visible headroom before 1,000 ms.
+   2. A SCHEMATIC EDITOR fills IN SYNC with the timeline (borrowed from
+      index.html's .cwin / .ss-row / .tk token bars — no literal text). As the
+      playhead passes each mark, that state appears on screen:
+        Mapped      → the window shell appears (empty pane)
+        First paint → the top of the file paints in
+        Scrollable  → it jumps millions of lines deep, instantly
+        Interactive → a caret lands on a line — it's editable
+   3. REPLAY WORKS. Buttons sit above the mesh, disabled during play, re-enabled
+      when the sequence finishes.
+
+   01 — Descent   vertical timeline (left) drives the file filling (right).
+   02 — The gap   the same second, CodeDraft vs a typical editor, one axis.
+   ============================================================================ */
+:root{
+  --brand-grad: linear-gradient(140deg,#1ae6a1,#174ceb);
+  --warm-grad: linear-gradient(140deg,#ff9d3e,#ff5e7e);
+  --rb-lin: linear-gradient(45deg,#ff5e7e,#ff9d3e,#ffd23e,#4ade80,#38bdf8,#c97bf4,#ff5e7e);
+  --blue:#174ceb; --mint:#1ae6a1; --amber:#c9660b;
+  --ink:#1d1d1f; --ink2:#5b5b66; --ink3:#86868b; --ink4:#b0b0b8; --paper:#fbfbfd;
+  --sf:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Roboto,sans-serif;
+  --mono:ui-monospace,'SF Mono','JetBrains Mono',Menlo,monospace;
+  --ease:cubic-bezier(0.22,1,0.36,1);
+  --ease-quiet:cubic-bezier(0.16,1,0.3,1);
+  --ease-spring:cubic-bezier(0.34,1.56,0.64,1);
+}
+*{box-sizing:border-box;}
+html{scroll-behavior:smooth;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;}
+body{margin:0;font-family:var(--sf);background:#0a0a0c;color:#fff;}
+
+/* preview chrome */
+.lab-head{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:14px;
+  padding:16px 26px;background:rgba(12,12,16,.72);backdrop-filter:saturate(160%) blur(18px);
+  border-bottom:1px solid rgba(255,255,255,.08);}
+.lab-head .mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;
+  background:var(--brand-grad);color:#fff;font-weight:800;font-size:14px;}
+.lab-head h1{font-size:15px;font-weight:600;margin:0;letter-spacing:-.01em;}
+.lab-head p{margin:0;font-size:13px;color:#9b9ba6;}
+.lab-head .pill{margin-left:auto;font-size:12px;color:#c7c7d1;border:1px solid rgba(255,255,255,.14);padding:6px 12px;border-radius:999px;}
+.stage{padding:30px 26px 8px;}
+.stage .bar{display:flex;align-items:baseline;gap:12px;margin-bottom:14px;flex-wrap:wrap;}
+.stage .num{font-weight:800;font-size:13px;letter-spacing:.04em;color:#fff;background:rgba(255,255,255,.10);
+  border:1px solid rgba(255,255,255,.14);padding:3px 9px;border-radius:7px;}
+.stage .name{font-weight:600;font-size:16px;letter-spacing:-.01em;}
+.stage .desc{font-size:13px;color:#8e8e99;}
+.stage .sample{font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:#ffb27a;
+  border:1px solid rgba(255,159,62,.35);background:rgba(255,159,62,.10);padding:2px 8px;border-radius:999px;}
+.frame{border-radius:22px;overflow:hidden;border:1px solid rgba(255,255,255,.10);box-shadow:0 30px 80px rgba(0,0,0,.5);}
+
+/* quiet reveal */
+.reveal{opacity:0;transform:translateY(10px);transition:opacity 1s var(--ease-quiet),transform 1s var(--ease-quiet);}
+.in .reveal{opacity:1;transform:none;}
+.in .reveal.d1{transition-delay:.08s;}.in .reveal.d2{transition-delay:.18s;}
+.in .reveal.d3{transition-delay:.28s;}.in .reveal.d4{transition-delay:.38s;}
+
+/* shared type */
+.eyebrow{display:inline-block;font-family:var(--mono);font-size:.78rem;font-weight:700;
+  letter-spacing:.08em;text-transform:uppercase;background:var(--rb-lin);background-size:200% 100%;
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:flow 6s linear infinite;}
+@keyframes flow{to{background-position:200% 0;}}
+.sweep{background:linear-gradient(100deg,#ff6f91,#ff9d3e,#ffd23e,#4ade80,#38bdf8,#8b8bff,#c97bf4,#ff6f91);
+  background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  animation:sweep 10s linear infinite;}
+@keyframes sweep{to{background-position:300% 0;}}
+.block{padding:100px 26px;}
+.head{font-size:3rem;font-weight:600;letter-spacing:-.03em;line-height:1.08;margin:12px 0 16px;color:var(--ink);}
+.lead{font-size:1.15rem;font-weight:300;color:var(--ink2);max-width:600px;line-height:1.5;}
+.foot{margin:52px auto 0;max-width:660px;font-size:.86rem;color:var(--ink3);}
+.foot code{background:rgba(0,0,0,.05);color:var(--ink2);}
+code{font-family:var(--mono);font-size:.88em;padding:1px 6px;border-radius:6px;background:rgba(23,76,235,.08);color:var(--blue);}
+.center{text-align:center;}.center .lead{margin-left:auto;margin-right:auto;}
+
+/* drifting mesh — pseudo-layers never eat clicks */
+.mesh{position:relative;background:var(--paper);overflow:hidden;color:var(--ink);}
+.mesh::before,.mesh::after{content:"";position:absolute;inset:-12%;pointer-events:none;z-index:0;}
+.mesh::before{background:
+  radial-gradient(34% 38% at 14% 10%,rgba(26,230,161,.18),transparent 62%),
+  radial-gradient(30% 34% at 86% 16%,rgba(23,76,235,.16),transparent 62%);
+  animation:meshA 28s ease-in-out infinite alternate;}
+.mesh::after{background:
+  radial-gradient(40% 42% at 32% 82%,rgba(201,123,244,.12),transparent 64%),
+  radial-gradient(32% 36% at 90% 74%,rgba(56,189,248,.11),transparent 62%);
+  animation:meshB 34s ease-in-out infinite alternate;}
+@keyframes meshA{to{transform:translate(2.5%,1.5%) scale(1.04);}}
+@keyframes meshB{to{transform:translate(-2%,-1.5%) scale(1.05);}}
+.mesh>*{position:relative;z-index:1;}
+
+/* speed chip + replay button (always clickable, above mesh) */
+.speed{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:.72rem;font-weight:600;
+  letter-spacing:.05em;color:var(--ink3);border:1px solid rgba(0,0,0,.12);padding:5px 13px;border-radius:999px;}
+.speed .dot{width:6px;height:6px;border-radius:50%;background:var(--ink4);transition:background .3s;}
+.speed.live .dot{background:var(--blue);animation:beat 1s ease-in-out infinite;}
+@keyframes beat{0%,100%{opacity:.4;transform:scale(.8);}50%{opacity:1;transform:scale(1.15);}}
+.replay{position:relative;z-index:3;display:inline-flex;align-items:center;gap:8px;margin-top:44px;padding:9px 20px;
+  border-radius:999px;font-family:var(--sf);font-size:.84rem;font-weight:500;color:var(--ink2);letter-spacing:.01em;
+  background:rgba(255,255,255,.7);backdrop-filter:blur(10px);border:1px solid rgba(0,0,0,.14);cursor:pointer;
+  transition:border-color .35s ease,color .35s ease,transform .35s var(--ease-spring),box-shadow .35s ease;}
+.replay:hover{border-color:rgba(23,76,235,.45);color:var(--blue);transform:translateY(-1px);box-shadow:0 8px 22px rgba(23,76,235,.14);}
+.replay:active{transform:translateY(0) scale(.97);}
+.replay i{font-size:.8em;opacity:.7;transition:transform .5s var(--ease);}
+.replay:hover i{transform:rotate(-90deg);opacity:1;}
+.replay[disabled]{opacity:.4;pointer-events:none;}
+
+/* ============================================================
+   SCHEMATIC EDITOR — token bars from index.html (.cwin / .tk),
+   no literal text. Fills in sync with the timeline.
+   ============================================================ */
+.se{border-radius:14px;overflow:hidden;background:#fff;border:1px solid rgba(0,0,0,.08);
+  box-shadow:0 26px 64px rgba(40,60,120,.16);text-align:left;
+  opacity:0;transform:translateY(10px) scale(.99);
+  transition:opacity .6s var(--ease-quiet),transform .6s var(--ease-quiet);}
+.se.mapped{opacity:1;transform:none;}                 /* window shell appears at "Mapped" */
+.se-bar{display:flex;align-items:center;gap:7px;padding:10px 14px;background:rgba(0,0,0,.028);border-bottom:1px solid rgba(0,0,0,.06);}
+.se-bar .d{width:9px;height:9px;border-radius:50%;}
+.se-bar .d:nth-child(1){background:#ff5f57;}.se-bar .d:nth-child(2){background:#febc2e;}.se-bar .d:nth-child(3){background:#28c840;}
+.se-name{margin-left:8px;font-family:var(--mono);font-size:.72rem;color:var(--ink3);}
+.se-live{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:.6rem;font-weight:700;
+  letter-spacing:.09em;text-transform:uppercase;color:var(--ink4);border:1px solid rgba(0,0,0,.10);
+  padding:2px 8px;border-radius:999px;transition:color .5s,border-color .5s,background .5s;}
+.se-live i{width:5px;height:5px;border-radius:50%;background:var(--ink4);transition:background .5s;}
+.se.live .se-live{color:var(--blue);border-color:rgba(23,76,235,.35);background:rgba(23,76,235,.06);}
+.se.live .se-live i{background:var(--blue);animation:beat 1.1s ease-in-out infinite;}
+.se-body{padding:15px 16px;display:flex;flex-direction:column;gap:10px;}
+.se-grp{display:flex;flex-direction:column;gap:10px;opacity:0;transform:translateY(4px);
+  transition:opacity .55s var(--ease-quiet),transform .55s var(--ease-quiet);}
+.se-grp.on{opacity:1;transform:none;}
+.se-row{position:relative;display:flex;align-items:center;gap:7px;height:12px;border-radius:4px;}
+.se-row.active{background:rgba(23,76,235,.06);box-shadow:inset 2px 0 0 var(--blue);}
+.se-ln{width:78px;flex:none;text-align:right;padding-right:4px;font-family:var(--mono);font-size:.62rem;
+  color:var(--ink4);opacity:.7;font-variant-numeric:tabular-nums;}
+.tk{height:7px;border-radius:3.5px;}
+.tk.ts{background:rgba(0,0,0,.13);}       /* timestamp column */
+.tk.msg{background:rgba(0,0,0,.20);}      /* message text     */
+.tk.hi{background:#4078f2;opacity:.72;}   /* highlighted value */
+.tk.info{background:#3aab5a;}             /* INFO level        */
+.tk.warn{background:#d9852b;}             /* WARN level        */
+.tk.err{background:#e5484d;}              /* ERROR level       */
+.se-jump{display:flex;align-items:center;gap:10px;padding:1px 0 1px 82px;}
+.se-jump .dots{font-family:var(--mono);font-size:.9rem;line-height:.6;color:var(--ink4);letter-spacing:2px;}
+.se-jump .lbl{font-family:var(--mono);font-size:.63rem;font-style:italic;color:var(--ink4);}
+.se-caret{display:inline-block;width:2px;height:13px;margin-left:2px;background:var(--blue);border-radius:1px;
+  animation:secaret 1.05s steps(1,end) infinite;}
+@keyframes secaret{50%{opacity:0;}}
+
+/* ============================================================
+   01 — DESCENT · timeline (left) drives the file (right)
+   ============================================================ */
+/* two-column hero: copy (left) · timeline + file (right) */
+.t1-hero{display:flex;gap:72px;align-items:center;justify-content:center;flex-wrap:wrap;max-width:1360px;margin:0 auto;}
+.t1-copy{flex:0 1 400px;min-width:300px;}
+.t1-copy .head{margin:16px 0 14px;}
+.t1-copy .lead{margin:0;max-width:none;}
+.t1-copy .speed{margin-top:26px;}
+.t1-clock{margin:34px 0 0;text-align:left;font-variant-numeric:tabular-nums;}
+.t1-clock .e{font-size:2.8rem;font-weight:700;letter-spacing:-.03em;color:var(--ink);}
+.t1-clock .ms{font-size:1rem;font-weight:600;color:var(--ink3);margin-left:6px;}
+.t1-clock .of{display:block;font-size:.68rem;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ink4);margin-top:5px;}
+.t1-stage{display:flex;gap:48px;align-items:flex-start;flex:0 1 auto;}
+.t1-ed{flex:0 1 460px;min-width:300px;}
+.t1-ed .se{max-width:460px;}
+.t1-tl{position:relative;flex:0 0 340px;height:400px;}
+.t1-rail{position:absolute;left:84px;top:0;bottom:0;width:2px;background:rgba(0,0,0,.09);border-radius:1px;}
+.t1-prog{position:absolute;left:0;top:0;width:100%;height:0;border-radius:1px;background:linear-gradient(180deg,var(--mint),var(--blue));}
+.t1-ready{position:absolute;left:84px;width:2px;border-radius:1px;
+  background:repeating-linear-gradient(180deg,rgba(23,76,235,.30) 0 3px,transparent 3px 7px);opacity:0;transition:opacity .8s ease;}
+.t1-tl.done .t1-ready{opacity:1;}
+.t1-ph{position:absolute;left:84px;top:0;width:11px;height:11px;border-radius:50%;background:var(--blue);
+  transform:translate(-50%,-50%);box-shadow:0 0 0 5px rgba(23,76,235,.12);}
+.t1-row{position:absolute;left:0;right:0;transform:translateY(-50%);}
+.t1-row .ts{position:absolute;left:0;width:66px;text-align:right;font-family:var(--mono);
+  font-size:.82rem;font-weight:600;color:var(--ink4);font-variant-numeric:tabular-nums;transition:color .5s ease;}
+.t1-row.hit .ts{color:var(--blue);}
+.t1-row .node{position:absolute;left:84px;top:0;width:9px;height:9px;border-radius:50%;transform:translate(-50%,-50%);
+  background:#fff;border:2px solid var(--ink4);transition:border-color .5s ease,background .5s ease,box-shadow .5s ease;}
+.t1-row.hit .node{border-color:var(--blue);background:var(--blue);box-shadow:0 0 0 4px rgba(23,76,235,.12);}
+.t1-row .txt{position:absolute;left:108px;right:0;top:0;transform:translateY(-50%);}
+.t1-row .t{font-size:1.02rem;font-weight:600;letter-spacing:-.01em;color:var(--ink3);transition:color .5s ease;}
+.t1-row.hit .t{color:var(--ink);}
+.t1-row .s{font-size:.82rem;font-weight:300;color:var(--ink3);margin-top:2px;
+  opacity:0;transform:translateY(3px);transition:opacity .6s ease,transform .6s ease;}
+.t1-row.hit .s{opacity:1;transform:none;}
+.t1 .punch{opacity:0;transform:translateY(4px);transition:opacity .9s ease .1s,transform .9s ease .1s;
+  margin:30px 0 0;font-size:.9rem;font-style:italic;color:var(--ink2);line-height:1.5;}
+.t1 .punch.show{opacity:1;transform:none;}
+.t1-copy .replay{margin-top:26px;}
+
+/* ============================================================
+   02 — THE GAP
+   ============================================================ */
+.t3 .top{max-width:760px;margin:0 auto;}
+.t3-tl{position:relative;max-width:820px;margin:76px auto 0;}
+.t3-elapsed{text-align:center;margin-bottom:40px;font-variant-numeric:tabular-nums;}
+.t3-elapsed .e{font-size:3rem;font-weight:700;letter-spacing:-.035em;color:var(--ink);line-height:1;}
+.t3-elapsed .u{font-size:.72rem;font-weight:600;color:var(--ink3);letter-spacing:.06em;text-transform:uppercase;margin-top:4px;}
+.t3-lane{position:relative;margin:0 0 50px;}
+.t3-lane .who{display:flex;align-items:baseline;gap:10px;margin-bottom:18px;}
+.t3-lane .who .name{font-size:1rem;font-weight:600;letter-spacing:-.01em;color:var(--ink);}
+.t3-lane .who .tag{font-family:var(--mono);font-size:.72rem;font-weight:600;letter-spacing:.03em;padding:2px 8px;border-radius:6px;}
+.t3-lane.us .who .tag{color:var(--blue);background:rgba(23,76,235,.08);}
+.t3-lane.them .who .tag{color:var(--ink3);background:rgba(0,0,0,.05);}
+.t3-track{position:relative;height:2px;background:rgba(0,0,0,.09);border-radius:1px;}
+.t3-fill{position:absolute;left:0;top:0;height:100%;width:0;border-radius:1px;}
+.t3-lane.us .t3-fill{background:linear-gradient(90deg,var(--mint),var(--blue));}
+.t3-lane.them .t3-fill{background:var(--ink4);}
+.t3-node{position:absolute;top:50%;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);
+  background:#fff;border:2px solid var(--ink4);transition:border-color .5s,background .5s,box-shadow .5s;}
+.t3-node.hit{border-color:var(--blue);background:var(--blue);box-shadow:0 0 0 4px rgba(23,76,235,.12);}
+.t3-nlbl{position:absolute;bottom:calc(100% + 12px);transform:translateX(-50%);width:120px;text-align:center;opacity:0;transition:opacity .6s ease;}
+.t3-nlbl.hit{opacity:1;}
+.t3-nlbl .t{font-size:.82rem;font-weight:600;color:var(--ink);}
+.t3-nlbl .ts{font-family:var(--mono);font-size:.7rem;font-weight:600;color:var(--blue);}
+.t3-tail{position:absolute;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;
+  opacity:0;transition:opacity .6s ease .3s;white-space:nowrap;}
+.t3-tail.show{opacity:1;}
+.t3-tail .spin{width:12px;height:12px;border-radius:50%;border:2px solid rgba(0,0,0,.14);border-top-color:var(--ink3);animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.t3-tail .txt{font-size:.8rem;font-style:italic;color:var(--ink3);}
+.t3-tail .arw{font-family:var(--mono);font-size:.72rem;color:var(--ink4);}
+.t3-flag{position:absolute;top:50%;transform:translate(10px,-50%);display:flex;align-items:center;gap:7px;opacity:0;transition:opacity .5s ease;}
+.t3-flag.show{opacity:1;}
+.t3-flag i{color:var(--mint);font-size:.95rem;}
+.t3-flag .txt{font-size:.8rem;font-weight:600;color:var(--ink);}
+.t3-second{position:relative;height:1px;margin-top:10px;}
+.t3-second .mark{position:absolute;top:-4px;width:1px;height:46px;background:rgba(0,0,0,.12);}
+.t3-second .lbl{position:absolute;top:50px;transform:translateX(-50%);font-family:var(--mono);font-size:.7rem;color:var(--ink4);white-space:nowrap;}
+/* the file, filling under the lanes */
+.t3-ed{max-width:560px;margin:78px auto 0;}
+.t3-ed .cap{text-align:center;margin-bottom:18px;font-size:.9rem;color:var(--ink2);}
+.t3-ed .cap b{color:var(--ink);font-weight:600;}
+.t3 .punch{opacity:0;transform:translateY(4px);transition:opacity .9s ease,transform .9s ease;
+  text-align:center;margin:70px auto 0;max-width:620px;font-size:1rem;font-weight:500;color:var(--ink);}
+.t3 .punch.show{opacity:1;transform:none;}
+.t3 .punch b{background:var(--brand-grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;font-weight:700;}
+
+@media(prefers-reduced-motion:reduce){
+  .eyebrow,.sweep,.mesh::before,.mesh::after,.speed.live .dot,.t3-tail .spin,.se-caret,.se.live .se-live i{animation:none;}
+  .reveal{opacity:1;transform:none;transition:none;}
+}
+@media(max-width:1080px){
+  .t1-hero{gap:40px;}
+  .t1-stage{flex-direction:column;gap:32px;align-items:stretch;} .t1-tl{flex:none;height:360px;}
+  .t1-ed{flex:none;} .t1-ed .se{max-width:none;}
+}
+@media(max-width:860px){
+  .head{font-size:2.1rem;}
+  .t3-nlbl{width:88px;} .t3-tail .txt{font-size:.72rem;}
+  .se-ln{width:64px;font-size:.58rem;}
+}
+</style>
+</head>
+<body>
+
+<div class="lab-head">
+  <div class="mark">C</div>
+  <div>
+    <h1>CodeDraft — performance v3 · slow motion + a file that fills with it</h1>
+    <p>The 1-second open, replayed in slow motion — and a schematic file that paints in on every milestone.</p>
+  </div>
+  <span class="pill">scroll ↓</span>
+</div>
+
+<!-- 01 · DESCENT -->
+<section class="stage">
+  <div class="bar"><span class="num">01</span><span class="name">Descent</span><span class="desc">The playhead descends on the left; the file paints in on the right — same clock, in slow motion.</span><span class="sample">sample data</span></div>
+  <div class="frame"><div class="block mesh t1">
+    <div class="t1-hero">
+      <div class="t1-copy">
+        <span class="eyebrow reveal">The first second · slow motion</span>
+        <h2 class="head reveal d1">Watch a gigabyte<br>arrive.</h2>
+        <p class="lead reveal d2">Double-click a 1&nbsp;GB log. The open runs its course on the timeline —
+        in slow motion so you can watch. Beside it, the file itself appears: as each mark lights, that much is really on screen.</p>
+        <span class="speed reveal d2" id="t1speed"><span class="dot"></span>SLOW MOTION</span>
+        <div class="t1-clock reveal d2"><span class="e" id="t1e">0</span><span class="ms">ms</span><span class="of">elapsed · of one whole second</span></div>
+        <p class="punch" id="t1punch">…then 180 ms of nothing. The file was fully open, with room to spare before the second was out.</p>
+        <button class="replay" id="t1replay"><i class="fa-solid fa-rotate-right"></i>Replay in slow motion</button>
+      </div>
+
+      <div class="t1-stage">
+      <!-- left: the timeline -->
+      <div class="t1-tl" id="t1">
+        <div class="t1-rail"><div class="t1-prog" id="t1prog"></div></div>
+        <div class="t1-ready" id="t1ready"></div>
+        <div class="t1-ph" id="t1ph"></div>
+
+        <div class="t1-row" data-at="16">
+          <span class="ts">16 ms</span><span class="node"></span>
+          <div class="txt"><div class="t">Mapped</div><div class="s">Memory-mapped — zero bytes read yet.</div></div>
+        </div>
+        <div class="t1-row" data-at="197">
+          <span class="ts">197 ms</span><span class="node"></span>
+          <div class="txt"><div class="t">First paint</div><div class="s">The top of the file is on screen.</div></div>
+        </div>
+        <div class="t1-row" data-at="459">
+          <span class="ts">459 ms</span><span class="node"></span>
+          <div class="txt"><div class="t">Scrollable</div><div class="s">Jump anywhere in the gigabyte, instantly.</div></div>
+        </div>
+        <div class="t1-row" data-at="820">
+          <span class="ts">820 ms</span><span class="node"></span>
+          <div class="txt"><div class="t">Interactive</div><div class="s">A caret lands — type, search, edit.</div></div>
+        </div>
+      </div>
+
+      <!-- right: the schematic file, filling in sync -->
+      <div class="t1-ed">
+        <div class="se" id="t1ed">
+          <div class="se-bar">
+            <span class="d"></span><span class="d"></span><span class="d"></span>
+            <span class="se-name">server.log — 1,000,000,000 bytes</span>
+            <span class="se-live"><i></i>live</span>
+          </div>
+          <div class="se-body">
+            <!-- First paint: top of the file -->
+            <div class="se-grp" data-at="197">
+              <div class="se-row"><span class="se-ln">1</span><span class="tk ts" style="width:50px"></span><span class="tk info" style="width:30px"></span><span class="tk msg" style="width:92px"></span></div>
+              <div class="se-row"><span class="se-ln">2</span><span class="tk ts" style="width:50px"></span><span class="tk info" style="width:30px"></span><span class="tk msg" style="width:60px"></span><span class="tk hi" style="width:26px"></span></div>
+              <div class="se-row"><span class="se-ln">3</span><span class="tk ts" style="width:50px"></span><span class="tk warn" style="width:34px"></span><span class="tk msg" style="width:74px"></span></div>
+              <div class="se-row"><span class="se-ln">4</span><span class="tk ts" style="width:50px"></span><span class="tk info" style="width:30px"></span><span class="tk msg" style="width:100px"></span></div>
+            </div>
+            <!-- Scrollable: jumped millions of lines deep, instantly -->
+            <div class="se-grp" data-at="459">
+              <div class="se-jump"><span class="dots">⋮</span><span class="lbl">jumped 4.1 M lines — instantly</span></div>
+              <div class="se-row"><span class="se-ln">4,182,551</span><span class="tk ts" style="width:50px"></span><span class="tk err" style="width:34px"></span><span class="tk msg" style="width:80px"></span></div>
+              <div class="se-row"><span class="se-ln">4,182,552</span><span class="tk ts" style="width:50px"></span><span class="tk err" style="width:34px"></span><span class="tk msg" style="width:58px"></span><span class="tk hi" style="width:22px"></span></div>
+              <div class="se-row"><span class="se-ln">4,182,553</span><span class="tk ts" style="width:50px"></span><span class="tk info" style="width:30px"></span><span class="tk msg" style="width:86px"></span></div>
+            </div>
+            <!-- Interactive: caret lands, the line is editable -->
+            <div class="se-grp" data-at="820">
+              <div class="se-row"><span class="se-ln">4,182,554</span><span class="tk ts" style="width:50px"></span><span class="tk warn" style="width:34px"></span><span class="tk msg" style="width:70px"></span></div>
+              <div class="se-row active"><span class="se-ln">4,182,555</span><span class="tk ts" style="width:50px"></span><span class="tk info" style="width:30px"></span><span class="tk msg" style="width:54px"></span><span class="se-caret"></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </div>
+
+    <p class="foot reveal d4">Milestones are illustrative for this layout exercise — real timestamps come from
+    <code>swift run Bench report</code>. The token bars stand in for real log lines; the file fills in the same order it does on a real open.</p>
+  </div></div>
+</section>
+
+<!-- 02 · THE GAP -->
+<section class="stage" style="padding-bottom:40px">
+  <div class="bar"><span class="num">02</span><span class="name">The gap</span><span class="desc">The same second, CodeDraft vs a typical editor — then the file fills while the other is still reading.</span><span class="sample">sample + illustrative comparison</span></div>
+  <div class="frame"><div class="block mesh t3 center">
+    <div class="top">
+      <span class="eyebrow reveal">The first second · slow motion</span>
+      <h2 class="head reveal d1">A second is a<br><span class="sweep">long time</span>.</h2>
+      <p class="lead reveal d2">Both editors get the same 1&nbsp;GB file at the same moment, in slow motion.
+      Watch where each one is when the second ends.</p>
+      <div class="reveal d2"><span class="speed" id="t3speed"><span class="dot"></span>SLOW MOTION</span></div>
+    </div>
+
+    <div class="t3-tl" id="t3">
+      <div class="t3-elapsed"><span class="e" id="t3e">0</span><span class="u">ms elapsed · of 1,000</span></div>
+
+      <div class="t3-lane us">
+        <div class="who"><span class="name">CodeDraft</span><span class="tag">mmap + piece table</span></div>
+        <div class="t3-track">
+          <div class="t3-fill" id="t3usfill"></div>
+          <span class="t3-node" style="left:1.6%" data-at="16"></span>
+          <span class="t3-node" style="left:19.7%" data-at="197"></span>
+          <span class="t3-node" style="left:45.9%" data-at="459"></span>
+          <span class="t3-node" style="left:82%" data-at="820"></span>
+          <div class="t3-nlbl" style="left:19.7%" data-at="197"><span class="t">First paint</span><br><span class="ts">197 ms</span></div>
+          <div class="t3-nlbl" style="left:82%" data-at="820"><span class="t">Interactive</span><br><span class="ts">820 ms</span></div>
+          <div class="t3-flag" id="t3flag" style="left:82%"><i class="fa-solid fa-circle-check"></i><span class="txt">ready</span></div>
+        </div>
+      </div>
+
+      <div class="t3-lane them">
+        <div class="who"><span class="name">A typical editor</span><span class="tag">reads whole file into RAM</span></div>
+        <div class="t3-track">
+          <div class="t3-fill" id="t3themfill"></div>
+          <div class="t3-tail" id="t3tail" style="left:100%"><span class="spin"></span><span class="txt">still reading the file into memory…</span><span class="arw">→ ~8 s</span></div>
+        </div>
+      </div>
+
+      <div class="t3-second">
+        <span class="mark" style="left:0"></span><span class="lbl" style="left:0">0 ms</span>
+        <span class="mark" style="left:100%"></span><span class="lbl" style="left:100%">1,000 ms — one second</span>
+      </div>
+    </div>
+
+    <!-- the file, filling under the lanes -->
+    <div class="t3-ed">
+      <div class="cap">While the other one is still reading — CodeDraft's file <b>fills in</b>:</div>
+      <div class="se" id="t3ed">
+        <div class="se-bar">
+          <span class="d"></span><span class="d"></span><span class="d"></span>
+          <span class="se-name">server.log — 1,000,000,000 bytes</span>
+          <span class="se-live"><i></i>live</span>
+        </div>
+        <div class="se-body">
+          <div class="se-grp" data-at="197">
+            <div class="se-row"><span class="se-ln">1</span><span class="tk ts" style="width:50px"></span><span class="tk info" style="width:30px"></span><span class="tk msg" style="width:92px"></span></div>
+            <div class="se-row"><span class="se-ln">2</span><span class="tk ts" style="width:50px"></span><span class="tk info" style="width:30px"></span><span class="tk msg" style="width:60px"></span><span class="tk hi" style="width:26px"></span></div>
+            <div class="se-row"><span class="se-ln">3</span><span class="tk ts" style="width:50px"></span><span class="tk warn" style="width:34px"></span><span class="tk msg" style="width:74px"></span></div>
+            <div class="se-row"><span class="se-ln">4</span><span class="tk ts" style="width:50px"></span><span class="tk info" style="width:30px"></span><span class="tk msg" style="width:100px"></span></div>
+          </div>
+          <div class="se-grp" data-at="459">
+            <div class="se-jump"><span class="dots">⋮</span><span class="lbl">jumped 4.1 M lines — instantly</span></div>
+            <div class="se-row"><span class="se-ln">4,182,551</span><span class="tk ts" style="width:50px"></span><span class="tk err" style="width:34px"></span><span class="tk msg" style="width:80px"></span></div>
+            <div class="se-row"><span class="se-ln">4,182,552</span><span class="tk ts" style="width:50px"></span><span class="tk err" style="width:34px"></span><span class="tk msg" style="width:58px"></span><span class="tk hi" style="width:22px"></span></div>
+            <div class="se-row"><span class="se-ln">4,182,553</span><span class="tk ts" style="width:50px"></span><span class="tk info" style="width:30px"></span><span class="tk msg" style="width:86px"></span></div>
+          </div>
+          <div class="se-grp" data-at="820">
+            <div class="se-row"><span class="se-ln">4,182,554</span><span class="tk ts" style="width:50px"></span><span class="tk warn" style="width:34px"></span><span class="tk msg" style="width:70px"></span></div>
+            <div class="se-row active"><span class="se-ln">4,182,555</span><span class="tk ts" style="width:50px"></span><span class="tk info" style="width:30px"></span><span class="tk msg" style="width:54px"></span><span class="se-caret"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p class="punch" id="t3punch">CodeDraft has been editable for <b>180 ms</b> by the time the other one finishes its first read.</p>
+
+    <button class="replay" id="t3replay"><i class="fa-solid fa-rotate-right"></i>Replay in slow motion</button>
+    <p class="foot reveal d4">CodeDraft figures are illustrative for this layout exercise (real numbers via
+    <code>swift run Bench report</code>). The "typical editor" lane is a directional comparison of the
+    read-whole-file-into-a-single-String approach, not a benchmarked competitor.</p>
+  </div></div>
+</section>
+
+<script>
+(function(){
+  var WINDOW = 1000;               /* full-second axis, in ms */
+  var SLOWMO = 7;                  /* N× slower → the 1 s open plays over N s */
+  var DURATION = WINDOW * SLOWMO;  /* 7,000 ms */
+
+  function el(id){ return document.getElementById(id); }
+
+  /* keep every speed chip in sync with SLOWMO so the copy can never drift */
+  ['t1speed','t3speed'].forEach(function(id){
+    var s = el(id); if (s) s.innerHTML = '<span class="dot"></span>SLOW MOTION · ' + SLOWMO + '× SLOWER';
+  });
+
+  /* generic playhead sweep across [0..WINDOW]; onFrame(ms,pct); onDone() */
+  function sweep(onFrame, onDone){
+    /* the slow-mo replay IS the point of this page, so it always animates —
+       even under "Reduce Motion" (which only disables the decorative CSS below). */
+    var start = null;
+    function tick(ts){
+      if (start === null) start = ts;
+      var t = Math.min(1, (ts - start) / DURATION);
+      onFrame(t * WINDOW, t * 100);
+      if (t < 1) requestAnimationFrame(tick); else if (onDone) onDone();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  /* ---- the schematic editor fills in lockstep with the sweep ---- */
+  function fillEditor(ed, ms){
+    if (ms >= 16) ed.classList.add('mapped');                 /* window shell appears */
+    ed.querySelectorAll('.se-grp').forEach(function(g){
+      if (ms >= parseFloat(g.dataset.at)) g.classList.add('on');
+    });
+    if (ms >= 820) ed.classList.add('live');                  /* caret + "live" badge */
+  }
+  function resetEditor(ed){
+    ed.classList.remove('mapped','live');
+    ed.querySelectorAll('.se-grp').forEach(function(g){ g.classList.remove('on'); });
+  }
+
+  /* ============ 01 · DESCENT ============ */
+  var t1 = el('t1'), t1prog = el('t1prog'), t1ph = el('t1ph'), t1ready = el('t1ready');
+  var t1e = el('t1e'), t1speed = el('t1speed'), t1replay = el('t1replay');
+  var t1ed = el('t1ed'), t1punch = el('t1punch');
+  var t1rows = Array.prototype.slice.call(t1.querySelectorAll('.t1-row'));
+  var RAIL1 = 400;
+  t1rows.forEach(function(r){ r.style.top = (parseFloat(r.dataset.at)/WINDOW*RAIL1) + 'px'; });
+  (function(){ var top = 820/WINDOW*RAIL1; t1ready.style.top = top+'px'; t1ready.style.height = (RAIL1-top)+'px'; })();
+
+  var t1playing = false;
+  function t1reset(){
+    t1rows.forEach(function(r){ r.classList.remove('hit'); });
+    t1prog.style.height='0'; t1ph.style.top='0'; t1e.textContent='0';
+    t1.classList.remove('done'); t1speed.classList.remove('live'); t1punch.classList.remove('show');
+    resetEditor(t1ed);
+  }
+  function t1play(){
+    if (t1playing) return;            /* ignore clicks mid-play; button stays clickable */
+    t1playing = true;
+    t1reset();
+    t1speed.classList.add('live');
+    sweep(function(ms,pct){
+      var y = pct/100*RAIL1;
+      t1prog.style.height = y+'px'; t1ph.style.top = y+'px'; t1e.textContent = Math.round(ms);
+      t1rows.forEach(function(r){ if (ms >= parseFloat(r.dataset.at)) r.classList.add('hit'); });
+      fillEditor(t1ed, ms);
+    }, function(){
+      t1.classList.add('done'); t1speed.classList.remove('live'); t1playing = false;
+      setTimeout(function(){ t1punch.classList.add('show'); }, 500);
+    });
+  }
+  t1replay.addEventListener('click', t1play);
+
+  /* ============ 02 · THE GAP ============ */
+  var t3 = el('t3'), t3us = el('t3usfill'), t3them = el('t3themfill');
+  var t3tail = el('t3tail'), t3flag = el('t3flag'), t3e = el('t3e');
+  var t3speed = el('t3speed'), t3replay = el('t3replay');
+  var t3ed = el('t3ed'), t3punch = el('t3punch');
+  var t3marks = Array.prototype.slice.call(t3.querySelectorAll('.us .t3-node,.us .t3-nlbl'));
+
+  var t3playing = false;
+  function t3reset(){
+    t3marks.forEach(function(m){ m.classList.remove('hit'); });
+    t3us.style.width='0'; t3them.style.width='0'; t3e.textContent='0';
+    t3tail.classList.remove('show'); t3flag.classList.remove('show'); t3.classList.remove('done');
+    t3speed.classList.remove('live'); t3punch.classList.remove('show');
+    resetEditor(t3ed);
+  }
+  function t3play(){
+    if (t3playing) return;            /* ignore clicks mid-play; button stays clickable */
+    t3playing = true;
+    t3reset();
+    t3speed.classList.add('live');
+    sweep(function(ms,pct){
+      t3us.style.width = Math.min(82,pct)+'%';       /* us races to 820ms then holds */
+      t3them.style.width = (pct*0.11)+'%';           /* them crawls — ~11% done at 1 s (≈8 s total) */
+      t3e.textContent = Math.round(ms);
+      t3marks.forEach(function(m){ if (ms >= parseFloat(m.dataset.at)) m.classList.add('hit'); });
+      if (ms >= 820) t3flag.classList.add('show');
+      if (pct > 55) t3tail.classList.add('show');
+      fillEditor(t3ed, ms);
+    }, function(){
+      t3.classList.add('done'); t3speed.classList.remove('live'); t3playing = false;
+      setTimeout(function(){ t3punch.classList.add('show'); }, 500);
+    });
+  }
+  t3replay.addEventListener('click', t3play);
+
+  /* ---- autoplay each block once when it scrolls in ---- */
+  var io = new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if (!e.isIntersecting) return;
+      e.target.classList.add('in');
+      io.unobserve(e.target);
+      if (e.target.querySelector('#t1')) setTimeout(t1play, 800);
+      if (e.target.querySelector('#t3')) setTimeout(t3play, 800);
+    });
+  }, {threshold:.2});
+  document.querySelectorAll('.frame > div').forEach(function(b){ io.observe(b); });
+})();
+</script>
+</body>
+</html>
