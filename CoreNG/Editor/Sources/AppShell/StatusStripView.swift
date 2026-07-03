@@ -19,12 +19,14 @@ final class StatusStripView: NSView {
     private let langLabel = makeLabel()
     private let tierLabel = TierChipView()
     private let launchLabel = makeLabel()
+    private let versionLabel = makeLabel()
     private let bolt = NSImageView()
     private var timingSegment = NSStackView()
     private var hostChipViews: [NSView] = []
 
     // Hide order — lower value detaches first as the island narrows.
     private enum P {
+        static let version: Float = 450
         static let eol: Float = 500, enc: Float = 550, tier: Float = 600
         static let timing: Float = 650, lang: Float = 900
         static let chipBase: Float = 780   // host chips (Runner, Themes …), descending by index
@@ -69,18 +71,19 @@ final class StatusStripView: NSView {
         stack.alignment = .centerY
         stack.detachesHiddenViews = true
         stack.translatesAutoresizingMaskIntoConstraints = false
-        [posLabel, encLabel, eolLabel, langLabel, tierLabel, timingSegment].forEach {
+        [posLabel, encLabel, eolLabel, langLabel, tierLabel, timingSegment, versionLabel].forEach {
             stack.addArrangedSubview($0)
         }
         island.addSubview(stack)
 
         // Position is pinned; everything else detaches by priority as the island shrinks.
         stack.setVisibilityPriority(.mustHold, for: posLabel)
-        stack.setVisibilityPriority(.init(rawValue: P.lang),   for: langLabel)
-        stack.setVisibilityPriority(.init(rawValue: P.timing), for: timingSegment)
-        stack.setVisibilityPriority(.init(rawValue: P.tier),   for: tierLabel)
-        stack.setVisibilityPriority(.init(rawValue: P.enc),    for: encLabel)
-        stack.setVisibilityPriority(.init(rawValue: P.eol),    for: eolLabel)
+        stack.setVisibilityPriority(.init(rawValue: P.lang),    for: langLabel)
+        stack.setVisibilityPriority(.init(rawValue: P.timing),  for: timingSegment)
+        stack.setVisibilityPriority(.init(rawValue: P.tier),    for: tierLabel)
+        stack.setVisibilityPriority(.init(rawValue: P.enc),     for: encLabel)
+        stack.setVisibilityPriority(.init(rawValue: P.eol),     for: eolLabel)
+        stack.setVisibilityPriority(.init(rawValue: P.version), for: versionLabel)
 
         // The island hugs its content on the left and caps to the window width, so it looks
         // like a pill that grows/shrinks with the window and drops segments when squeezed.
@@ -101,6 +104,16 @@ final class StatusStripView: NSView {
         encLabel.stringValue = "UTF-8"
         eolLabel.stringValue = "LF"
         langLabel.stringValue = "Plain Text"
+
+        // Which exact build is running — read straight from the bundle so it can never drift
+        // from what's actually installed (no hand-maintained string to go stale). Answers
+        // "did my rebuild actually take?" without dropping to a shell.
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        versionLabel.stringValue = "v\(version)"
+        versionLabel.textColor = .tertiaryLabelColor
+        versionLabel.toolTip = "CodeDraft \(version) (build \(build))"
     }
 
     // MARK: - Updates
