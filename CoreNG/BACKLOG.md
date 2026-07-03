@@ -6,7 +6,56 @@
 
 ---
 
-## Drop-to-open in empty window
+## Session request log (2026-07-03) — everything asked, with status
+
+A full accounting of every request from the 2026-07-03 session, so nothing gets lost. ✅ =
+done and verified (build + tests + live check); 🔲 = filed below as an open backlog item;
+❌ = attempted then reverted (see note). Commit hashes are on `main`.
+
+| # | Request | Status | Note |
+|---|---------|--------|------|
+| 1 | Menu-bar status icon disappears between launches | ✅ Done | `statusItem.autosaveName` pins its slot (`5db2c5a`) |
+| 2 | Viewport text unreadable — dark text on dark background | ✅ Done | Luminance-based high-contrast text; later hardened against nil-background themes and made a pure clip-origin mapping (`1413b55`, `ddc3c58`) |
+| 3 | Selection highlight nearly invisible against theme bg | ✅ Done | Theme-derived `selectionColor`, darkens bright accents so text stays legible (`30850ed`) |
+| 4 | My builds were slow/buggy vs. the reliable `make install` script | ✅ Fixed (process) | Stopped parallel `swift build`/`swift test` invocations; always check `ps`/load before starting one — see `[[coreng-build-lock-contention]]` memory |
+| 5 | Backlog: route database files to Myd1.app / SQLAgent.app on Run | 🔲 Backlog | See "Smart Run: route database files…" below |
+| 6 | Backlog: menu-bar reorg (Format→Font elsewhere, drop unused Find menu) + Merge-All-Windows toolbar button | 🔲 Backlog | See "Menu-bar reorganization…" below |
+| 7 | Backlog: status-item menu says "TextCore" not "CodeDraft" | 🔲 Backlog | See "Status-item menu says…" below — trivial 2-line fix, not yet applied |
+| 8 | Backlog: status-item "Add to Favorites" + Favorites above History | 🔲 Backlog | See "Status-item menu: Add to Favorites…" below |
+| 9 | Explain `Policy.swift` lines 44–47 (fast-vs-rich size gate) | ✅ Answered | No code change requested |
+| 10 | Raise the fast/rich size gate to 500MB so a 221MB SQL dump opens "fully decorated" | ❌ Reverted | Broke silently: rich tier does an unbounded full-file read into one Swift `String`. A 221MB file loaded that way faulted with no error and no window ever appeared. Reverted to 50MB; documented the invariant at the `.sqlDump` call site so it isn't loosened again without also fixing the rich-tier open path (`d469ffb`) |
+| 11 | Investigate + fix huge-file viewport rendering trouble ("component looks buggy"); recode/optimize the renderer | ✅ Done | Rewrote viewport geometry as a pure function of the live clip origin (no stored anchor) — text/gutter/selection/caret/decorations/IME all read one mapping, so a frame can never mix anchors (`ddc3c58`) |
+| 12 | Selection colorization unreadable again + left/right scroll misalignment, lines cut mid-glyph | ✅ Done | Root cause was AppKit's responsive-scrolling overdraw pre-rendering tiles at a stale clip origin, plus a `queue: .main` notification that deferred a runloop late; disabled overdraw + `queue: nil` for a same-transaction repaint (`46d6763`) |
+| 13 | Explain where file size decides which editor component is used | ✅ Answered | `ProfileKit/Policy.swift:16` `resolvePolicy`, `AppShell/SurfaceRouter.swift`, wired in `EditorWindowController.swift:145-181` |
+| 14 | Add version number to the status bar | ✅ Done | Reads `CFBundleShortVersionString`/`CFBundleVersion` live from the bundle (`ab02cef`) |
+| 15 | Center the status island | ✅ Done | Was leading-edge pinned; now `centerXAnchor` with a leading floor (`025fc93`) |
+| 16 | On resize, keep version visible longer / hide "character information" (encoding, line-ending) first; Runner/Themes chips aren't useful | ✅ Done | Reordered hide-priority; removed the two chips entirely — both had no `action` closure, so they were permanently unclickable dead labels (`a19e8e7`) |
+| 17 | Dropping a file on an empty window should load into that window, not open a new one | ✅ Done | The drop handler already avoided pasting the path but unconditionally called `coordinator.open(url:)`, which always makes a new window; now reuses the current window via the existing navigator in-place-load path when it's empty and unedited (`f578a4f`) |
+| 18 | Is there a minimum window width? | ✅ Answered | `680 × 460`, hard `NSWindow.minSize` (`EditorWindowController.swift:122`) |
+| 19 | Status bar shows Ln/Col — don't care, want character count + "real" word count | ✅ Done | Character + whitespace-delimited word count, live-updated; shows "— chars, — words" for the huge-file viewport tier (never reads a multi-GB buffer whole) (`0cd4e06`) |
+| 20 | Hide the status island so I can test resizing without it | ✅ Done (temporary, reverted after) | No net change — user found no difference, moved on |
+| 21 | Add per-operation timing (open/save/etc.) to the status bar — "I already asked" | ✅ Already done | Pre-existing (`showTiming`, wired for Open/Save + a generic feature seam); was just hidden by #20, re-shown (`2134f1a`) |
+| 22 | Remove "UTF-8" from the status bar | ✅ Done | Encoding label removed entirely, not just hidden (`da0daba`) |
+
+---
+
+## Drop-to-open in empty window — ✅ DONE (`f578a4f`, 2026-07-03)
+
+When the user drags a file onto an **empty CoreNG window** (no text, no file loaded), the
+window now opens that file in place instead of spawning a new window.
+
+**What shipped, vs. the original plan below:** the drag-interception mechanism
+(`DropOpenTextView` / `onOpenFileURLs`) already existed and already avoided pasting the
+dropped path as text — the actual bug was that the handler unconditionally called
+`coordinator.open(url:)`, and `OpenCoordinator.open` has no notion of "which window was this
+dropped on," so it always built a new `EditorWindowController`. Fixed by routing the first
+dropped URL through `openFromNavigator` (the same in-place-load path used when switching
+files from the sidebar — office/archive/binary interceptors still apply) when the target
+window has no file yet and no unsaved edits. Extra files, or drops on a non-empty window,
+still open as new windows so a drop can never clobber unsaved work.
+
+<details>
+<summary>Original backlog text (for reference)</summary>
 
 When the user drags a file onto an **empty CoreNG window** (no text, no file loaded), the
 window should open that file in place — same window, no new window opened.
@@ -21,6 +70,8 @@ If the window has content, fall back to the existing "open new window" behaviour
 - `AppShell/EditorWindowController.swift` — implement `NSDraggingDestination`
   (`draggingEntered`, `performDragOperation`) on the window or its content view.
 - Check `isDirty == false && buffer.isEmpty` before deciding to replace vs. open new.
+
+</details>
 
 ---
 
@@ -109,42 +160,44 @@ and the Dock shows a blank square.
 
 ---
 
-## Per-window timing metrics in the status bar
+## Per-window timing metrics in the status bar — PARTIALLY DONE
 
-**Current problem:** the bottom status strip shows the same launch time for every open
-window — it reads the app-level clock, not the per-document open time. Opening a second
-file shows the same timestamp as the first window.
+**Original problem is fixed:** each window already tracks its own stopwatch
+(`EditorWindowController.openStart`) and shows real per-document Open/Save timings, not an
+app-level clock — confirmed live 2026-07-03 ("Opened in 80 ms" on the actual window that was
+opened, not a shared/stale value).
 
-**Target behaviour:** each window tracks its own stopwatch, and the status bar shows
-real per-document timings. The strip should surface metrics that give the user genuine
-signal about editor performance:
+**Still open — not every operation reports:**
 
-| Metric | Trigger | Display |
-|--------|---------|---------|
-| **Open** | file loaded and first render complete | `Opened in 0.34 s` |
-| **Save** | `⌘S` write-to-disk completes | `Saved in 12 ms` |
-| **Reformat** | reformat command finishes | `Reformatted in 0.8 s` |
-| **Paste / large insert** | paste of > ~500 chars | `Pasted 2 400 chars in 4 ms` |
-| **Find / replace-all** | replace-all completes | `Replaced 47 occurrences in 6 ms` |
-| **Extraction** | archive or office extraction done | `Extracted in 1.2 s` |
+| Metric | Trigger | Display | Status |
+|--------|---------|---------|--------|
+| **Open** | file loaded and first render complete | `Opened in 0.34 s` | ✅ Done (`EditorWindowController.swift:629`) |
+| **Save** | `⌘S` write-to-disk completes | `Saved in 12 ms` | ✅ Done (`EditorWindowController.swift:859`) |
+| **Reformat** | reformat command finishes | `Reformatted in 0.8 s` | ✅ Done (`ReformatFeature.swift:153`, via the `ctx.surfaces.reportTiming` seam) |
+| **Paste / large insert** | paste of > ~500 chars | `Pasted 2 400 chars in 4 ms` | 🔲 Not wired |
+| **Find / replace-all** | replace-all completes | `Replaced 47 occurrences in 6 ms` | 🔲 Not wired |
+| **Extraction** | archive or office extraction done | `Extracted in 1.2 s` | 🔲 Not wired |
 
-**Display rules:**
-- Only the most recent metric is shown; it fades out after **4 s** (spring fade, 0.3 s).
-- Tapping the metric area opens a lightweight **Timing log** popover listing the last
-  ~20 ops for the current document (op name, duration, timestamp).
-- Metrics that take < 5 ms are suppressed (noise).
-- All measurements use `clock_gettime(CLOCK_MONOTONIC_RAW)` or `CFAbsoluteTimeGetCurrent`
-  — wall-clock milliseconds, not CPU time.
+The `reportTiming` seam (`ctx.surfaces.reportTiming?(label, duration)`) already exists and is
+proven working (Reformat uses it) — the remaining rows are just a matter of each feature
+calling it at the end of its operation, same one-liner as Reformat's.
 
-**Where to wire:**
-- `HostKit/Surfaces.swift` — add `reportTiming(label: String, duration: TimeInterval)` to
-  `WindowSurfaces`; AppShell fills it by forwarding to the `StatusStripView`.
-- `AppShell/StatusStripView.swift` — add a `timingLabel` slot to the right side of the
-  strip; animate in/out via `NSAnimationContext` or SwiftUI `.transition(.opacity)`.
-- Each feature calls `ctx.surfaces.reportTiming?("Save", duration)` at the end of its
-  timed operation — zero extra threading required.
-- **Open time** is special: start the clock in `OpenCoordinator.open(url:)` before routing,
-  stop it in `EditorWindowController` after `surface.focus()` returns.
+**Display rules — all done except the popover:**
+- ✅ Only the most recent metric is shown; it fades out after **4 s** (`StatusStripView.showTiming`).
+- ✅ Metrics that take < 5 ms are suppressed (noise) — `guard ms >= 5`.
+- ✅ All measurements use `CFAbsoluteTimeGetCurrent` (wall-clock, not CPU time).
+- 🔲 **Not built:** tapping the metric area to open a **Timing log** popover listing the last
+  ~20 ops for the current document (op name, duration, timestamp). Would need a small ring
+  buffer of recent `(label, duration, Date)` per window plus a popover view.
+
+**Still to wire (only the 3 unwired ops from the table above):**
+- Paste feature — call `ctx.surfaces.reportTiming?("Pasted N chars", duration)` after a
+  paste of > ~500 chars.
+- Find/replace-all — call it with the occurrence count in the label after replace-all completes.
+- Extraction feature — call it after archive/office extraction finishes.
+- (The seam itself, `HostKit/Surfaces.swift`'s `reportTiming`, and its `StatusStripView`
+  wiring are done — just add the call site in each of these three features, same as
+  `ReformatFeature.swift:153`.)
 
 ---
 
