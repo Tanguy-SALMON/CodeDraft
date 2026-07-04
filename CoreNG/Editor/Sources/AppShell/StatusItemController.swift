@@ -157,27 +157,26 @@ private extension StatusItemController {
     /// automatically on dark/light menu bars. Coordinates match `PRP/assets/StatusBarLogo.svg`
     /// (viewBox 160 235 975 680).
     static func makeMenuBarIcon() -> NSImage {
-        let pt: CGFloat = 18
-        let image = NSImage(size: NSSize(width: pt, height: pt))
+        // SVG viewBox: origin (160, 235), size 975 × 680, y-axis points DOWN.
+        // NSView: y-axis points UP. The mark is wider than tall, so scale by HEIGHT (fill the
+        // bar's vertical space) and let the image be as wide as the mark needs — a taller read
+        // than a square canvas, which would leave the mark short.
+        let srcX: CGFloat = 160, srcY: CGFloat = 235
+        let srcW: CGFloat = 975, srcH: CGFloat = 680
+        let barH: CGFloat = 18            // menu-bar icon height
+        let vpad: CGFloat = 2.0           // vertical breathing room (top & bottom)
+        let hpad: CGFloat = 1.0           // horizontal breathing room (each side)
+        let scale = (barH - 2 * vpad) / srcH
+        let imageW = srcW * scale + 2 * hpad
+
+        let image = NSImage(size: NSSize(width: imageW, height: barH))
         image.lockFocus()
         defer { image.unlockFocus() }
 
-        // --- coordinate transform: SVG → NSView ---
-        // SVG viewBox: origin (160, 235), size 975 × 680, y-axis points DOWN.
-        // NSView: y-axis points UP. We scale to fit with 1.5 pt padding each side.
-        let srcX: CGFloat = 160, srcY: CGFloat = 235
-        let srcW: CGFloat = 975, srcH: CGFloat = 680
-        let pad: CGFloat = 0.5   // tighter padding → the mark fills more of the menu-bar slot
-        let avail = pt - 2 * pad
-        let scale = min(avail / srcW, avail / srcH)
-        let rendW = srcW * scale, rendH = srcH * scale
-        let offX = pad + (avail - rendW) / 2
-        let offY = pad + (avail - rendH) / 2
-
-        // Convert an SVG point to its NSView equivalent.
+        // Convert an SVG point to its NSView equivalent (hpad left, vpad bottom).
         func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
-            NSPoint(x: (x - srcX) * scale + offX,
-                    y: pt - (y - srcY) * scale - offY)
+            NSPoint(x: (x - srcX) * scale + hpad,
+                    y: barH - (y - srcY) * scale - vpad)
         }
 
         NSColor.black.setFill()

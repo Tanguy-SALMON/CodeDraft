@@ -76,6 +76,7 @@ enum MainMenuBuilder {
 
     /// The in-editor find UI covers everything this menu used to expose, so it no longer earns
     /// a visible top-level slot — but ⌘F/⌘G/⇧⌘G/⌘E/⌥⌘F must keep working. `isHidden` +
+
     /// `allowsKeyEquivalentWhenHidden` (macOS 14+) keeps every key equivalent live without
     /// showing the menu, instead of re-registering each shortcut through a separate mechanism.
     private static func findMenu() -> NSMenuItem {
