@@ -589,3 +589,54 @@ runners, etc.).
 
 **Difficulty:** unscored — this is a new subsystem (protocol server, tool schema design,
 process/transport lifecycle), not a contained fix; needs its own design pass before scoring.
+
+---
+
+## Duplicate-line shortcut
+
+Requested 2026-07-04: a keyboard shortcut to duplicate the current line (or, with a selection,
+the selected lines) — e.g. ⇧⌘D or ⌘⌥↓ (VS Code convention), inserting a copy directly below
+without needing to select-copy-paste manually.
+
+**Overlaps with existing backlog:** this is one line item out of the bundled "Line ops" entry
+already listed under [v1 → v2 parity backlog](#edit-menu-commands-to-port-lowmed-priority)
+("delete / duplicate / move up-down / join / sort / trim trailing whitespace"). Filed here as
+its own entry since it's the single most commonly reached-for line op, worth doing standalone
+rather than waiting on the whole bundle.
+
+**Where to wire:** `AppShell/CodeEditorView.swift`'s `DropOpenTextView` — same place ⌘D
+(multi-caret add-next-occurrence) and Esc (collapse) were just added, so this is a natural
+neighbor. Needs a distinct shortcut from plain ⌘D (already taken by multi-caret "add next
+occurrence" — do not collide; VS Code's own ⇧⌘D / ⌘⌥↓ convention avoids this since plain ⌘D
+there means something else too).
+
+**Status:** not started.
+
+**Difficulty:** 1/5 — read the current line's (or selection's multi-line) full range via
+`NSString.lineRange(for:)`, insert a copy of that text + newline directly after it, move the
+caret/selection to the new copy, one `shouldChangeText`/`didChangeText` pair so it's one undo.
+
+---
+
+## Remove the startup "Recover unsaved changes?" modal
+
+Requested 2026-07-04: on launch, a modal alert sometimes asks to recover unsaved documents
+from a previous session. Every opened file is already tracked in history/recents, so this
+modal is redundant — remove it and the code behind it.
+
+**Exact code to remove:**
+- `AppShell/AppDelegate.swift:93` — the `checkAutosaveRecovery()` call site in `applicationDidFinishLaunching` (or equivalent init path).
+- `AppShell/AppDelegate.swift:555-563` — `checkAutosaveRecovery()`: scans `AutosaveStore.directory` for stale `.autosave` files.
+- `AppShell/AppDelegate.swift:565-576` — `offerRecovery(_:)`: builds and runs the `NSAlert` ("Recover unsaved changes?" / "Recover" / "Discard"), opening or deleting the stale files depending on the button pressed.
+
+**Care needed before deleting outright:** confirm nothing else still writes/relies on
+`AutosaveStore`'s `.autosave` files once this modal's read/cleanup path is gone — if the
+autosave-writing side (separate from this recovery-modal code) is still active elsewhere,
+stale `.autosave` files would just silently accumulate in `AutosaveStore.directory` forever
+with nothing to ever clear them. Worth checking whether the underlying autosave-write
+mechanism should also be reconsidered, or just left as an unread safety net.
+
+**Status:** not started.
+
+**Difficulty:** 1/5 for the modal removal itself (delete ~20 lines + the call site); re-check
+the autosave-write side before calling it fully done, per the note above.
