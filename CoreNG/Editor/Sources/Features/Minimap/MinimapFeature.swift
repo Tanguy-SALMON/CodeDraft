@@ -323,7 +323,15 @@ final class MinimapController {
             model.bgG = bg.g + (target - bg.g) * f
             model.bgB = bg.b + (target - bg.b) * f
         } else {
-            model.bgR = 0.12; model.bgG = 0.12; model.bgB = 0.14
+            // `Theme.defaultLight`/`.defaultDark` (used for the plain System/Light/Dark
+            // appearance modes, as opposed to the 12 curated always-dark ThemeStore variants)
+            // don't set an explicit `background` — same as `EditorWindowController
+            // .applyThemeBackground`'s fallback, resolve the real system color instead of a
+            // hardcoded dark gray, or the minimap stayed dark even in Light appearance.
+            let sys = NSColor.textBackgroundColor.usingColorSpace(.deviceRGB)
+            model.bgR = Double(sys?.redComponent ?? 0.12)
+            model.bgG = Double(sys?.greenComponent ?? 0.12)
+            model.bgB = Double(sys?.blueComponent ?? 0.14)
         }
     }
 }
