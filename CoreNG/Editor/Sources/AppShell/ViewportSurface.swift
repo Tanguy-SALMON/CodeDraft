@@ -24,8 +24,7 @@ final class ViewportSurface: EditingSurface {
         didSet { lec.onTextChange = onTextChange }
     }
 
-    init(buffer: DocumentBuffer, policy: Policy, language: Language?, dark: Bool) {
-        let theme: Theme = dark ? .defaultDark : .defaultLight
+    init(buffer: DocumentBuffer, policy: Policy, language: Language?, theme: Theme) {
         let rv = DocumentRenderView(buffer: buffer, theme: theme)
         let sess = EditSession(buffer: buffer)
         let ctrl = LiveEditController(editor: sess, render: rv, buffer: buffer)
@@ -78,9 +77,8 @@ final class ViewportSurface: EditingSurface {
         NotificationCenter.default.post(name: .editorFontChanged, object: nil)
     }
 
-    func setSyntax(language: Language?, dark: Bool) {
-        self.theme = dark ? .defaultDark : .defaultLight
-        render.applyTheme(self.theme)
+    func setSyntax(language: Language?, theme: Theme) {
+        applyTheme(theme)
     }
 
     /// Adopt the full active theme (background + default text colour) so the huge-file tier

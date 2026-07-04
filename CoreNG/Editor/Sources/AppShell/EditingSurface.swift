@@ -6,7 +6,7 @@ import ProfileKit
 @MainActor public protocol EditingSurface: AnyObject {
     var kind: SurfaceKind { get }
     var view: NSView { get }
-    func setSyntax(language: Language?, dark: Bool)
+    func setSyntax(language: Language?, theme: Theme)
     func setCaretColor(_ color: NSColor)
     var selection: (line: Int, column: Int) { get }
     var onSelectionChange: ((Int, Int) -> Void)? { get set }

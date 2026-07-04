@@ -175,7 +175,7 @@ final class CodeEditorView: NSView {
     var onDropFiles: (([URL]) -> Void)?
 
     private var language: Language?
-    private var isDark: Bool = false
+    private var theme: Theme = .defaultDark
     private var highlightDebounce: Task<Void, Never>?
 
     var string: String {
@@ -363,9 +363,9 @@ final class CodeEditorView: NSView {
         scheduleHighlight()
     }
 
-    func setSyntax(language: Language?, dark: Bool) {
+    func setSyntax(language: Language?, theme: Theme) {
         self.language = language
-        self.isDark = dark
+        self.theme = theme
         applyHighlight()
     }
 
@@ -392,7 +392,6 @@ final class CodeEditorView: NSView {
         let str = textView.string
         let bytes = Array(str.utf8)
         let spans = makeHighlighter(for: lang).tokenize(bytes)
-        let theme: Theme = isDark ? .defaultDark : .defaultLight
         let fullRange = NSRange(location: 0, length: storage.length)
 
         storage.beginEditing()

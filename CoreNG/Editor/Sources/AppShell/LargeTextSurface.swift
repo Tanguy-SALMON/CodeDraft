@@ -47,7 +47,7 @@ import RenderKit
     var liveText: String? { nil }
 
     /// No syntax highlighting in the huge tier — single foreground color.
-    func setSyntax(language: Language?, dark: Bool) {}
+    func setSyntax(language: Language?, theme: Theme) {}
 
     func setCaretColor(_ color: NSColor) { textView.setCaretColor(color) }
 

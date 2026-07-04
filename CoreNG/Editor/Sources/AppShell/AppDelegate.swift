@@ -305,21 +305,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenuBuilder.build(delegate: self)
     }
 
-    private func applyAppearance(_ mode: String) {
+    private func applyAppearance(_ mode: String, applyTheme: Bool = true) {
         UserDefaults.standard.set(mode, forKey: kAppearancePref)
         switch mode {
         case "light":
             NSApp.appearance = NSAppearance(named: .aqua)
-            appContext.theme.set(.defaultLight)
+            if applyTheme { appContext.theme.set(.defaultLight) }
         case "dark":
             NSApp.appearance = NSAppearance(named: .darkAqua)
-            appContext.theme.set(.defaultDark)
+            if applyTheme { appContext.theme.set(.defaultDark) }
         default:
             NSApp.appearance = nil
-            // Derive theme from the effective appearance after resetting.
-            let isDark = NSApp.effectiveAppearance.name == .darkAqua
-                || NSApp.effectiveAppearance.name == .vibrantDark
-            appContext.theme.set(isDark ? .defaultDark : .defaultLight)
+            if applyTheme {
+                // Derive theme from the effective appearance after resetting.
+                let isDark = NSApp.effectiveAppearance.name == .darkAqua
+                    || NSApp.effectiveAppearance.name == .vibrantDark
+                appContext.theme.set(isDark ? .defaultDark : .defaultLight)
+            }
         }
         // Update checkmarks.
         NSApp.mainMenu = MainMenuBuilder.build(delegate: self)
@@ -341,7 +343,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func restoreAppearance() {
         let mode = UserDefaults.standard.string(forKey: kAppearancePref) ?? "system"
-        applyAppearance(mode)
+        // A saved theme.current.name means ThemesFeature.registerApp (run just before this,
+        // in FeatureBootstrap.registerAll) already restored a specific custom variant — don't
+        // let this separate light/dark-only preference immediately stomp it back to the plain
+        // built-in theme. Still sync NSApp.appearance + menu checkmarks either way.
+        let hasCustomTheme = UserDefaults.standard.string(forKey: "theme.current.name") != nil
+        applyAppearance(mode, applyTheme: !hasCustomTheme)
     }
 
     private func runSelfTest() {

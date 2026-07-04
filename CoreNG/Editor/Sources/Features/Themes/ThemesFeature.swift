@@ -15,7 +15,6 @@ import HighlightKit
 public final class ThemesFeature: AppFeature {
 
     private let store: ThemeStore
-    private var currentIndex: Int = 0
 
     public init(store: ThemeStore = .shared) {
         self.store = store
@@ -32,28 +31,30 @@ public final class ThemesFeature: AppFeature {
                 title: variant.name,
                 subtitle: "Apply immersive dark theme",
                 symbolName: "paintbrush.fill",
-                run: { [weak self] in
+                run: {
                     app.theme.set(variant.theme)
-                    self?.currentIndex = index
                     UserDefaults.standard.set(variant.name, forKey: "theme.current.name")
                 }
             )
         }
 
-        // Cycle command — steps through variants in order, wrapping around
+        // Cycle command — steps through variants in order, wrapping around. Reads the
+        // current variant name fresh from UserDefaults on every invocation (rather than a
+        // cached index) so it can't drift out of sync with a theme picked from the menu
+        // (AppDelegate.applyTheme) or anywhere else that writes "theme.current.name".
         let cycleCommand = Command(
             id: "theme.cycle",
             title: "Cycle Theme",
             subtitle: "Switch to the next immersive dark theme",
             symbolName: "arrow.2.circlepath",
-            run: { [weak self] in
-                guard let self else { return }
-                let variants = self.store.variants
+            run: { [store] in
+                let variants = store.variants
                 guard !variants.isEmpty else { return }
-                self.currentIndex = (self.currentIndex + 1) % variants.count
-                let v = variants[self.currentIndex]
-                app.theme.set(v.theme)
-                UserDefaults.standard.set(v.name, forKey: "theme.current.name")
+                let current = UserDefaults.standard.string(forKey: "theme.current.name") ?? ""
+                let idx = variants.firstIndex(where: { $0.name == current }) ?? -1
+                let next = variants[(idx + 1) % variants.count]
+                app.theme.set(next.theme)
+                UserDefaults.standard.set(next.name, forKey: "theme.current.name")
             }
         )
 
@@ -65,7 +66,7 @@ public final class ThemesFeature: AppFeature {
         let restored = savedName.flatMap { store.variant(named: $0) }
         if let variant = restored ?? store.variants.first {
             app.theme.set(variant.theme)
-            currentIndex = store.variants.firstIndex { $0.name == variant.name } ?? 0
+            UserDefaults.standard.set(variant.name, forKey: "theme.current.name")
         }
     }
 

@@ -11,10 +11,10 @@ final class RichTextSurface: EditingSurface {
     var onSelectionChange: ((Int, Int) -> Void)?
     var onTextChange: (() -> Void)?
 
-    init(text: String, language: Language?, dark: Bool) {
+    init(text: String, language: Language?, theme: Theme) {
         editor = CodeEditorView()
         editor.string = text
-        editor.setSyntax(language: language, dark: dark)
+        editor.setSyntax(language: language, theme: theme)
         editor.onSelectionChanged = { [weak self] line, col, _ in
             self?.onSelectionChange?(line, col)
         }
@@ -23,7 +23,7 @@ final class RichTextSurface: EditingSurface {
 
     var view: NSView { editor }
 
-    func setSyntax(language: Language?, dark: Bool) { editor.setSyntax(language: language, dark: dark) }
+    func setSyntax(language: Language?, theme: Theme) { editor.setSyntax(language: language, theme: theme) }
     func setCaretColor(_ color: NSColor) { editor.setCaretColor(color) }
 
     var selection: (line: Int, column: Int) { (1, 1) }

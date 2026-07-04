@@ -186,11 +186,14 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
                 let appearance = window?.effectiveAppearance
                 let appCtx = coordinator?.appContext
+                let currentTheme: Theme
                 let isDark: Bool
                 if let tp = appCtx?.theme {
-                    isDark = tp.current == .defaultDark
+                    currentTheme = tp.current
+                    isDark = currentTheme == .defaultDark
                 } else {
                     isDark = appearance?.name == NSAppearance.Name.darkAqua
+                    currentTheme = isDark ? .defaultDark : .defaultLight
                 }
 
                 let surfKind = SurfaceRouter.kind(for: pol)
@@ -206,7 +209,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                         lang = Language.forShebang(String(firstLine))
                         currentLanguage = lang
                     }
-                    builtSurface = RichTextSurface(text: text, language: lang, dark: isDark)
+                    builtSurface = RichTextSurface(text: text, language: lang, theme: currentTheme)
                     lap("rich surface built (\(text.count) chars)")
                 } else if surfKind == .hugeText {
                     // Clean-room large-file tier: never reads 0..<byteLength — LargeTextView
@@ -215,7 +218,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     lap("large-text surface built")
                 } else {
                     // Viewport branch: never reads 0..<byteLength
-                    builtSurface = ViewportSurface(buffer: r.buffer, policy: pol, language: lang, dark: isDark)
+                    builtSurface = ViewportSurface(buffer: r.buffer, policy: pol, language: lang, theme: currentTheme)
                     lap("viewport surface built")
                 }
 
@@ -240,9 +243,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
         // Fallback to rich surface with empty text if no URL or open failed
         if builtSurface == nil {
-            let appearance = window?.effectiveAppearance
-            let isDark = appearance?.name == NSAppearance.Name.darkAqua
-            builtSurface = RichTextSurface(text: "", language: lang, dark: isDark)
+            let currentTheme = coordinator?.appContext?.theme.current
+                ?? (window?.effectiveAppearance.name == NSAppearance.Name.darkAqua ? .defaultDark : .defaultLight)
+            builtSurface = RichTextSurface(text: "", language: lang, theme: currentTheme)
         }
 
         lap("before buildUI")
@@ -463,8 +466,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                         // Re-tint the folder-navigator icons live.
                         self.navigatorVC?.applyTheme(newTheme)
 
-                        let dark = newTheme == .defaultDark
-                        sf.setSyntax(language: self.currentLanguage, dark: dark)
+                        sf.setSyntax(language: self.currentLanguage, theme: newTheme)
                         // Live-retint the viewport tier to the new theme (background + colours).
                         (sf as? ViewportSurface)?.applyTheme(newTheme)
                         (sf as? LargeTextSurface)?.applyTheme(newTheme)
@@ -1291,8 +1293,8 @@ extension EditorWindowController: ScratchRunProviding {
         // Best-effort syntax highlighting for languages the highlight engine knows.
         if let languageName, let lang = Language.all.first(where: { $0.name == languageName }) {
             currentLanguage = lang
-            let dark = coordinator?.appContext?.theme.current == .defaultDark
-            surface?.setSyntax(language: lang, dark: dark)
+            let currentTheme = coordinator?.appContext?.theme.current ?? .defaultDark
+            surface?.setSyntax(language: lang, theme: currentTheme)
         }
     }
 }
