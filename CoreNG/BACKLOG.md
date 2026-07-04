@@ -372,6 +372,36 @@ spot the shebang fallback already sits, reusing tested code.
 
 ---
 
+## Status island: background overflows its own rounded corners + overlaps the horizontal scrollbar
+
+Two visual bugs in the bottom status "îlot" (`AppShell/StatusStripView.swift`), reported
+2026-07-04 with a screenshot:
+
+**1. Square corners bleeding past the rounded silhouette.** The island's border/shadow are
+visibly rounded, but its translucent background fill shows square corners poking out past
+the rounded edge. Likely cause: `island.layer?.cornerRadius = 13` is set (`StatusStripView.swift:47`)
+but `island.layer?.masksToBounds` is never set to `true` — an `NSVisualEffectView`'s own
+material/vibrancy content isn't clipped by `cornerRadius` alone without `masksToBounds`
+(or an explicit mask), so the backing fill overflows the rounded rect while the border
+stroke (drawn separately) correctly follows it.
+
+**2. Island overlaps the horizontal scrollbar on wide/long-line documents.** When a document
+is wide enough to show a horizontal scroller (e.g. a long unwrapped SQL/log line), the
+scrollbar and the status island's floating overlay occupy the same bottom strip and draw on
+top of each other. The island is mounted as a plain overlay subview pinned to
+leading/trailing/bottom of `centerContainer` with no bottom inset reserved for a horizontal
+scroller (`EditorWindowController.swift`, the `strip` overlay-constraint block added when the
+minimap-background gap was fixed, see `ffc6741`) — needs either a bottom margin that grows
+when a horizontal scroller is visible, or the scroller inset to stop short of the island.
+
+**Status:** not started, reported 2026-07-04.
+
+**Difficulty:** 2/5 for #1 (single missing `masksToBounds = true`, low risk) — 3/5 for #2
+(needs to detect horizontal-scroller visibility live and adjust either the island's bottom
+inset or the scroller's frame accordingly, across both the rich and viewport tiers).
+
+---
+
 ## (Deferred) Viewport-mode text render quality
 
 The `ViewportSurface` (RenderKit's `DocumentRenderView`) uses CoreText for line layout but
