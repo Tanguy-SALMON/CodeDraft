@@ -66,11 +66,21 @@ the shipping default and that short list is cleared.
 
 ### 🟠 Editing conveniences to port (backlog — none are showstoppers)
 
-- **Edit-menu commands** not yet in v2: **Commenting** (toggle/block), **Line ops**
-  (delete/duplicate/move/join/sort/trim), **Indentation** (shift, tabs↔spaces, tab width),
-  **Surround selection**, **Go to Line**, **completion**, **snippets**.
-- **Encoding policy** — implement the fixed UTF-8/LF normalize-on-open/save behavior above.
-- **Syntax depth** — widen the `Language.swift` table + add keyword sets where it matters.
+Status as of 2026-07-04 (see **Session log** below for detail):
+
+- **Commenting** (toggle) — ✅ ported (`Features/Commenting/CommentingFeature.swift`, ⌘/).
+- **Line ops** (move/dup/delete/join/sort/trim) — ✅ ported (`Features/LineOps/LineOpsFeature.swift`).
+- **Snippets** — ✅ ported, scope corrected: v1 has a full user-defined library + placeholder
+  tokens + multi-cursor expansion, not a single fixed string (`Features/Snippets/`).
+- **Surround selection** — ✅ ported (`Features/SurroundSelection/SurroundSelectionFeature.swift`).
+- **Go to Line** — ✅ ported (`Features/GoToLine/GoToLineFeature.swift`, ⌥⌘L).
+- **Indentation** — already done, not a gap (see Owner decisions above).
+- **Code completion** — correction: **doesn't exist in v1 either.** Nothing to port; removed
+  from scope entirely.
+- **Encoding policy** — correction: already built in v2, not a TODO (`FileKit/LineEnding.swift`,
+  8 encodings, 3 line-endings, auto-detect + normalize-to-LF on open).
+- **Syntax depth** — correction: v2 already exceeds v1 (79 languages / 306 extensions / 12
+  lexers / 15 keyword sets vs. v1's handful of `.cotsyntax` bundles found in test fixtures).
 
 ### 🟡 Partials to finish (already in v2, below parity)
 
@@ -86,8 +96,11 @@ the shipping default and that short list is cleared.
 
 ### ⚪ Deliberately-cut / decide-per-item (likely just delete with v1)
 
-- Plugin system (JSON-RPC), Touch Bar, global hotkey + hot-corner, Character Inspector,
-  last-cursor-restore / document history, folder-wide find. Confirm none are wanted, then drop.
+- Plugin system (JSON-RPC, ~1,832 LOC), Touch Bar (~415 LOC), global hotkey + hot-corner
+  (~185 LOC), Character Inspector (~306 LOC), last-cursor-restore / document history
+  (~250 LOC), folder-wide find (~738 LOC). All confirmed present in v1, absent from v2
+  (~3,700 LOC total). Sign-off tracked one line each in the task backlog (#14–19) —
+  awaiting explicit per-item confirmation, not yet dropped.
 
 ### 🟡 Present in v2 but partial (works, not at v1 parity)
 
@@ -96,8 +109,15 @@ the shipping default and that short list is cleared.
   in-selection scope, minimap match markers, themed capsule UI, status-island metrics. Not
   gated on `DecorationStore` — its own independent seam. Remaining gap vs. v1: no ⌘G-history
   dropdown.
-- **Change markers** (PRP 28) — built + registered but decorations **don't reach the view**
-  (unwired `DecorationStore` keystone — the one real remaining blocker in this section).
+- **Change markers** (PRP 28) — built + registered but decorations **don't reach the view**.
+  Correction (2026-07-04, verified live): worse than "unwired" — `DecorationStore` is defined
+  (`HostKit/Decoration.swift:35`) and used by `ChangeMarkersFeature.swift:108-129`, but
+  `_decorationSource` is **never assigned anywhere** in the codebase (checked in
+  `DocumentView.swift:480-486`, permanently `nil`); `DecorationAdapter` even carries a comment
+  admitting it's a no-op placeholder (`EditorWindowController.swift:1347`); the drawing code
+  exists (`RenderKit/DecorationDraw.swift:19-84`) but has nothing feeding it. This is a real
+  **build task** (wire the source), not a connection fix — size it accordingly. The one
+  genuine remaining blocker in this section.
 - **Minimap** — far more done than a one-liner suggests (verified 2026-07-04 against
   `Features/Minimap/MinimapFeature.swift` + full git history, no unmerged work hiding
   elsewhere): faithful port of colored line blocks + viewport indicator + click/drag (P14),
@@ -148,3 +168,33 @@ the shipping default and that short list is cleared.
 - **Syntax definitions / grammars** — verify v2's HighlightKit coverage matches before
   dropping v1's `Packages/Syntax` bundles.
 - **Assets** — app icon source, themes, and any bespoke resources not already in CoreNG.
+
+---
+
+## Session log — 2026-07-04
+
+- **Merged `feat/11-find-replace` → `main`** (fast-forward, no conflicts; `main` was a strict
+  subset of the branch — 38 commits behind, not diverged). Landed: full Find/Replace (P11,
+  all phases), multi-cursor fixes (⌘D/⌘⇧L/⌘-click actually working, secondary-caret
+  rendering), Markdown read mode (P30/P33), minimap match markers + dark-mode fixes, a crash
+  fix (NLEmbedding concurrent access), and UI polish. **This branch was never scratch — always
+  merge, never delete a branch like this without diffing it against `main` first.**
+- **New work branch:** `feat/2026-07-04-day` (off `main`, post-merge), per the daily-flow
+  convention (see `feat/2026-06-19-day` precedent).
+- **Dispatched 5 parallel Sonnet worktree agents** to port the editing-convenience backlog
+  (Commenting, Line ops, Surround selection, Go to Line, Snippets) straight from v1's
+  `EditorTextView+*.swift` categories. All 5 built clean (`swift build`, zero errors) and
+  committed on their own disconnected worktree branches (not pushed/merged):
+  - `worktree-agent-a30e4a8fa8f4702c0` — Commenting (`2324d8e`)
+  - `worktree-agent-a0fe2389d17a89ce6` — Snippets (`3b3b6bf`)
+  - `worktree-agent-aa0fdcca771d775e4` — Line ops (`d72b7de`)
+  - `worktree-agent-af6e84d05e6b5b82a` — Go to Line (`9511cb0`)
+  - `worktree-agent-ab94b6dff2341f8c1` — Surround selection (`e8d9271`)
+- **Reconciliation gotcha:** every worktree agent's branch forked from a stale pre-CoreNG root
+  commit (unrelated history to `main`), so none of these can be plain-merged — each required
+  `rsync`-ing `CoreNG/` in just to build, and reconciling means extracting new files with
+  `git show <branch>:<path>` and hand-splicing the small shared-file additions (never a whole
+  merge). Two of the five (Go to Line, Surround Selection) additionally needed seams that only
+  existed on the not-yet-merged `feat/11-find-replace` — now resolved by the merge above.
+- **Integration in progress** onto `feat/2026-07-04-day` (single reconciliation pass, build-
+  gated) at the time of this entry — update this section once it lands.
