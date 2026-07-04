@@ -94,6 +94,8 @@ final class FindBarController {
         self.model.onQueryChanged = { [weak self] in self?.startSearch() }
         self.model.onReplaceAll = { [weak self] in await self?.replaceAll() }
         self.model.onDismiss = { [weak self] in self?.hide() }
+        self.model.onNext = { [weak self] in self?.step(forward: true) }
+        self.model.onPrev = { [weak self] in self?.step(forward: false) }
     }
 
     func show() {
@@ -170,6 +172,24 @@ final class FindBarController {
         activeMatchIDs = []
     }
 
+    /// Move to the next/previous match: advance the shared cursor, then select+scroll to it and
+    /// re-paint highlights with the current match emphasised.
+    private func step(forward: Bool) {
+        guard model.matchCount > 0 else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let sel = forward ? await ctx.search.next() : await ctx.search.previous()
+            guard let sel else { return }
+            let idx = await ctx.search.currentIndex()
+            let ranges = await ctx.search.allMatchRanges()
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.ctx.surfaces.scrollToByteRange?(sel.range)
+                self.ctx.surfaces.setSearchHighlights?(ranges, idx)
+            }
+        }
+    }
+
     private func replaceAll() async {
         guard !model.query.isEmpty else { return }
         let q = buildQuery()
@@ -220,6 +240,8 @@ final class FindBarModel: ObservableObject {
     var onQueryChanged: (() -> Void)?
     var onReplaceAll: (() async -> Void)?
     var onDismiss: (() -> Void)?
+    var onNext: (() -> Void)?
+    var onPrev: (() -> Void)?
 }
 
 // MARK: - FindBarView
@@ -244,6 +266,7 @@ struct FindBarView: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .accessibilityLabel("Find")
+                .onSubmit { model.onNext?() }
 
                 if model.matchCount > 0 {
                     Text("\(model.matchCount) match\(model.matchCount == 1 ? "" : "es")")
@@ -252,6 +275,18 @@ struct FindBarView: View {
                         .monospacedDigit()
                         .accessibilityLabel("\(model.matchCount) matches found")
                 }
+
+                Button(action: { model.onPrev?() }) {
+                    Image(systemName: "chevron.up").imageScale(.small)
+                }
+                .buttonStyle(.plain).disabled(model.matchCount == 0)
+                .accessibilityLabel("Previous Match").help("Previous Match (⇧⏎)")
+
+                Button(action: { model.onNext?() }) {
+                    Image(systemName: "chevron.down").imageScale(.small)
+                }
+                .buttonStyle(.plain).disabled(model.matchCount == 0)
+                .accessibilityLabel("Next Match").help("Next Match (⏎)")
 
                 Divider().frame(height: 16)
 
@@ -340,5 +375,7 @@ final class FindBarModel: ObservableObject {
     var onQueryChanged: (() -> Void)?
     var onReplaceAll: (() async -> Void)?
     var onDismiss: (() -> Void)?
+    var onNext: (() -> Void)?
+    var onPrev: (() -> Void)?
 }
 #endif

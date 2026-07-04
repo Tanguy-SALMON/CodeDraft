@@ -67,6 +67,8 @@ public final class WindowSurfaces {
     // (NSTextView temporary attributes). `clearSearchHighlights` removes them.
     public var setSearchHighlights: ((_ byteRanges: [Range<Int>], _ current: Int?) -> Void)?
     public var clearSearchHighlights: (() -> Void)?
+    // Select + scroll the rich editor to a match byte-range and flash a find indicator.
+    public var scrollToByteRange: ((_ byteRange: Range<Int>) -> Void)?
 
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.

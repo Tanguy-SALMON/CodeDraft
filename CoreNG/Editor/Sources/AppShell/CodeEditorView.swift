@@ -541,6 +541,27 @@ final class CodeEditorView: NSView {
         }
         searchHighlightRanges = []
     }
+
+    /// Select and scroll to a match given its byte range, and flash the native find indicator.
+    func selectAndScroll(toByteRange byteRange: Range<Int>) {
+        guard let storage = textView.textStorage else { return }
+        let str = textView.string
+        var scalars = str.unicodeScalars.makeIterator()
+        var currentScalar = scalars.next()
+        var byteCursor = 0, utf16Cursor = 0
+        func u16(_ target: Int) -> Int {
+            while byteCursor < target, let s = currentScalar {
+                byteCursor += UTF8.width(s); utf16Cursor += UTF16.width(s); currentScalar = scalars.next()
+            }
+            return utf16Cursor
+        }
+        let lo = u16(byteRange.lowerBound), hi = u16(byteRange.upperBound)
+        let nr = NSRange(location: lo, length: hi - lo)
+        guard nr.location >= 0, nr.upperBound <= storage.length else { return }
+        textView.setSelectedRange(nr)
+        textView.scrollRangeToVisible(nr)
+        textView.showFindIndicator(for: nr)
+    }
 }
 
 // MARK: — NSTextViewDelegate

@@ -87,6 +87,9 @@ public actor SearchSession: MatchProvider {
         await cursor.allMatches().map(\.range)
     }
 
+    /// Index of the current match in `allMatchRanges()` order (nil before the first next/prev).
+    public func currentIndex() async -> Int? { await cursor.currentIndex }
+
     public func currentMatch() async -> Match? {
         let idx = await cursor.currentIndex
         let all = await cursor.allMatches()
