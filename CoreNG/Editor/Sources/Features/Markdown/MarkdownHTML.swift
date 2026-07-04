@@ -11,6 +11,34 @@ import HighlightKit
 
 enum MarkdownHTML {
 
+    // MARK: Font setup
+
+    /// Reading typography, cycled by the secret ⇧⌘F shortcut while read mode is up.
+    /// `mixed` is the editorial default (serif body, sans headings); `serif`/`sans` go all-in.
+    enum FontSetup: String, CaseIterable {
+        case mixed, serif, sans
+
+        private static let serifStack = #"ui-serif, "New York", Georgia, serif"#
+        private static let sansStack = #"-apple-system, ui-sans-serif, "Helvetica Neue", sans-serif"#
+
+        var bodyStack: String { self == .sans ? Self.sansStack : Self.serifStack }
+        var headingStack: String { self == .serif ? Self.serifStack : Self.sansStack }
+
+        /// Shown in the HUD toast when cycling.
+        var displayName: String {
+            switch self {
+            case .mixed: return "Serif · Sans Headings"
+            case .serif: return "Serif · New York"
+            case .sans:  return "Sans · San Francisco"
+            }
+        }
+
+        var next: FontSetup {
+            let all = Self.allCases
+            return all[(all.firstIndex(of: self)! + 1) % all.count]
+        }
+    }
+
     // MARK: Palette
 
     /// CSS-ready colours derived from the active editor theme.
@@ -71,14 +99,15 @@ enum MarkdownHTML {
     // MARK: Page
 
     /// Full HTML document: themed stylesheet + rendered body. `title` feeds <title> only.
-    static func page(markdown: String, palette p: Palette, title: String) -> String {
+    static func page(markdown: String, palette p: Palette, title: String,
+                     fonts: FontSetup = .mixed) -> String {
         """
         <!DOCTYPE html>
         <html>
         <head>
         <meta charset="utf-8">
         <title>\(escape(title))</title>
-        <style>\(stylesheet(p))</style>
+        <style>\(stylesheet(p, fonts: fonts))</style>
         </head>
         <body>
         <main>
@@ -89,14 +118,14 @@ enum MarkdownHTML {
         """
     }
 
-    private static func stylesheet(_ p: Palette) -> String {
+    private static func stylesheet(_ p: Palette, fonts: FontSetup) -> String {
         """
         :root { color-scheme: \(p.isDark ? "dark" : "light"); }
         * { box-sizing: border-box; }
         html { background: \(p.bg); }
         body {
             margin: 0; background: \(p.bg); color: \(p.fg);
-            font: 17px/1.75 ui-serif, "New York", Georgia, serif;
+            font: 17px/1.75 \(fonts.bodyStack);
             -webkit-font-smoothing: antialiased;
             text-rendering: optimizeLegibility;
         }
@@ -109,7 +138,7 @@ enum MarkdownHTML {
         @media (prefers-reduced-motion: reduce) { main { animation: none; } }
 
         h1, h2, h3, h4, h5, h6 {
-            font-family: -apple-system, ui-sans-serif, "Helvetica Neue", sans-serif;
+            font-family: \(fonts.headingStack);
             font-weight: 700; letter-spacing: -0.02em; line-height: 1.25;
             margin: 2.2em 0 0.6em;
         }
@@ -160,7 +189,7 @@ enum MarkdownHTML {
             font-size: 0.92em;
         }
         th, td { border: 1px solid \(p.border); padding: 7px 12px; text-align: left; }
-        th { font-family: -apple-system, ui-sans-serif, sans-serif; font-weight: 600;
+        th { font-family: \(fonts.headingStack); font-weight: 600;
              background: \(p.codeBG); }
         tbody tr { transition: background 0.12s ease; }
         tbody tr:hover { background: color-mix(in srgb, \(p.accent) 6%, transparent); }

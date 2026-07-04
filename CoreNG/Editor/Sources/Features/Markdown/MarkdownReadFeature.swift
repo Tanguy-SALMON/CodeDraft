@@ -45,6 +45,19 @@ public final class MarkdownReadFeature: AppFeature {
                     modifiers: Int(NSEvent.ModifierFlags([.command, .shift]).rawValue)
                 ),
                 run: { [weak self] in self?.toggleFrontDocument() }
+            ),
+            // Secret typography cycle — no toolbar presence, just the shortcut (and the palette).
+            // Cycles mixed (serif body / sans headings) → all-serif → all-sans while reading.
+            Command(
+                id: "markdown.readMode.cycleFont",
+                title: "Read Mode Typography",
+                subtitle: "Cycle serif / sans reading fonts",
+                symbolName: "textformat",
+                shortcut: KeyShortcut(
+                    key: "f",
+                    modifiers: Int(NSEvent.ModifierFlags([.command, .shift]).rawValue)
+                ),
+                run: { [weak self] in self?.cycleFontFrontDocument() }
             )
         ])
     }
@@ -68,10 +81,17 @@ public final class MarkdownReadFeature: AppFeature {
     }
 
     private func toggleFrontDocument() {
+        frontController()?.toggle()
+    }
+
+    private func cycleFontFrontDocument() {
+        frontController()?.cycleFont()
+    }
+
+    private func frontController() -> MarkdownReadController? {
         let key = NSApp.keyWindow
-        let ctrl = controllers.values.first(where: { $0.window === key })
+        return controllers.values.first(where: { $0.window === key })
             ?? controllers.values.first
-        ctrl?.toggle()
     }
 }
 
@@ -93,6 +113,7 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
     private var pendingScrollY: Double = 0
 
     private static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mdx"]
+    private static let fontSetupKey = "MarkdownReadFontSetup"
     /// Render cap — past this a document isn't "reading material" anyway.
     private static let readCap = 8 * 1_024 * 1_024
 
@@ -154,6 +175,24 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
 
     // MARK: Toggle
 
+    /// Persisted reading typography (shared across documents).
+    private var fontSetup: MarkdownHTML.FontSetup {
+        get {
+            UserDefaults.standard.string(forKey: Self.fontSetupKey)
+                .flatMap(MarkdownHTML.FontSetup.init(rawValue:)) ?? .mixed
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.fontSetupKey) }
+    }
+
+    /// Secret ⇧⌘F: cycle the reading typography, restyle in place, toast the new setup.
+    func cycleFont() {
+        guard isMarkdown, reading else { return }
+        let next = fontSetup.next
+        fontSetup = next
+        scheduleRender()
+        ctx.surfaces.showHUD?("textformat", next.displayName)
+    }
+
     func toggle() {
         guard isMarkdown else { return }
         reading.toggle()
@@ -197,7 +236,8 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
         let theme = themeProvider?.current ?? .defaultLight
         let palette = MarkdownHTML.palette(from: theme, daylight: isDaylight)
         let title = info().displayName ?? info().url?.lastPathComponent ?? "Markdown"
-        let html = MarkdownHTML.page(markdown: markdown, palette: palette, title: title)
+        let html = MarkdownHTML.page(markdown: markdown, palette: palette, title: title,
+                                     fonts: fontSetup)
 
         // Base URL = the file's folder so relative images/links in the document resolve.
         let base = info().url?.deletingLastPathComponent()
