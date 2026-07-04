@@ -134,18 +134,34 @@ func drawCMatrix() {
     ctx.addLine(to: m(477.5, 802.5))
     ctx.strokePath()
     ctx.restoreGState()
-    // cyan dot matrix — 2×3 grid plus the trailing dot. SVG rect top-left (x,y); dot() takes a centre.
+    // dot matrix — 2×3 grid plus the trailing dot. Filled with a blue → dark-blue gradient
+    // clipped to the union of the dot shapes, so the whole matrix reads as one gradient sweep.
     let dots: [(CGFloat, CGFloat, CGFloat)] = [
         (625, 258, 130), (815, 258, 130),
-        (625, 505, 130), (815, 505, 130), (1010, 515, 110),   // trailing dot restored
+        (625, 505, 130), (815, 505, 130), (1010, 515, 110),   // trailing dot
         (625, 752, 130), (815, 752, 130),
     ]
+    let dotsPath = CGMutablePath()
     for (x, y, s) in dots {
         let c = m(x + s / 2, y + s / 2)
-        dot(c.x, c.y, s * k, cyan)
+        let side = s * k
+        let rect = CGRect(x: c.x - side / 2, y: c.y - side / 2, width: side, height: side)
+        dotsPath.addPath(CGPath(roundedRect: rect, cornerWidth: side * 0.32, cornerHeight: side * 0.32, transform: nil))
     }
-    // the echo — a single cyan dot answering from the bottom-right corner
-    dot(150, 150, 14, cyan)
+    ctx.saveGState()
+    ctx.addPath(dotsPath)
+    ctx.clip()
+    let bb = dotsPath.boundingBox
+    let matrixGrad = CGGradient(colorsSpace: cs,
+                                colors: [col(0.102, 0.980, 0.851),   // cyan #1AFAD9
+                                         col(0.090, 0.259, 0.820)]   // royal blue #1742D1
+                                        as CFArray,
+                                locations: [0, 1])!
+    ctx.drawLinearGradient(matrixGrad,
+                           start: CGPoint(x: bb.minX, y: bb.minY),   // top-left (lighter)
+                           end: CGPoint(x: bb.maxX, y: bb.maxY),     // bottom-right (darker)
+                           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    ctx.restoreGState()
 }
 
 switch design {

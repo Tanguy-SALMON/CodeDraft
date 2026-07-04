@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeDraft — Logo v8: Dot Colour Studies</title>
+<style>
+  :root{ --bg:#f5f5f7; --fg:#1d1d1f; --muted:#86868b; --line:#e3e3e6; --card:#fff; }
+  [data-theme="dark"]{ --bg:#0a0a0c; --fg:#f5f5f7; --muted:#8d8d93; --line:#262629; --card:#161618; }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--bg);color:var(--fg);
+    font:400 15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;padding:56px 28px 96px;transition:background .3s,color .3s}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  h1{font:600 34px/1.1 -apple-system,"SF Pro Display",sans-serif;letter-spacing:-.02em;margin:0}
+  .sub{color:var(--muted);margin:10px 0 0;max-width:700px}
+  .pill{display:inline-block;margin-top:14px;font-size:12.5px;color:var(--fg);
+    background:var(--card);border:1px solid var(--line);border-radius:980px;padding:6px 13px}
+  .toggle{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:980px;
+    padding:9px 16px;font-size:13px;cursor:pointer;transition:.2s}
+  .toggle:hover{transform:translateY(-1px)}
+  .sectlabel{margin:56px 0 -14px;font:600 13px/1 -apple-system,sans-serif;letter-spacing:.06em;
+    text-transform:uppercase;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));gap:30px 26px;margin-top:34px}
+  .card{display:flex;flex-direction:column;align-items:center;text-align:center}
+  .iconwrap{width:188px;height:188px;
+    filter:drop-shadow(0 22px 34px rgba(20,40,90,.26)) drop-shadow(0 3px 8px rgba(0,0,0,.18));
+    transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+  .card:hover .iconwrap{transform:translateY(-6px) scale(1.015)}
+  .tile{position:relative;width:188px;height:188px;overflow:hidden}
+  .tile .layer{position:absolute;inset:0}
+  .tile svg.glyph{position:absolute;inset:0;width:100%;height:100%}
+  .gloss{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 42%);pointer-events:none}
+  .meta{margin-top:18px}
+  .num{font-size:12px;color:var(--muted);letter-spacing:.04em}
+  .name{font:600 16px/1.25 -apple-system,sans-serif;letter-spacing:-.01em;margin:3px 0 4px}
+  .chip{display:inline-block;margin-left:7px;font-size:10px;font-weight:600;color:#0a0a0c;
+    background:#2456db;color:#fff;border-radius:5px;padding:1px 6px;vertical-align:middle;letter-spacing:.02em}
+  .desc{font-size:12.5px;color:var(--muted);max-width:200px;margin:0 auto}
+  .hex{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:11px;color:var(--muted)}
+  .dockwrap{margin-top:84px;text-align:center}
+  .dockwrap h2{font:600 19px/1 -apple-system,sans-serif;margin:0 0 20px}
+  .dock{display:inline-flex;gap:14px;align-items:flex-end;padding:14px 20px;
+    background:rgba(150,150,160,.16);border:1px solid var(--line);border-radius:26px;backdrop-filter:blur(20px)}
+  .dock .iconwrap{width:62px;height:62px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.22))}
+  .dock .tile{width:62px;height:62px}
+  .dock .d{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+  .dock .d:hover{transform:translateY(-10px) scale(1.18)}
+  footer{margin-top:80px;color:var(--muted);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:26px}
+  code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12px;background:var(--card);padding:2px 6px;border-radius:6px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Dot Colour Studies</h1>
+      <p class="sub">The exact shipping mark — white "C" + 2×3 dot matrix (plus the trailing dot),
+      in the top-left quarter, no echo dot — rendered with different <b>dot colours and gradients</b>
+      so you can compare the "blue sky" against darker and flat options. Everything else is identical;
+      only the dot fill changes. The current icon is #02.</p>
+      <div class="pill">☀︎ "Blue sky" = the bright blue · then progressively deeper · then flat / cyan.</div>
+    </div>
+    <button class="toggle" id="themeBtn">◐ Page appearance</button>
+  </header>
+
+  <div class="sectlabel">Blue — sky → deep (gradient)</div>
+  <div class="grid" id="grid-blue"></div>
+
+  <div class="sectlabel">Flat (one solid colour, every dot equal)</div>
+  <div class="grid" id="grid-flat"></div>
+
+  <div class="sectlabel">Cyan &amp; mixes (for reference)</div>
+  <div class="grid" id="grid-cyan"></div>
+
+  <div class="dockwrap"><h2>In the Dock</h2><div class="dock" id="dock"></div></div>
+  <footer>Live SVG — same geometry as <code>CoreNG/Tools/gen-midnight-icon.swift</code>. Pick a number → I wire the colour in.</footer>
+</div>
+<script>
+function squircle(size,n=5,steps=88){const c=size/2,p=[];for(let i=0;i<=steps;i++){const t=2*Math.PI*i/steps,ct=Math.cos(t),st=Math.sin(t);
+  const x=c+c*Math.sign(ct)*Math.pow(Math.abs(ct),2/n),y=c+c*Math.sign(st)*Math.pow(Math.abs(st),2/n);p.push((i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2));}return p.join(' ')+' Z';}
+const SQ188=squircle(188),SQ62=squircle(62);
+
+// The mark in its source SVG space (viewBox origin 160,235), mapped into the icon's top-left
+// quarter by a group transform — identical placement to the Swift generator.
+const K = (95/945).toFixed(5);                 // scale: 95pt wide in the 200 field
+const XFORM = `translate(28,34) scale(${K}) translate(-175,-250)`;
+const CPATH = "M477.5 347.5 L407.5 347.5 C332.9 347.5 272.5 407.9 272.5 482.5 "
+            + "L272.5 667.5 C272.5 742.1 332.9 802.5 407.5 802.5 L477.5 802.5";
+const DOTS = [[625,258,130],[815,258,130],[625,505,130],[815,505,130],[1010,515,110],[625,752,130],[815,752,130]];
+
+let gid = 0;
+// spec: {solid:'#hex'}  or  {stops:[[off,'#hex'],…], dir:'diag'|'vert'}
+function markSVG(spec){
+  let defs = '', fill;
+  if (spec.solid){ fill = spec.solid; }
+  else {
+    const id = 'g'+(gid++);
+    const [x1,y1,x2,y2] = spec.dir==='vert' ? [872,258,872,882] : [625,258,1120,882];
+    const stops = spec.stops.map(([o,c])=>`<stop offset="${o}" stop-color="${c}"/>`).join('');
+    defs = `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops}</linearGradient>`;
+    fill = `url(#${id})`;
+  }
+  const rects = DOTS.map(([x,y,w])=>`<rect x="${x}" y="${y}" width="${w}" height="${w}" rx="${(w*0.31).toFixed(0)}" fill="${fill}"/>`).join('');
+  return `<svg class="glyph" viewBox="0 0 200 200"><defs>${defs}</defs>`
+       + `<g transform="${XFORM}">`
+       + `<path d="${CPATH}" fill="none" stroke="#ffffff" stroke-width="195" stroke-linecap="round" stroke-linejoin="round"/>`
+       + rects + `</g></svg>`;
+}
+
+const BLUE = [
+ {name:'Blue Sky', hex:'#2E6BFF → #0B1E66', desc:'The original bright "blue sky", fading to deep navy.',
+  spec:{stops:[[0,'#2E6BFF'],[1,'#0B1E66']],dir:'diag'}},
+ {name:'Deepened', chip:'CURRENT', hex:'#2456DB → #0A1A54', desc:'Same hue, darker & richer — the icon shipping right now.',
+  spec:{stops:[[0,'#2456DB'],[1,'#0A1A54']],dir:'diag'}},
+ {name:'Azure', hex:'#4DA3FF → #123A99', desc:'A lighter, airier sky blue — most obviously "sky".',
+  spec:{stops:[[0,'#4DA3FF'],[1,'#123A99']],dir:'diag'}},
+ {name:'Electric', hex:'#3B82F6 → #1E3A8A', desc:'Tailwind-style blue-500 → blue-900. Crisp and modern.',
+  spec:{stops:[[0,'#3B82F6'],[1,'#1E3A8A']],dir:'diag'}},
+ {name:'Sky, no fade', hex:'#4DA3FF → #2456DB', desc:'Stays clearly blue top-to-bottom — never sinks into near-black.',
+  spec:{stops:[[0,'#4DA3FF'],[1,'#2456DB']],dir:'diag'}},
+ {name:'Vertical Sky', hex:'#2E6BFF → #0B1E66', desc:'The blue sky as a straight top→bottom fade instead of diagonal.',
+  spec:{stops:[[0,'#2E6BFF'],[1,'#0B1E66']],dir:'vert'}},
+];
+
+const FLAT = [
+ {name:'Flat Blue Sky', hex:'#2E6BFF', desc:'One solid bright blue — every dot equally luminous.',
+  spec:{solid:'#2E6BFF'}},
+ {name:'Flat Azure', hex:'#4DA3FF', desc:'One solid lighter sky blue — brightest, most cheerful.',
+  spec:{solid:'#4DA3FF'}},
+ {name:'Flat Deep', hex:'#2456DB', desc:'One solid deep blue — calm, the darker current hue, flat.',
+  spec:{solid:'#2456DB'}},
+ {name:'Flat Royal', hex:'#1742D1', desc:'The brand royal blue, flat — bold and saturated.',
+  spec:{solid:'#1742D1'}},
+];
+
+const CYAN = [
+ {name:'Cyan (original)', hex:'#1AFAD9', desc:'The mark’s original cyan — for reference / comparison.',
+  spec:{solid:'#1AFAD9'}},
+ {name:'Cyan → Blue', hex:'#1AFAD9 → #1742D1', desc:'The brand gradient (website): cyan into royal blue.',
+  spec:{stops:[[0,'#1AFAD9'],[1,'#1742D1']],dir:'diag'}},
+ {name:'Sky → Cyan', hex:'#4DA3FF → #1AFAD9', desc:'Blue sky melting into cyan — fresh and bright.',
+  spec:{stops:[[0,'#4DA3FF'],[1,'#1AFAD9']],dir:'diag'}},
+];
+
+function bgDark(){return `<div class="layer" style="background:radial-gradient(120% 100% at 50% 0%,#26262e,#0f0f13 72%)"></div>`;}
+function tile(spec,sqPath){return `<div class="iconwrap"><div class="tile" style="clip-path:path('${sqPath}')">
+  ${bgDark()}${markSVG(spec)}<div class="gloss"></div></div></div>`;}
+
+function render(id,list,start){document.getElementById(id).innerHTML=list.map((c,i)=>`<div class="card">${tile(c.spec,SQ188)}
+  <div class="meta"><div class="num">${String(start+i).padStart(2,'0')}</div>
+  <div class="name">${c.name}${c.chip?`<span class="chip">${c.chip}</span>`:''}</div>
+  <div class="hex">${c.hex}</div><div class="desc">${c.desc}</div></div></div>`).join('');}
+
+render('grid-blue',BLUE,1);
+render('grid-flat',FLAT,BLUE.length+1);
+render('grid-cyan',CYAN,BLUE.length+FLAT.length+1);
+
+const ALL=[...BLUE,...FLAT,...CYAN];
+document.getElementById('dock').innerHTML=ALL.map(c=>`<div class="d">${tile(c.spec,SQ62)}</div>`).join('');
+document.getElementById('themeBtn').onclick=()=>{const c=document.documentElement.getAttribute('data-theme');
+  document.documentElement.setAttribute('data-theme',c==='dark'?'light':'dark');};
+</script>
+</body>
+</html>
