@@ -471,15 +471,23 @@ is only deeper per-language grammars, still incremental. Not a blocker for delet
 
 ---
 
-## Window sizing on open — size + centre to the screen — DONE
+## Window sizing on open — size + centre to the screen — DONE (fixed for real 2026-07-04)
 
-Already implemented (found live in code 2026-07-04, no separate work needed):
-`EditorWindowController.swift:98-106` sizes every new window to 60% width × 70% height of
-`(window.screen ?? .main)?.visibleFrame`, clamped to `minSize`, and centres it. Overrides
-`setFrameAutosaveName`'s restore on every open (decision: always re-size/centre, not just
-fresh windows).
+Initial check found `EditorWindowController.swift:98-106` already sizing every new window to
+60% width × 70% height, centred — but the user then reported the window briefly flashed the
+correct size and then snapped back to a narrow window right after opening.
 
-**Difficulty:** — n/a, already done.
+**Root cause:** `buildUI()`'s first-build branch assigns `w.contentViewController = split` —
+a window's FIRST `contentViewController` assignment makes AppKit resize the window to that
+view controller's fitting size, silently undoing the 60/70 sizing applied moments earlier at
+window creation.
+
+**Fix:** extracted the sizing logic into `EditorWindowController.sizeAndCenter(_:)` and
+re-applied it immediately after the `contentViewController` assignment, not just once at
+window creation.
+
+**Difficulty:** 2/5 — the actual fix, once root-caused via reading AppKit's documented
+content-view-controller-assignment resize behavior.
 
 ---
 
