@@ -306,11 +306,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         editorView.setContentHuggingPriority(.defaultLow, for: .horizontal)
         editorView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let centerStack = NSStackView(views: [banner, editorRow, strip])
+        let centerStack = NSStackView(views: [banner, editorRow])
         centerStack.orientation = .vertical
         centerStack.spacing = 0
         centerStack.distribution = .fill
-        // Banner and strip hug their intrinsic height; the editor row expands to fill all slack.
+        // Banner hugs its intrinsic height; the editor row expands to fill all remaining slack —
+        // all the way to the container's true bottom edge, so both the editor and the minimap's
+        // own backgrounds extend under the status strip rather than stopping short of it.
         banner.setContentHuggingPriority(.required, for: .vertical)
         banner.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
         editorRow.setContentHuggingPriority(.defaultLow, for: .vertical)
@@ -318,8 +320,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         // Horizontal: the editor row must expand to fill the full pane width.
         editorRow.setContentHuggingPriority(.defaultLow, for: .horizontal)
         editorRow.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        strip.setContentHuggingPriority(.required, for: .vertical)
-        strip.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
 
         let centerVC = NSViewController()
         let centerContainer = NSView()
@@ -336,6 +336,20 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             centerStack.leadingAnchor.constraint(equalTo: centerContainer.leadingAnchor),
             centerStack.trailingAnchor.constraint(equalTo: centerContainer.trailingAnchor),
             centerStack.bottomAnchor.constraint(equalTo: centerContainer.bottomAnchor),
+        ])
+
+        // Status strip floats OVER the editor row rather than sitting in the vertical stack as
+        // a sibling — it has no opaque background of its own (only its pill-shaped island
+        // does), so the editor/minimap backgrounds beneath show through around the pill. This
+        // makes both genuinely extend to the window's true bottom instead of stopping just
+        // above a reserved stack row (previously only the editor's background happened to match
+        // the window background, hiding the seam — the minimap's distinct shading exposed it).
+        strip.translatesAutoresizingMaskIntoConstraints = false
+        centerContainer.addSubview(strip)
+        NSLayoutConstraint.activate([
+            strip.leadingAnchor.constraint(equalTo: centerContainer.leadingAnchor),
+            strip.trailingAnchor.constraint(equalTo: centerContainer.trailingAnchor),
+            strip.bottomAnchor.constraint(equalTo: centerContainer.bottomAnchor),
         ])
 
         // Native 3-pane split: flush sidebars the editor lays out *between*.
