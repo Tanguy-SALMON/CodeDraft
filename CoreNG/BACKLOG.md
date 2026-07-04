@@ -672,10 +672,15 @@ the CLI shim itself + wiring its install into the existing `make install`/notari
 
 ---
 
-## Command Palette: shortcuts aren't shown, and commands aren't grouped
+## Command Palette: commands aren't grouped/organized (shortcut display — DONE 2026-07-04)
 
 Requested 2026-07-04, from: "please in the command palette, I need to see the great feature we
 have with cmd + k. Now i dont see it? Do you understand why?"
+
+**Part 1 (shortcut display) — DONE.** `HostKit/Command.swift` gained `KeyShortcut.displayString`
+(menu-bar-glyph string, e.g. "⇧⌘M", fixed ⌃⌥⇧⌘ order); threaded through
+`PaletteCommand`/`PaletteItem` and rendered as a trailing capsule badge on every command row in
+`PaletteView.swift`. Every palette entry with a bound shortcut now shows it.
 
 **Root cause (confirmed):** the ⌘K feature (`drafts.search` — "Search Drafts…", a Spotlight-style
 archive search with live syntax-highlighted preview, `Features/DraftSearch/DraftSearchFeature.swift`)
@@ -690,19 +695,14 @@ confirmed in `PaletteModel.swift:81`) and ⌘K still opens it directly — there
 the palette telling you it exists at ⌘K when scanning the list, which reads as "the feature is
 gone" even though it isn't.
 
-**Two follow-up UX questions raised, both real and worth doing together:**
-1. **Should the palette show shortcuts?** Yes — a command palette that surfaces its own
-   keyboard shortcuts (VS Code-style, right-aligned "⌘K" per row) is how users discover and
-   learn them, rather than the palette being a pure fallback for commands that have none.
-2. **Should commands be grouped/organized** (e.g. all read-mode commands together, easy to
-   find) — currently `registry.all()` feeds the palette as one flat, ungrouped list regardless
-   of the command's feature area. Worth introducing a lightweight category/section (a `group`
-   or `section` field on `HostKit.Command`, defaulting to something sensible) so related
-   commands cluster instead of relying purely on fuzzy search to find them.
+**Part 2 (grouping) — still open.** Currently `registry.all()` feeds the palette as one flat,
+ungrouped list regardless of the command's feature area (e.g. Markdown Read Mode's two commands
+aren't visually clustered with each other or separated from unrelated commands). Worth
+introducing a lightweight category/section (a `group`/`section` field on `HostKit.Command`,
+defaulting to something sensible) so related commands cluster instead of relying purely on
+fuzzy search to find them.
 
-**Status:** not started.
+**Status:** shortcut display done; grouping not started.
 
-**Difficulty:** 2/5 for shortcut display (thread `cmd.shortcut` through `PaletteCommand` +
-render it in `PaletteView`'s row, format via the existing `KeyShortcut` → display-string logic
-if one exists, else write a small one). 3/5 if bundled with grouping/sectioning, since that
-touches the palette's fuzzy-match/sort pipeline too, not just the row view.
+**Difficulty:** 3/5 for grouping — touches the palette's fuzzy-match/sort pipeline (need to sort
+within-group before by score, or show a section header), not just the row view.
