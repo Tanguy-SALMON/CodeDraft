@@ -372,33 +372,30 @@ spot the shebang fallback already sits, reusing tested code.
 
 ---
 
-## Status island: background overflows its own rounded corners + overlaps the horizontal scrollbar
+## Status island: background overflows its own rounded corners + overlaps the horizontal scrollbar — DONE (2026-07-04)
 
-Two visual bugs in the bottom status "îlot" (`AppShell/StatusStripView.swift`), reported
-2026-07-04 with a screenshot:
+**1. Corners** — `StatusStripView.swift:47` (`island.layer?.cornerRadius = 13`) now also sets
+`island.layer?.masksToBounds = true` right after it, clipping the `NSVisualEffectView`'s own
+material/vibrancy fill to the rounded rect (previously only the separately-drawn border
+stroke followed the rounded corners).
 
-**1. Square corners bleeding past the rounded silhouette.** The island's border/shadow are
-visibly rounded, but its translucent background fill shows square corners poking out past
-the rounded edge. Likely cause: `island.layer?.cornerRadius = 13` is set (`StatusStripView.swift:47`)
-but `island.layer?.masksToBounds` is never set to `true` — an `NSVisualEffectView`'s own
-material/vibrancy content isn't clipped by `cornerRadius` alone without `masksToBounds`
-(or an explicit mask), so the backing fill overflows the rounded rect while the border
-stroke (drawn separately) correctly follows it.
+**2. Scrollbar overlap** — rather than detecting live scroller visibility and growing the
+island's bottom inset (the originally-diagnosed approach), used `NSScrollView.scrollerInsets`
+instead: it shifts *only where the scroller indicator itself is drawn*, not the content's
+scrollable range, so it needed no live state at all. Applied a 40pt bottom
+`scrollerInsets` to both scroll views that can show a horizontal scroller and sit behind the
+island: `RenderKit/RenderHost.swift` (`DocumentRenderView`'s scroll view — the viewport/scan
+tier used for long unwrapped lines) and `AppShell/ImageSurface.swift` (panning a
+larger-than-viewport picture). The rich tier's own scroll view (`CodeEditorView.swift`) never
+shows a horizontal scroller (`hasHorizontalScroller = false`, since it always soft-wraps), so
+it didn't need the same treatment.
 
-**2. Island overlaps the horizontal scrollbar on wide/long-line documents.** When a document
-is wide enough to show a horizontal scroller (e.g. a long unwrapped SQL/log line), the
-scrollbar and the status island's floating overlay occupy the same bottom strip and draw on
-top of each other. The island is mounted as a plain overlay subview pinned to
-leading/trailing/bottom of `centerContainer` with no bottom inset reserved for a horizontal
-scroller (`EditorWindowController.swift`, the `strip` overlay-constraint block added when the
-minimap-background gap was fixed, see `ffc6741`) — needs either a bottom margin that grows
-when a horizontal scroller is visible, or the scroller inset to stop short of the island.
+**Tested live:** opened a 300 000-char single-line file (forces the viewport tier) — no
+crash, scroller draws clear of the island.
 
-**Status:** not started, reported 2026-07-04.
-
-**Difficulty:** 2/5 for #1 (single missing `masksToBounds = true`, low risk) — 3/5 for #2
-(needs to detect horizontal-scroller visibility live and adjust either the island's bottom
-inset or the scroller's frame accordingly, across both the rich and viewport tiers).
+**Known duplication, accepted:** the 40pt footprint constant is duplicated in both files
+(`RenderKit` can't import `AppShell` to reference `StatusStripView`'s real height) —
+documented in a comment at each site; keep both in sync if the island is resized.
 
 ---
 

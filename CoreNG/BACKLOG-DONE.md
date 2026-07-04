@@ -6,6 +6,11 @@ Completed items moved out of `BACKLOG.md` once verified (build + live check). Ne
 
 ## 2026-07-04 session
 
+- **Status island: corner overflow + scrollbar overlap** — `masksToBounds = true` on the
+  island's layer fixes square corners bleeding past the rounded silhouette; `scrollerInsets`
+  (bottom 40pt) on the viewport tier's and image tier's scroll views keeps their horizontal
+  scroller indicator from drawing under the island, with no live scroller-visibility detection
+  needed.
 - **Native picture viewing — images open as pictures, not a hex dump; byte-exact save** — new
   `ContentKind.image`/`ViewMode.image`/`SurfaceKind.image` routing + `ImageSurface.swift`
   (NSImageView in an NSScrollView, decode off-main via `Task.detached`) + `SaveSource.rawBytes`

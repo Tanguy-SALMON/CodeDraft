@@ -32,6 +32,11 @@ public final class DocumentRenderView: NSView {
         sv.hasHorizontalScroller = true
         sv.autohidesScrollers = true
         sv.drawsBackground = false
+        // AppShell floats a status "island" over the bottom of the editor (StatusStripView);
+        // without this, a wide/long-line document's horizontal scroller is drawn right under
+        // it and the two visually collide. This only shifts where the scroller INDICATOR is
+        // drawn, not the content's scrollable range/insets.
+        sv.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: statusIslandFootprint, right: 0)
 
         // Install the flipped clip view BEFORE the document view — setting contentView
         // replaces the clip and would orphan an already-assigned documentView (leaving
@@ -158,3 +163,9 @@ public final class DocumentRenderView: NSView {
 final class FlippedClipView: NSClipView {
     override var isFlipped: Bool { true }
 }
+
+/// Bottom clearance reserved for AppShell's floating status island (a ~34pt-tall overlay,
+/// see `AppShell/StatusStripView.swift`'s `intrinsicContentSize`) so a horizontal scroller
+/// never draws underneath it. RenderKit can't import AppShell (wrong direction in the
+/// dependency graph), hence the duplicated constant — keep both in sync if the island resizes.
+private let statusIslandFootprint: CGFloat = 40

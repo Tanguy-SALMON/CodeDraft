@@ -46,6 +46,10 @@ import ProfileKit
         sv.documentView = iv
         sv.drawsBackground = true
         sv.backgroundColor = background
+        // Keep the scroller indicators from being drawn under the floating status island —
+        // see `RenderKit/RenderHost.swift`'s identical `scrollerInsets` treatment for the text
+        // viewport tier.
+        sv.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 40, right: 0)
         self.scrollView = sv
     }
 

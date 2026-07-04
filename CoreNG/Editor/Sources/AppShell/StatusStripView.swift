@@ -46,6 +46,10 @@ final class StatusStripView: NSView {
         island.wantsLayer = true
         island.layer?.cornerRadius = 13
         island.layer?.cornerCurve = .continuous
+        // Without this, NSVisualEffectView's own material/vibrancy fill is not clipped by
+        // cornerRadius alone — the translucent backing shows square corners poking out past
+        // the rounded edge while the separately-drawn border stroke correctly follows it.
+        island.layer?.masksToBounds = true
         island.layer?.borderWidth = 0.5
         island.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.6).cgColor
         island.translatesAutoresizingMaskIntoConstraints = false
