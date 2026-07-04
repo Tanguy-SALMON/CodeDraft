@@ -146,6 +146,20 @@ final class LineNumberRulerView: NSRulerView {
     /// see `documentLineCount`'s doc comment for why the two must stay decoupled.
     func invalidateLineCount() {
         documentLineCount = nil
+        // Apply the corrected width NOW, synchronously — not just on the next draw pass (which
+        // additionally used to defer one run-loop turn to dodge a macOS 26 crash, see
+        // `drawHashMarksAndLabels`'s comment). Without this, opening a file or finishing an
+        // edit always rendered once at the STALE width first (e.g. the `44` default, or the
+        // previous document's width), then visibly resized a moment later — the number column
+        // was never "already sized for the maximal number" from the first frame. Safe to mutate
+        // here: this runs from a setter/delegate callback, never from inside AppKit's own
+        // draw/layout pass the way `drawHashMarksAndLabels` does.
+        if let tv = textView {
+            let text = tv.string as NSString
+            let totalLines = cachedDocumentLineCount(text: text, totalLen: text.length)
+            let digits = max(1, String(totalLines).count)
+            ruleThickness = CGFloat(digits) * 8.5 + 14
+        }
         needsDisplay = true
     }
 }
