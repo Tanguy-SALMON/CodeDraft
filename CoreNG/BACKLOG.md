@@ -435,4 +435,30 @@ macOS/Linux mode everywhere; no user-facing control needed.
 Language *recognition* is a one-line table row in `HighlightKit/Language.swift` (baseline
 strings/comments/numbers is automatic). Widen the table to cover more file types, then deepen
 per-language keyword coloring where it matters (reuse `CLexer`/`GenericLexer`, add keyword
-sets, or adopt tree-sitter per PRP 17). Not a blocker for deleting v1.
+sets, or adopt tree-sitter per PRP 17). **UPDATE (2026-07-04): recognition + keyword coverage
+shipped** — 79 languages / 306 extensions + 15 curly-brace keyword sets (`8078056`). Remaining
+is only deeper per-language grammars, still incremental. Not a blocker for deleting v1.
+
+---
+
+## Window sizing on open — size + centre to the screen (2026-07-04)
+
+When a file is opened, resize the editor window to a comfortable fraction of the current
+screen and centre it, instead of reusing the last frame / default size:
+- **Height ≈ 70%** of the visible screen.
+- **Width ≈ 60%** of the visible screen.
+- **Centred** on that screen.
+
+**Where to wire:** `AppShell/EditorWindowController.swift` — in the window build / file-open
+path (around `makeWindow` / where `setFrameAutosaveName` is applied). Use the target
+`NSScreen` (`window.screen ?? .main`), take its `visibleFrame` (excludes menu bar + Dock),
+set the frame to `0.60 × width` by `0.70 × height`, then `window.center()` (or centre within
+`visibleFrame`).
+
+**Notes / decisions:**
+- Clamp to the existing `minSize` (320×200) so tiny screens still work.
+- Decide scope: apply on **every** open, or only to a **fresh/default-framed** window so a
+  user who manually resized isn't overridden. Reconcile with the `EditorWindow` frame-autosave
+  restore (they will otherwise fight).
+
+**Difficulty:** 2/5.
