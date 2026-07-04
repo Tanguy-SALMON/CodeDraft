@@ -95,25 +95,23 @@ every `lineHeight` from there, so each rule sits under its line of text.
 
 ---
 
-## Settings modal (macOS-standard preferences window)
+## Settings modal (macOS-standard preferences window) — PARTIALLY DONE
 
-CoreNG has no preferences UI. The app needs a standard macOS **Settings window** (⌘,)
-with tabbed panes — the same pattern used by every professional macOS app.
+`SettingsWindowController.swift` (AppShell) ships a standard macOS Settings window (⌘,),
+wired via `AppDelegate.swift`, hosting a tabbed SwiftUI `TabView`. Three of the four
+planned panes exist; one is still missing.
 
-**Minimum viable panes:**
-| Pane | Key settings |
-|------|-------------|
-| **General** | Default font family + size, tab width, line height |
-| **Appearance** | Theme picker, minimap on/off, grid on/off, line numbers |
-| **Editor** | Soft-wrap, indentation guides, scroll past end |
-| **Runner** | Terminal choice (Terminal / iTerm / Ghostty / Automatic) |
+| Pane | Planned | Actual |
+|------|---------|--------|
+| **General** | Font family + size, tab width, line height | ✅ Font family + size (`GeneralPane`, `EditorFontStore`) — ❌ tab width, line height not exposed |
+| **Appearance** | Theme picker, minimap on/off, grid on/off, line numbers | ✅ Appearance mode (System/Light/Dark), minimap toggle, grid toggle, plus bonus Navigator (hidden files, icon style) — ❌ no line-numbers toggle |
+| **Runner** | Terminal choice (Terminal / iTerm / Ghostty / Automatic) | ✅ Done (`RunnerPane` → `RunnerSettings.shared.terminalChoice`) |
+| **Editor** | Soft-wrap, indentation guides, scroll past end | ❌ Missing — no Editor pane/tab exists at all |
 
-**Implementation notes:**
-- Use `NSWindowController` + SwiftUI `Form` per pane, or a single `TabView`.
-- Settings values live in `UserDefaults`; expose them via `@AppStorage` in SwiftUI panes.
-- Wire ⌘, to `AppDelegate.openSettings()` / `NSApp.sendAction(#selector(showPreferencesWindow:), …)`.
-- On macOS 13+ prefer `Settings {}` scene in SwiftUI app lifecycle; for AppKit lifecycle
-  (our case) use a dedicated `SettingsWindowController`.
+**Still open:**
+- Add an **Editor** pane/tab: soft-wrap toggle, indentation-guides toggle, scroll-past-end toggle.
+- Add **tab width** + **line height** controls to the General pane.
+- Add a **line-numbers** toggle to the Appearance pane.
 
 ---
 
@@ -309,6 +307,21 @@ live connection file), bypassing LaunchServices' generic default-app resolution.
 - Consider: should this only apply to files the editor didn't create as a draft (i.e. real
   on-disk `.sql` files), same "resolved, on-disk file" precondition `NGSmartRunner` already
   documents for its other cases?
+
+---
+
+## Move CodeEditorView syntax highlighting off the main thread
+
+`CodeEditorView.swift`'s `applyHighlight()` (Sources/AppShell/CodeEditorView.swift) does 
+full-document synchronous tokenization + NSTextStorage attribute application on @MainActor 
+on every text change (120ms debounced), re-scanning the whole file every time even though 
+an existing background `HighlightController`/`HighlightEngine` actor already supports 
+incremental, visible-range-only highlighting (used elsewhere). This was fine after a 
+2026-07 fix made the byte→UTF16 conversion O(n) instead of O(n²), but a large single-file 
+bundle (e.g. 2–5 MB minified JS) could still cause a main-thread hitch on every edit. 
+Recommend routing this rich-tier surface through the existing incremental engine instead.
+
+**Status:** not started, low priority follow-up.
 
 ---
 

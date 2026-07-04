@@ -8,7 +8,6 @@ enum MainMenuBuilder {
         main.addItem(fileMenu(delegate))
         main.addItem(editMenu())
         main.addItem(findMenu())
-        main.addItem(formatMenu(delegate))
         main.addItem(viewMenu(delegate))
         main.addItem(favoritesMenu(delegate))
         main.addItem(windowMenu(delegate))
@@ -104,6 +103,12 @@ enum MainMenuBuilder {
         m.addItem(toggleDark)
         m.addItem(.separator())
 
+        // Font submenu (moved here from the removed Format menu)
+        let fontItem = NSMenuItem(title: "Font", action: nil, keyEquivalent: "")
+        fontItem.submenu = fontMenu(del)
+        m.addItem(fontItem)
+        m.addItem(.separator())
+
         // Appearance submenu
         let appSub = NSMenu(title: "Appearance")
         let sysItem = NSMenuItem(title: "System", action: #selector(AppDelegate.setAppearanceSystem(_:)), keyEquivalent: "")
@@ -194,7 +199,7 @@ enum MainMenuBuilder {
         return wrap("Help", m)
     }
 
-    private static func formatMenu(_ del: AppDelegate) -> NSMenuItem {
+    private static func fontMenu(_ del: AppDelegate) -> NSMenu {
         let fontSub = NSMenu(title: "Font")
 
         let bigger = NSMenuItem(title: "Bigger", action: #selector(AppDelegate.increaseEditorFont(_:)), keyEquivalent: "+")
@@ -206,21 +211,24 @@ enum MainMenuBuilder {
         fontSub.addItem(bigger); fontSub.addItem(smaller); fontSub.addItem(reset)
         fontSub.addItem(.separator())
 
+        // Each family item is checked against the *live* current family so the checkmark
+        // reflects reality even though the whole menu is only rebuilt after a font change
+        // (applyEditorFontToAll swaps in a fresh NSApp.mainMenu, it doesn't mutate this one).
         let curFam = EditorFontStore.currentFamily()
         for fam in EditorFontStore.monospacedFamilies() {
             let it = NSMenuItem(title: fam, action: #selector(AppDelegate.setEditorFontFamily(_:)), keyEquivalent: "")
             it.target = del
             it.representedObject = fam
             it.state = (fam == curFam) ? .on : .off
-            it.attributedTitle = NSAttributedString(string: fam, attributes: [.font: EditorFontStore.font(family: fam, size: 13)])
+            // Explicit .labelColor is required: an attributedTitle with no foreground color
+            // defaults to black, which is invisible against a dark-mode menu — looked like the
+            // whole submenu did nothing when it was actually just unreadable.
+            it.attributedTitle = NSAttributedString(
+                string: fam,
+                attributes: [.font: EditorFontStore.font(family: fam, size: 13), .foregroundColor: NSColor.labelColor])
             fontSub.addItem(it)
         }
-
-        let m = NSMenu(title: "Format")
-        let fontItem = NSMenuItem(title: "Font", action: nil, keyEquivalent: "")
-        fontItem.submenu = fontSub
-        m.addItem(fontItem)
-        return wrap("Format", m)
+        return fontSub
     }
 
     private static func mi(_ t: String, _ sel: Selector, _ key: String, _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
