@@ -1,6 +1,26 @@
 # PRP P11 — Find & replace
 
-**Section:** Writing & editing  ·  **CoreNG status:** PARTIAL (difficulty 4/5)
+**Section:** Writing & editing  ·  **CoreNG status:** PORTED (difficulty 4/5)
+
+> **Update 2026-07-04 — single find UI (legacy NSTextFinder retired).**
+> There used to be *two* find surfaces behind the same magnifyingglass glyph: the toolbar
+> button opened the old AppKit **NSTextFinder** bar, while ⌘F opened the new SwiftUI find bar.
+> They are now unified on the new bar and the legacy path is deleted:
+> - Toolbar Find (`EditorWindowController.showFindBar(_:)`) runs the `find.show` command — the
+>   same bar as ⌘F — instead of `surface.performFind()` / `performTextFinderAction`.
+> - **⌘G / ⇧⌘G** step next/previous in the new bar (`FindFeature`'s local key monitor →
+>   `FindBarController.stepIfActive(forward:)`), replacing the legacy `findNext:` / `findPrevious:`.
+>   They only act while the bar is open with matches; otherwise the key passes through.
+> - Deleted: `EditingSurface.performFind()` + all 5 implementations (`RichTextSurface` was the
+>   only real one, the rest were empty stubs); the duplicate `edit.find` command in `AppDelegate`
+>   (it routed to `performFindPanelAction:`); the hidden `MainMenuBuilder.findMenu()` that kept
+>   `performFindPanelAction:` / `findNext:` / `findPrevious:` / `useSelectionForFind:` alive as key
+>   equivalents; and `usesFindBar` / `isIncrementalSearchingEnabled` on the text view.
+> - Commit `bf1e944`. Net −47/+39 lines; grep-verified zero remaining NSTextFinder references.
+>
+> Note: the "Missing / broken" notes below predate the highlighting/marker seam work
+> (`setSearchHighlights` / `setSearchMarkers`) — match highlighting, next/prev pulse, minimap
+> markers, and the status-island metrics all ship now. This section is kept for history.
 
 ## 1. What it is (user-facing)
 
