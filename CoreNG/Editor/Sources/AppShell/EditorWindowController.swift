@@ -22,7 +22,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     var isDirty: Bool { window?.isDocumentEdited ?? false }
     /// An untitled, untouched, plain (no folder navigator) window — safe to repurpose for the
     /// next file open instead of spawning a redundant blank window.
-    var isReusableEmpty: Bool { fileURL == nil && !isDirty && navigatorVC == nil }
+    // NOTE: every window — even a brand-new empty one — grows a `navigatorVC` the first time
+    // `buildUI()` runs (it's created unconditionally in the split-view setup, just collapsed/
+    // hidden in "file mode"). So `navigatorVC == nil` is only true for the brief async window
+    // before that first build completes; a few hundred ms later (e.g. by the time an Open
+    // Recent click lands) it's always false, and the reuse check below never matches. What
+    // actually distinguishes a real folder window is whether the navigator has a root set.
+    var isReusableEmpty: Bool { fileURL == nil && !isDirty && navigatorVC?.rootURL == nil }
     weak var coordinator: OpenCoordinator?
     private var openResult: OpenResult?
     // Kept for HostKit (RenderKit untouched)
