@@ -511,7 +511,12 @@ final class MinimapNSView: NSView {
         let lineCount = model.totalLines
         guard lineCount > 0, !model.lineLengths.isEmpty else { return }
 
-        let rowH     = max(1.0, min(4.0, mapH / CGFloat(lineCount)))
+        // Fractional row height when the document overflows the strip: the WHOLE document always
+        // maps into mapH (VS Code "fit" mode). The old `max(1.0, …)` clamp silently dropped every
+        // line past the strip's pixel height — blocks/markers landed in "1 px per line" space
+        // while clicks scroll by document *fraction*, so on any file taller than the map the two
+        // never agreed (ticks in the wrong place, clicks landing on nothing).
+        let rowH     = min(4.0, mapH / CGFloat(lineCount))
         let contentH = min(mapH, CGFloat(lineCount) * rowH)
 
         let accent  = model.accentNSColor
@@ -529,7 +534,7 @@ final class MinimapNSView: NSView {
             guard clampedW > 0 else { continue }
 
             let y      = CGFloat(i) * rowH
-            let blockH = max(rowH - 0.5, 0.5)
+            let blockH = max(rowH - 0.5, 0.6)   // keep sub-pixel rows visible (overdraw is fine)
             cgCtx.setFillColor(accent.withAlphaComponent(0.40).cgColor)
             cgCtx.fill(CGRect(x: indentX, y: y, width: clampedW, height: blockH))
         }
@@ -539,7 +544,8 @@ final class MinimapNSView: NSView {
         drawViewportIndicator(cgCtx: cgCtx, accent: accent, mapW: mapW, contentH: contentH)
 
         if let hy = hoveredY {
-            let bandRect = NSRect(x: 0, y: hy - rowH / 2, width: mapW, height: rowH)
+            let bandH = max(rowH, 2.0)          // fractional rows: keep the hover band visible
+            let bandRect = NSRect(x: 0, y: hy - bandH / 2, width: mapW, height: bandH)
             cgCtx.setFillColor(accent.withAlphaComponent(0.08).cgColor)
             cgCtx.fill(bandRect)
         }
@@ -665,7 +671,14 @@ final class MinimapNSView: NSView {
 
     private func scrollFraction(for event: NSEvent) -> CGFloat {
         let y = convert(event.locationInWindow, from: nil).y
-        return max(0, min(1, y / max(1, bounds.height)))
+        // Normalise against the CONTENT height (same rowH formula as draw), not the raw bounds:
+        // on short documents the blocks stop at contentH < mapH, and dividing by bounds height
+        // made a click on a block scroll to an earlier fraction than the block represents.
+        let mapH = bounds.height
+        let lineCount = max(1, model.totalLines)
+        let rowH = min(4.0, mapH / CGFloat(lineCount))
+        let contentH = min(mapH, CGFloat(lineCount) * rowH)
+        return max(0, min(1, y / max(1, contentH)))
     }
 }
 
