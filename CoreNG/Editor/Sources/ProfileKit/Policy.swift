@@ -34,16 +34,15 @@ public func resolvePolicy(for p: DocumentProfile) -> Policy {
             statusLabel: "Scan mode — one very long line, layout budgeted"
         )
     }
-    if p.byteCount >= 1_000_000_000 {
-        return refine(base: scanBase(p), profile: p)
-    }
-    // Route to the streaming tier on size OR very high line count: a million-line
-    // file is "large" even when its bytes are modest (NSTextView chokes on the line
-    // count). estimatedLines = byteCount / avg line length (incl. newline).
-    let estimatedLines = p.byteCount / max(p.avgLineLength, 1)
-    if p.byteCount >= 50_000_000 || p.kind == .log || estimatedLines >= 200_000 {
-        return refine(base: fastBase(p), profile: p)
-    }
+    // Huge-file streaming tier (fast/scan viewport) disabled per request — always use the
+    // rich (NSTextView) component regardless of size.
+    // if p.byteCount >= 1_000_000_000 {
+    //     return refine(base: scanBase(p), profile: p)
+    // }
+    // let estimatedLines = p.byteCount / max(p.avgLineLength, 1)
+    // if p.byteCount >= 50_000_000 || p.kind == .log || estimatedLines >= 200_000 {
+    //     return refine(base: fastBase(p), profile: p)
+    // }
     return refine(base: richBase(p), profile: p)
 }
 
@@ -89,7 +88,7 @@ private func refine(base: Policy, profile p: DocumentProfile) -> Policy {
         pol.highlight = .levelColoring
         pol.statusLabel = "Fast mode — log, follow + level coloring"
         pol.viewMode = p.isGrowing ? .follow : .text
-        if pol.tier == .rich { pol.tier = .fast; pol.render.softWrap = false }
+        // if pol.tier == .rich { pol.tier = .fast; pol.render.softWrap = false }
     case .csv:
         pol.capabilities.insert(.columnView)
         pol.statusLabel = appendSuffix(pol.statusLabel, "Column view — CSV")
@@ -102,15 +101,11 @@ private func refine(base: Policy, profile p: DocumentProfile) -> Policy {
         pol.capabilities.insert(.statementNav)
         pol.highlight = pol.tier == .rich ? .visibleOnly : .none
         pol.statusLabel = "Fast mode — SQL dump, statement nav"
-        // Forced to fast/viewport regardless of size: EditorWindowController's rich-tier open
-        // path does an UNBOUNDED `read(byteRange: 0..<byteLength)` + single-String decode,
-        // documented there as "Bounded read — only for files that resolve to rich tier
-        // (small)" — an invariant, not a suggestion. SQL dumps are routinely hundreds of MB;
-        // letting one reach rich tier hands RichTextSurface (NSTextView/TextKit) a
-        // quarter-billion-character String, which silently fails to produce a window at all
-        // (AppKit's exception handler swallows whatever throws — no crash, no error shown,
-        // the file just never opens). Confirmed empirically 2026-07-03 with a real 221MB dump.
-        if pol.tier == .rich { pol.tier = .fast; pol.render.softWrap = false }
+        // Fast/viewport demotion for huge SQL dumps disabled per request (always rich now).
+        // NOTE: EditorWindowController's rich-tier open path does an UNBOUNDED
+        // `read(byteRange: 0..<byteLength)` + single-String decode — a multi-hundred-MB SQL
+        // dump can silently fail to open a window at all (confirmed 2026-07-03, 221MB file).
+        // if pol.tier == .rich { pol.tier = .fast; pol.render.softWrap = false }
     case .diff:
         pol.capabilities.insert(.hunkColoring)
         pol.highlight = .hunkColoring
