@@ -119,7 +119,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         w.titleVisibility = .visible
         w.isOpaque = true
         w.backgroundColor = NSColor.windowBackgroundColor
-        w.minSize = NSSize(width: 680, height: 460)
+        // Small floor only to keep the toolbar from clipping its own controls — not a
+        // deliberate "minimum usable editor size." Was 680×460, which blocked resizing to
+        // anything meaningfully smaller than a normal window.
+        w.minSize = NSSize(width: 320, height: 200)
         return w
     }
 
