@@ -60,6 +60,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     private var lifecycleTask: Task<Void, Never>?
     private var themeTask: Task<Void, Never>?
     private var autosaveTask: Task<Void, Never>?
+    // Saves 5s after the last edit if untouched, and immediately on focus loss (see
+    // scheduleIdleAutosave()/windowDidResignKey).
+    private var idleAutosaveTask: Task<Void, Never>?
     private var inspectorToken: MountToken?
 
     // Text-Model Bridge (P00): coalesced mirror of the NSTextView into the HostKit buffer seam.
@@ -528,6 +531,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             sf.onTextChange = { [weak self, weak w] in
                 w?.isDocumentEdited = true
                 self?.scheduleBufferMirror(ctx)
+                self?.scheduleIdleAutosave()
                 if let self, let strip = self.statusStrip {
                     Self.pushCounts(from: sf, to: strip)
                 }
@@ -905,9 +909,29 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         autosaveTask?.cancel()
         mirrorTask?.cancel()
         writebackTask?.cancel()
+        idleAutosaveTask?.cancel()
         if let token = inspectorToken { docContext?.surfaces.unmount(token) }
         watchTask?.cancel()
         onClose()
+    }
+
+    /// Save immediately when the window loses focus — don't wait for the periodic autosave
+    /// tick if the user just switched away.
+    func windowDidResignKey(_ n: Notification) {
+        idleAutosaveTask?.cancel()
+        performAutosave()
+    }
+
+    /// Save 5s after the last edit if the window stays untouched — same idea as
+    /// `windowDidResignKey`, for the case where the user just stops typing without switching
+    /// windows. Cancelled/rescheduled on every keystroke via `onTextChange`.
+    private func scheduleIdleAutosave() {
+        idleAutosaveTask?.cancel()
+        idleAutosaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            await MainActor.run { self?.performAutosave() }
+        }
     }
 
     func windowShouldClose(_ s: NSWindow) -> Bool {
