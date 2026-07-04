@@ -213,7 +213,31 @@ final class DropOpenTextView: NSTextView {
         return super.readSelection(from: pboard, type: type)
     }
 
-    // MARK: — ⌘-click: place (or remove) a caret at the click point
+    // MARK: — ⌘-click bare-caret multi-cursor
+    //
+    // `NSTextView.selectedRanges` is AppKit's own multi-range mechanism, but per its own header
+    // doc the array may only contain more than one entry if every entry beyond a lone range is
+    // NON-ZERO length: "elements are... (except for the case of a single range) [of]
+    // non-zero-length." A ⌘-click caret is, by definition, zero-length — so it's outside
+    // `selectedRanges`' contract and AppKit silently doesn't do anything useful with it
+    // (confirmed live: swapping the trigger key from ⌘ to ⌥ made no difference at all, which
+    // ruled out a modifier-detection bug and pointed straight at this). ⌘D/⌘⇧L are unaffected —
+    // they add real (non-zero) selections, squarely within spec — see `CodeEditorView`'s
+    // `addNextOccurrenceOfSelection`/`selectAllOccurrencesOfSelection`.
+    //
+    // The fix mirrors v1's own approach (`NSTextView+MultiCursor.swift`'s `insertionLocations`):
+    // track secondary bare-caret offsets ourselves, draw them with `NSTextInsertionIndicator`
+    // (macOS 14+, the same view Xcode's multi-cursor uses for exactly this), and replicate each
+    // edit at every tracked offset by temporarily pointing `selectedRange` at it and calling
+    // through to `super` — reusing 100% of AppKit's own typing/deletion logic rather than
+    // reimplementing it. Perf: every entry point below starts with a `secondaryCarets.isEmpty`
+    // check, so ordinary single-caret typing (the overwhelming majority of keystrokes) takes the
+    // exact same fast path as before this feature existed — zero added cost.
+
+    /// Character offsets of every EXTRA caret beyond the one AppKit already tracks natively
+    /// (`selectedRange()`). Empty except while multi-cursor is actually in use.
+    private var secondaryCarets: [Int] = []
+    private var secondaryCaretIndicators: [NSTextInsertionIndicator] = []
 
     /// ⌘-click drops an extra caret at the clicked point instead of collapsing the selection
     /// to a single click — the same gesture VS Code/Xcode/Sublime use. ⌘-clicking exactly on an
@@ -225,56 +249,109 @@ final class DropOpenTextView: NSTextView {
             super.mouseDown(with: event)
             return
         }
+        // `super.mouseDown` normally makes the view first responder as a side effect of
+        // tracking the click; skipping `super` entirely (below) skips that too.
+        window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
         let idx = characterIndexForInsertion(at: point)
-        var ranges = selectedRanges.map(\.rangeValue)
-        if ranges.count > 1, let existing = ranges.firstIndex(where: { $0.length == 0 && $0.location == idx }) {
-            ranges.remove(at: existing)
-        } else {
-            ranges.append(NSRange(location: idx, length: 0))
+        if let existing = secondaryCarets.firstIndex(of: idx) {
+            secondaryCarets.remove(at: existing)
+        } else if idx != selectedRange().location {
+            // A click exactly on the primary caret is a no-op, not a degenerate zero-distance
+            // "second" caret stacked on top of the first.
+            secondaryCarets.append(idx)
         }
-        selectedRanges = ranges.map { NSValue(range: $0) }
+        syncSecondaryCaretIndicators()
     }
 
-    /// Esc collapses every secondary caret back to just the most recently placed one — the
-    /// standard escape hatch once you're done editing at multiple points. Falls through to the
-    /// default cancel behavior (e.g. dismissing an inline panel) when there's only one caret.
+    /// Esc collapses every secondary caret away, keeping only the primary — the standard escape
+    /// hatch once you're done editing at multiple points. Falls through to the default cancel
+    /// behavior (e.g. dismissing an inline panel) when there are no secondary carets.
     override func cancelOperation(_ sender: Any?) {
-        guard selectedRanges.count > 1, let primary = selectedRanges.last else {
+        guard !secondaryCarets.isEmpty else {
             super.cancelOperation(sender)
             return
         }
-        selectedRanges = [primary]
+        secondaryCarets = []
+        syncSecondaryCaretIndicators()
+    }
+
+    /// Every character-insertion path (typed keys, autocomplete, paste, dictation) funnels
+    /// through here — the single choke point needed to replicate typing at every secondary
+    /// caret without hooking each individual key.
+    override func insertText(_ string: Any, replacementRange: NSRange) {
+        guard !secondaryCarets.isEmpty else {
+            super.insertText(string, replacementRange: replacementRange)
+            return
+        }
+        applyAtAllCarets { super.insertText(string, replacementRange: replacementRange) }
+    }
+
+    // Backspace/forward-delete/newline/tab/word-delete each get their own thin override below
+    // (these are plain NSResponder methods NSTextView implements directly, not funneled through
+    // `doCommandBySelector` in a way Swift can intercept). Everything else — arrow-key
+    // movement, `cancelOperation:` (handled separately above), etc. — is simply never
+    // overridden here, so it's untouched and unreplicated by construction.
+
+    override func deleteBackward(_ sender: Any?) { replicated { super.deleteBackward(sender) } }
+    override func deleteForward(_ sender: Any?) { replicated { super.deleteForward(sender) } }
+    override func insertNewline(_ sender: Any?) { replicated { super.insertNewline(sender) } }
+    override func insertTab(_ sender: Any?) { replicated { super.insertTab(sender) } }
+    override func insertBacktab(_ sender: Any?) { replicated { super.insertBacktab(sender) } }
+    override func deleteWordBackward(_ sender: Any?) { replicated { super.deleteWordBackward(sender) } }
+    override func deleteWordForward(_ sender: Any?) { replicated { super.deleteWordForward(sender) } }
+
+    private func replicated(_ superCall: () -> Void) {
+        guard !secondaryCarets.isEmpty else {
+            superCall()
+            return
+        }
+        applyAtAllCarets(superCall)
+    }
+
+    /// Replicates `action` — a `super` call that always acts on `self.selectedRange` — at the
+    /// primary caret AND every secondary caret, as one undo step. Processed highest-offset
+    /// first: an edit at a higher offset can never invalidate a not-yet-processed lower one, so
+    /// no offset-rebasing is needed between iterations (the classic multi-cursor trick).
+    private func applyAtAllCarets(_ action: () -> Void) {
+        let originalPrimary = selectedRange()
+        undoManager?.beginUndoGrouping()
+        defer { undoManager?.endUndoGrouping() }
+
+        enum Slot { case primary, secondary }
+        var all: [(slot: Slot, range: NSRange)] = secondaryCarets.map { (.secondary, NSRange(location: $0, length: 0)) }
+        all.append((.primary, originalPrimary))
+        all.sort { $0.range.location > $1.range.location }
+
+        var newSecondaryCarets: [Int] = []
+        var newPrimary = originalPrimary
+        for entry in all {
+            setSelectedRange(entry.range)
+            action()
+            switch entry.slot {
+            case .primary:   newPrimary = selectedRange()
+            case .secondary: newSecondaryCarets.append(selectedRange().location)
+            }
+        }
+        secondaryCarets = newSecondaryCarets.sorted()
+        // Restore the caret AppKit itself shows/blinks to the primary's post-edit position —
+        // the loop above leaves it wherever the LAST (lowest-offset) entry landed otherwise.
+        setSelectedRange(newPrimary)
+        syncSecondaryCaretIndicators()
     }
 
     // MARK: — Secondary caret indicators (visible blinking carets beyond the primary one)
     //
-    // `selectedRanges` natively drives multi-range SELECTION highlighting and multi-point
-    // TYPING — but AppKit's classic single blinking caret only ever tracks `selectedRanges[0]`.
-    // A zero-length secondary range (exactly what ⌘-click adds) is therefore live in the model
-    // — typing does land there — but invisible: nothing is drawn at it. `NSTextInsertionIndicator`
-    // (macOS 14+) is Apple's own fix for this (the same mechanism Xcode's multi-cursor uses):
-    // an explicit small NSView placed at the caret's glyph position. Synced from the one place
-    // AppKit itself funnels every selection change through, so it stays correct across
-    // ⌘-click, ⌘D, ⌘⇧L, typing, and Esc without each call site remembering to update it.
-
-    private var secondaryCaretIndicators: [NSTextInsertionIndicator] = []
-
-    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
-        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
-        syncSecondaryCaretIndicators()
-    }
+    // `NSTextInsertionIndicator` (macOS 14+) is Apple's own mechanism for drawing an extra
+    // blinking caret anywhere — the same view Xcode's multi-cursor uses. AppKit's classic single
+    // caret only ever tracks the one at `selectedRange()`; every secondary bare-caret offset
+    // needs one of these explicitly, positioned at its glyph rect.
 
     private func syncSecondaryCaretIndicators() {
         secondaryCaretIndicators.forEach { $0.removeFromSuperview() }
         secondaryCaretIndicators = []
-        let ranges = selectedRanges.map(\.rangeValue)
-        // AppKit's own caret already tracks ranges[0] (`selectedRange()` returns the first);
-        // every other zero-length range needs its own explicit indicator. Non-zero-length
-        // secondary ranges (⌘D/⌘⇧L matches) already render via native selection highlighting.
-        guard ranges.count > 1 else { return }
-        for range in ranges.dropFirst() where range.length == 0 {
-            guard let rect = caretRect(atCharacterIndex: range.location) else { continue }
+        for offset in secondaryCarets {
+            guard let rect = caretRect(atCharacterIndex: offset) else { continue }
             let indicator = NSTextInsertionIndicator(frame: rect)
             indicator.displayMode = .visible
             indicator.color = desiredCaretColor ?? insertionPointColor
@@ -286,7 +363,7 @@ final class DropOpenTextView: NSTextView {
     /// The on-screen rect (view-local coordinates) of a thin caret at `idx`, including the
     /// end-of-document case where there's no glyph to anchor to.
     private func caretRect(atCharacterIndex idx: Int) -> NSRect? {
-        guard let lm = layoutManager, let tc = textContainer else { return nil }
+        guard let lm = layoutManager, textContainer != nil else { return nil }
         let numberOfGlyphs = lm.numberOfGlyphs
         func offsetRect(_ r: NSRect) -> NSRect {
             NSRect(x: r.minX + textContainerOrigin.x, y: r.minY + textContainerOrigin.y, width: 2, height: r.height)
