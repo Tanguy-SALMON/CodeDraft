@@ -339,7 +339,28 @@ its containing scroll view or window (Features/Minimap in CoreNG/Editor/Sources/
 check MinimapView or its NSView container's frame/autoresizing setup vs. how the main editor's
 background view is sized).
 
-**Status:** not started, reported 2026-07-04, UI polish.
+**Status:** done, fixed 2026-07-04 (`ffc6741`) — `strip` pulled out of the vertical
+`NSStackView` into a plain overlay subview pinned to leading/trailing/bottom only.
+
+---
+
+## Detect HTML/JS/CSS content and highlight with the right syntax
+
+When a file's content is clearly HTML, JavaScript, or CSS but the extension doesn't say so
+(no extension, wrong/generic extension, a draft, a paste, a temp file, etc.), the editor
+should sniff the content and apply the matching language's syntax colorization instead of
+falling back to plain/no highlighting.
+
+**Likely area:** `Language.forFileName`/`forExtension`/`forShebang` in
+`HighlightKit/Language.swift` only match by filename/extension/shebang today — no content
+sniff fallback. `Features/PasteToDraft/DraftLanguageGuesser.swift` already has a working
+content-based guesser (HTML/JS/TS/CSS among ~17 languages) but it's only wired into the
+paste-to-draft capture path, not into the general file-open path
+(`EditorWindowController.loadContent(url:)`, `Sources/AppShell/EditorWindowController.swift`).
+Likely fix: when extension/shebang lookup returns nil, fall back to
+`DraftLanguageGuesser.guess(content:)` on the loaded text before building the rich surface.
+
+**Status:** not started, reported 2026-07-04.
 
 ---
 
