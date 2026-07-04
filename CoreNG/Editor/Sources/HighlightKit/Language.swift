@@ -1,3 +1,22 @@
+// HighlightKit language registry — clean-room, model-free syntax highlighting.
+//
+// Everything is inline Swift data (no bundled grammar/`.cotsyntax`/tree-sitter files, no
+// downloads, no network): as of 2026-07-04, **79 languages across 306 file extensions**,
+// 12 dedicated lexers (Lexer.swift) + 15 curly-brace keyword sets (`braceKeywords`, Lexer.swift).
+// Lexers scan raw UTF-8 bytes on the visible region only, so colour keeps up with typing and
+// scales to gigabyte files. Keyword lists are facts from each language's own spec — nothing copied.
+//
+// ── How to add a language ─────────────────────────────────────────────────────────────────
+//  1. Baseline colour (strings/comments/numbers): add ONE row to `Language.all` below, routed to
+//     the closest lexer id — `.c` for `//`+`{}` languages, `.generic` for `#`/`//` languages,
+//     or a light lexer (`.shell`/`.config`/`.markup`/`.css`/`.sql`/`.yaml`/`.markdown`/`.json`).
+//     Add its extensions; optionally a shebang in `forShebang` and a special filename in `forFileName`.
+//  2. Real keyword colour (curly-brace languages only): add a `Name: Set<String>` entry to
+//     `braceKeywords` in Lexer.swift keyed by the exact display name — the factory injects it, no
+//     new `LanguageID` case needed.
+//  3. A full token model: write a dedicated `…Lexer: Highlighter` and wire a `LanguageID` case.
+// Lock any addition with a test in `Tests/HighlightKitTests/LanguageWideningTests.swift`.
+
 /// Supported language identifiers. Each maps to a `Highlighter` in `makeHighlighter`.
 /// Languages without a dedicated lexer reuse `.c` (curly-brace family: strings, `//`,
 /// `/* */`, numbers) or `.generic` (baseline: strings, `#`/`//` comments, numbers) while

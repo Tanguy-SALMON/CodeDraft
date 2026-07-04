@@ -28,7 +28,7 @@ against the HostKit seams, and test scenarios.
 |---|---|---|
 | [P10](P10-multi-cursor.md) | Multi-cursor | ✅ 2/5 — ⌘D works; missing ⌘⇧L select-all |
 | [P11](P11-find-replace.md) | Find & replace | 🟡 4/5 — **gated by unwired DecorationStore**; no ⌘G/case-preserve/history UI; FindResults orphaned |
-| [P12](P12-syntax-highlighting.md) | Syntax highlighting | 🟡 5/5 — only 5 hand-lexers vs promised 16; no dotfile/shebang detection |
+| [P12](P12-syntax-highlighting.md) | Syntax highlighting | 🟢 coverage done (2026-07-04): 79 languages / 306 extensions, 12 dedicated lexers + 15 keyword sets, shebang + special-filename detection (see `CoreNG/README.md`). Remaining: deeper per-language grammars (incremental). |
 | [P13](P13-reformat-code.md) | Reformat code | 🟡 2/5 — spine solid; ~6 formatters + syntax routing missing |
 | [P14](P14-minimap.md) | Minimap | 🟡 2/5 — scroll/drag/eligibility/persistence/outline-labels done; blocks are flat-color per-line bars, not per-token syntax-colored text |
 | [P15](P15-editor-grid.md) | Editor grid | ✅ 1/5 — works; cells not square, no theme tint/persistence |
