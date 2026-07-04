@@ -39,7 +39,7 @@ against the HostKit seams, and test scenarios.
 | PRP | Feature | Status |
 |---|---|---|
 | [P16](P16-ai-code-generation.md) | AI code generation | 🟡 4/5 — chat works; `.done` never reconciles disk→buffer |
-| [P17](P17-agentic-editor.md) | Agentic editor | 🟡 4/5 — change-markers built but **unwired**; needs reconcile + DecorationStore→view |
+| [P17](P17-agentic-editor.md) | Agentic editor | ❌ dropped 2026-07-05 — change-markers (+ DecorationStore) removed entirely; owner won't run AI-driven editing in this app |
 | [P18](P18-keyboard-first-chat.md) | Keyboard-first chat | ✅ 1/5 — at parity |
 
 ## Open, run & convert
@@ -63,12 +63,12 @@ against the HostKit seams, and test scenarios.
 
 ## Roll-up
 - ✅ **Ported (9):** P03, P07, P08, P10, P15, P18, P22, P26, P27
-- 🟡 **Partial (13):** P01, P04, P05, P06, P11, P12, P13, P14, P16, P17, P19, P20, P24
+- 🟡 **Partial (12):** P01, P04, P05, P06, P11, P12, P13, P14, P16, P19, P20, P24
 - ❌ **Missing (5):** P02, P09, P21, P23, P25
+- **Dropped (1):** P17 (change markers + DecorationStore removed entirely, 2026-07-05)
 
 ## Cross-cutting keystones (unblock several PRPs at once)
-1. **Wire `DecorationStore` → live `DocumentView`** (`decorationSource` + `DecorationClickRecognizer`) — unblocks P11, P17. (P14's scroll binding shipped directly via `WindowSurfaces` seams, bypassing this keystone.)
-2. **Chat edit reconcile** — on `.done`, re-read disk and `applyEdit(provenance:.ai, emittingTo: ctx.changes)` — unblocks P16 + P17.
-3. **`OpenOutcome.openFolder` + file-swap-in-window** — unblocks P02, P20, P21.
+1. **Chat edit reconcile** — on `.done`, re-read disk and `applyEdit(provenance:.ai, emittingTo: ctx.changes)` — unblocks P16. (Previously also listed for P17/change-markers; P17 is dropped, not blocked.)
+2. **`OpenOutcome.openFolder` + file-swap-in-window** — unblocks P02, P20, P21.
 </content>
 </invoke>

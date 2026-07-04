@@ -1383,64 +1383,6 @@ extension EditorWindowController: NSToolbarDelegate {
     }
 }
 
-// DecorationAdapter — kept for HostKit/RenderKit compilation; no-op when render view absent
-final class DecorationAdapter: ViewportDecorationSource {
-    private let store: DecorationStore
-
-    init(store: DecorationStore) { self.store = store }
-
-    func decorations(inByteRange range: Range<Int>) -> [RenderDecoration] {
-        store.decorations(in: range).map { resolved in
-            RenderDecoration(
-                range: resolved.range,
-                kind: mapKind(resolved.kind),
-                id: AnyHashable(resolved.id)
-            )
-        }
-    }
-
-    private func mapKind(_ kind: DecorationKind) -> RenderDecorationKind {
-        switch kind {
-        case .gutterMarker(let sym, let tint):
-            return .gutterMarker(symbolName: sym, tint: tint)
-        case .inlineRun(let style):
-            switch style {
-            case .underline: return .inlineRun(tint: ThemeColor(r: 0.3, g: 0.6, b: 1.0, a: 0.8))
-            case .strikethrough: return .inlineRun(tint: ThemeColor(r: 0.8, g: 0.2, b: 0.2, a: 0.8))
-            case .highlight(let c): return .inlineRun(tint: c)
-            }
-        case .leftBorder(let tint):
-            return .leftBorder(tint: tint)
-        case .background(let tint):
-            return .background(tint: tint)
-        }
-    }
-}
-
-// DecorationClickRecognizer — kept for compilation; wired to render view only when present
-@MainActor
-final class DecorationClickRecognizer: NSClickGestureRecognizer {
-    private weak var dv: DocumentView?
-    private let onHit: @MainActor (RenderDecoration) -> Void
-
-    init(documentView: DocumentView, onHit: @escaping @MainActor (RenderDecoration) -> Void) {
-        self.dv = documentView
-        self.onHit = onHit
-        super.init(target: nil, action: nil)
-        target = self
-        action = #selector(handleClick(_:))
-        numberOfClicksRequired = 1
-        delaysPrimaryMouseButtonEvents = false
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    @objc private func handleClick(_ sender: NSClickGestureRecognizer) {
-        guard let dv else { return }
-        let pt = sender.location(in: dv)
-        if let deco = dv.decoration(at: pt) { onHit(deco) }
-    }
-}
-
 // MARK: - ScratchRunProviding (run an untitled scratch via its archived draft)
 
 extension EditorWindowController: ScratchRunProviding {

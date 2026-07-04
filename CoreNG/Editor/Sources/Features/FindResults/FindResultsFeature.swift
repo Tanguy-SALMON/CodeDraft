@@ -184,20 +184,8 @@ final class FindResultsController {
     }
 
     private func navigate(to result: FindResult) {
-        // Flash a decoration at the offset, then remove it after a delay
-        let flashID = "findresults.flash.\(result.id)"
-        let flashColor = ThemeColor(r: 1.0, g: 0.85, b: 0.0, a: 0.55)
         let range = result.byteOffset ..< (result.byteOffset + 1)
-        ctx.decorations.add(Decoration(
-            id: flashID,
-            range: range,
-            kind: .background(tint: flashColor)
-        ))
-
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(800))
-            self?.ctx.decorations.remove(id: flashID)
-        }
+        ctx.surfaces.scrollToByteRange?(range)
     }
 }
 

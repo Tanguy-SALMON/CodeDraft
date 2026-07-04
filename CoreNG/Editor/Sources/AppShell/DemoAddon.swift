@@ -68,18 +68,6 @@ enum DemoAddon {
             }
         }
 
-        // Paint a gutter decoration on the first line with click-to-revert
-        let decorationID = "demo.gutter.line0"
-        ctx.decorations.add(Decoration(
-            id: decorationID,
-            range: 0..<1,
-            kind: .gutterMarker(symbolName: "sparkles", tint: ThemeColor(r: 0.4, g: 0.6, b: 1.0, a: 1.0)),
-            revert: {
-                ctx.decorations.remove(id: decorationID)
-                print("[DemoAddon] Decoration reverted via click")
-            }
-        ))
-
         // Mount a small premium SwiftUI inspector panel via WindowSurfaces
         let token = ctx.surfaces.mount(DemoInspectorView(), in: .inspector)
         if let effectView = ctx.surfaces.mountedView(for: token),

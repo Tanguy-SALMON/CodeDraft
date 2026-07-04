@@ -93,12 +93,16 @@ Status as of 2026-07-04 (see **Session log** below for detail):
 
 ### 🟡 Partials to finish (already in v2, below parity)
 
-- **Change markers** display — gated on the unwired `DecorationStore` keystone.
-  (Correction 2026-07-04: Find/Replace does **not** share this blocker — it shipped on its
-  own dedicated seam, `ctx.surfaces.setSearchHighlights` → `CodeEditorView` NSTextView
-  temporary attributes, and is functionally complete: highlight-all, next/prev nav,
-  replace + replace-all, case-preserving replace, in-selection scope, minimap match markers,
-  themed UI. `DecorationStore` unblocks change markers alone now, not two things.)
+- ~~Change markers display~~ — **Change Markers (PRP 28) removed entirely, 2026-07-05**
+  (owner: won't run AI-driven editing in this app, so AI-edit provenance highlighting has no
+  use case here). Deleted `Features/ChangeMarkers/ChangeMarkersFeature.swift`,
+  `HostKit/Decoration.swift`, `RenderKit/DecorationTypes.swift`, `RenderKit/DecorationDraw.swift`,
+  `RenderKit/ViewportDecorations.swift`, and the `DecorationAdapter`/`DecorationClickRecognizer`
+  placeholder classes — the whole `DecorationStore` subsystem, not just this one consumer.
+  Find/Replace was never affected (its own independent seam, see below) —
+  `Features/FindResults/FindResultsFeature.swift`'s unrelated decoration use (a result-row
+  click flash) was swapped for the existing `scrollToByteRange` seam instead, which actually
+  fixes a real bug found along the way: clicking a Find Results row previously did nothing.
 - **Reformat** language formatters, **semantic auto-tags** surfacing, huge-file tier still
   read-only (by design for now). (Minimap moved out of this list 2026-07-04 — see below, it's
   much further along than "partial" implies; only per-token color remains.)
@@ -115,18 +119,11 @@ Status as of 2026-07-04 (see **Session log** below for detail):
 
 - **Find/Replace** — fully shipped (2026-07-04): overlay bar, multi-cursor, highlight-all
   with distinct current match, next/prev nav, replace + replace-all, case-preserving replace,
-  in-selection scope, minimap match markers, themed capsule UI, status-island metrics. Not
-  gated on `DecorationStore` — its own independent seam. Remaining gap vs. v1: no ⌘G-history
-  dropdown.
-- **Change markers** (PRP 28) — built + registered but decorations **don't reach the view**.
-  Correction (2026-07-04, verified live): worse than "unwired" — `DecorationStore` is defined
-  (`HostKit/Decoration.swift:35`) and used by `ChangeMarkersFeature.swift:108-129`, but
-  `_decorationSource` is **never assigned anywhere** in the codebase (checked in
-  `DocumentView.swift:480-486`, permanently `nil`); `DecorationAdapter` even carries a comment
-  admitting it's a no-op placeholder (`EditorWindowController.swift:1347`); the drawing code
-  exists (`RenderKit/DecorationDraw.swift:19-84`) but has nothing feeding it. This is a real
-  **build task** (wire the source), not a connection fix — size it accordingly. The one
-  genuine remaining blocker in this section.
+  in-selection scope, minimap match markers, themed capsule UI, status-island metrics. Never
+  gated on `DecorationStore` (removed 2026-07-05, see above) — always its own independent
+  seam. Remaining gap vs. v1: no ⌘G-history dropdown.
+- ~~Change markers (PRP 28)~~ — **removed entirely 2026-07-05**, not fixed. See the note above
+  (🟡 Partials to finish) for what was deleted and why.
 - **Minimap** — far more done than a one-liner suggests (verified 2026-07-04 against
   `Features/Minimap/MinimapFeature.swift` + full git history, no unmerged work hiding
   elsewhere): faithful port of colored line blocks + viewport indicator + click/drag (P14),

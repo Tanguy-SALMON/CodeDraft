@@ -1,6 +1,10 @@
 # PRP P17 — Agentic Editor
 
-**Section:** AI assistant  ·  **CoreNG status:** PARTIAL (difficulty 4/5)
+**Section:** AI assistant  ·  **CoreNG status:** DROPPED (2026-07-05) — owner won't run AI-driven
+editing in this app. `Features/ChangeMarkers/ChangeMarkersFeature.swift`, `HostKit/Decoration.swift`,
+`RenderKit/DecorationTypes.swift`/`DecorationDraw.swift`/`ViewportDecorations.swift`, and the
+`DecorationAdapter`/`DecorationClickRecognizer` placeholders were deleted entirely — not just
+unwired, gone. Kept below for historical reference only.
 
 ## 1. What it is (user-facing)
 

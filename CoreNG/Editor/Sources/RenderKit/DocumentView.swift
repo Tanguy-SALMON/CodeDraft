@@ -31,8 +31,6 @@ public final class DocumentView: NSView {
     /// ⌘-scroll delta forwarded to the surface for live font zoom (nil = no handler).
     public var onCommandScroll: ((CGFloat) -> Void)?
 
-    var _decorationSource: ViewportDecorationSource?
-
     var marked: MarkedText?
 
     // Invoked whenever the laid-out visible line range changes (scroll/resize/edit).
@@ -475,14 +473,6 @@ public final class DocumentView: NSView {
 
         if marked != nil {
             drawMarkedText(in: range, ctx: ctx)
-        }
-
-        if _decorationSource != nil {
-            let vbr = visibleByteRangeApprox()
-            if !vbr.isEmpty {
-                let cmds = resolveDecorationCmds(visibleByteRange: vbr, lineRange: range, gutterWidth: leadingInset)
-                drawDecorationCmds(cmds)
-            }
         }
 
         if caretVisible && fr {

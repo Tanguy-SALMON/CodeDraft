@@ -75,7 +75,6 @@ public extension AppFeature {
             ThemesFeature(),
             ReformatFeature(),
             // Wave 3
-            ChangeMarkersFeature(),
             CommentingFeature(),
             LineOpsFeature(),
             FindFeature(),
