@@ -62,6 +62,12 @@ public final class WindowSurfaces {
     // it. The switcher runs the `hexImage.toggle` command; showingImage picks the glyph/tooltip.
     public var setImageToggle: ((_ available: Bool, _ showingImage: Bool) -> Void)?
 
+    // Find-bar match highlighting (P11): the Find feature calls this with every match's byte
+    // range (ascending) + the current-match index, and AppShell paints them on the rich editor
+    // (NSTextView temporary attributes). `clearSearchHighlights` removes them.
+    public var setSearchHighlights: ((_ byteRanges: [Range<Int>], _ current: Int?) -> Void)?
+    public var clearSearchHighlights: (() -> Void)?
+
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.
     // Parameters: (sfSymbolName, message). Error tinting is not exposed here — features

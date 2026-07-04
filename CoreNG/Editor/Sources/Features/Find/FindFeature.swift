@@ -136,7 +136,6 @@ final class FindBarController {
         }
 
         let query = buildQuery()
-        let decorations = ctx.decorations
         let model = self.model
 
         searchTask = Task { [weak self] in
@@ -148,36 +147,14 @@ final class FindBarController {
                 count = update.count
                 await MainActor.run { model.matchCount = count }
             }
-            // After search completes, repaint all matches — use engine stream via a fresh search
-            // We re-run the engine-level scan to get actual ranges for highlighting
-            await self.paintMatchDecorations(query: query, decorations: decorations, model: model)
+            if Task.isCancelled { return }
+            // `find` ran on ctx.search — its match ranges are now available directly (no re-scan).
+            // Paint them on the rich editor via the AppShell seam.
+            let ranges = await ctx.search.allMatchRanges()
+            await MainActor.run { [weak self] in
+                self?.ctx.surfaces.setSearchHighlights?(ranges, nil)
+            }
         }
-    }
-
-    private func paintMatchDecorations(query: SearchQuery, decorations: DecorationStore, model: FindBarModel) async {
-        // Create a temporary SearchSession to get match ranges for decorations
-        let tmpSession = SearchSession(buffer: ctx.buffer)
-        var ids: [String] = []
-        var count = 0
-        let matchStream = await tmpSession.find(query, caret: 0)
-        for await _ in matchStream {
-            if Task.isCancelled { break }
-            count += 1
-        }
-        // Do another scan to get ranges for decoration painting
-        let tmpSession2 = SearchSession(buffer: ctx.buffer)
-        let matchStream2 = await tmpSession2.find(query, caret: 0)
-        var matchIdx = 0
-        // We can't get individual match ranges from SearchSession.find — it gives updates not ranges.
-        // Use the engine-level scan by abusing SearchSession as a MatchProvider.
-        // Since SearchSession.stream() returns empty, we use a direct approach:
-        // Store match ranges as we iterate SearchEngine directly.
-        // SearchSession wraps SearchEngine privately, so we build a new SearchEngine via the buffer.
-        _ = matchStream2
-        _ = count
-        _ = matchIdx
-        _ = ids
-        await MainActor.run { [weak self] in self?.activeMatchIDs = ids }
     }
 
     private func buildQuery() -> SearchQuery {
@@ -189,9 +166,7 @@ final class FindBarController {
     }
 
     private func clearMatchDecorations() {
-        for id in activeMatchIDs {
-            ctx.decorations.remove(id: id)
-        }
+        ctx.surfaces.clearSearchHighlights?()
         activeMatchIDs = []
     }
 

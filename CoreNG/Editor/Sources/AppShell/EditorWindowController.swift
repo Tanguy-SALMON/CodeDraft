@@ -585,6 +585,14 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             // Editor trailing accessory seam: the minimap docks into this per-window slot.
             ctx.surfaces.editorTrailingContainer = { [weak minimapSlot] in minimapSlot }
 
+            // Find-bar match highlighting seam (P11): paint matches on the rich editor.
+            ctx.surfaces.setSearchHighlights = { [weak self] ranges, current in
+                (self?.surface as? RichTextSurface)?.codeEditorView.setSearchHighlights(ranges, current: current)
+            }
+            ctx.surfaces.clearSearchHighlights = { [weak self] in
+                (self?.surface as? RichTextSurface)?.codeEditorView.clearSearchHighlights()
+            }
+
             // Editor-pane overlay seam: the P29 image preview mounts over the hex/text area here.
             ctx.surfaces.editorPaneOverlay = { [weak centerContainer] in centerContainer }
 
