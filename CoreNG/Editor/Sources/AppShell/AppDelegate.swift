@@ -95,6 +95,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(forName: .editorFontChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyEditorFontToAll() }
         }
+        // Flush dirty drafts immediately on sleep/shutdown — the periodic .autosaveTick alone
+        // could otherwise lose up to its own interval's worth of edits if the lid closes or the
+        // machine powers off between ticks.
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.willPowerOffNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.flushDirtyDraftsNow() }
+            }
+        }
         // Ported CodeDraft features attach to the HostKit seams here — the only app-level touch point.
         FeatureBootstrap.registerAll(
             appContext,
@@ -551,6 +559,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     shortcut: KeyShortcut(key: "p", modifiers: Int(NSEvent.ModifierFlags([.command]).rawValue)),
                     run: { PaletteController.shared.toggle() }),
         ])
+    }
+
+    /// Fires the same `.autosaveTick` every dirty window already flushes on its periodic timer —
+    /// just immediately, right before the system sleeps or powers off, instead of waiting for the
+    /// next tick to come around.
+    private func flushDirtyDraftsNow() {
+        for wc in openCoordinator.dirtyControllers {
+            wc.docContext?.lifecycle.emit(.autosaveTick)
+        }
     }
 
     private func checkAutosaveRecovery() {

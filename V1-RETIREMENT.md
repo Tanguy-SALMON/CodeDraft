@@ -163,11 +163,12 @@ Tiered by how much it'd actually be missed, not by file size.
 
 ### 🔴 Data safety (do first, small)
 
-- **Sleep/power-off draft-flush hooks** — v1 `AppDelegate.swift` listens for
-  `NSWorkspace.willSleepNotification`/`willPowerOffNotification` and flushes drafts
-  immediately. v2 only has the 60s autosave tick — a lid-close or shutdown mid-edit can lose
-  up to a minute of work that v1 wouldn't have lost. Small, contained fix; do this regardless
-  of anything else on this list.
+- **Sleep/power-off draft-flush hooks — DONE (2026-07-05).** `AppDelegate.swift` now listens
+  for `NSWorkspace.willSleepNotification`/`willPowerOffNotification` and calls
+  `flushDirtyDraftsNow()`, which loops `openCoordinator.dirtyControllers` and emits
+  `.autosaveTick` on each — reusing the exact same flush path the periodic timer already used,
+  no new plumbing (~15 lines total). A lid-close or shutdown mid-edit no longer risks losing up
+  to a minute of work.
 
 ### 🟠 Real editing/file-management gaps (would be noticed and missed)
 
@@ -176,11 +177,10 @@ Tiered by how much it'd actually be missed, not by file size.
   naming). v2's `FileTreeViewController` context menu has none of this — only Show
   Hidden/Icon style/Refresh/Reveal. Biggest single gap found this pass; corrects the earlier
   "project mode is not a gap" verdict above (viewing was never the gap — managing files was).
-- **Outline / jump-to-symbol view — missing entirely.** v1's tree-sitter-backed outline
-  (`Packages/Syntax/Sources/SyntaxParsers/TreeSitter/OutlineFormatter/*.swift`, ~15 languages,
-  stable IDs across re-parses) builds a live function/class sidebar. v2 only has
-  `Features/Minimap/MinimapOutline.swift` — a flat regex line-scanner feeding minimap pill
-  labels, not a real symbol index; no jump-to-symbol menu/command anywhere.
+- ~~Outline / jump-to-symbol view~~ — **reviewed and dropped 2026-07-05** (owner: not worth
+  building a tree-sitter symbol index + sidebar for how rarely it'd be reached for). Not the
+  same feature as ⌘D (multi-caret add-next-occurrence) — this would have been a
+  function/class navigator, unrelated to editing.
 - **Matching-bracket/quote flash-highlight** — `NSTextView+SymbolPair.swift:37`. No v2 hit.
 - **Double-click select-enclosing** (quotes/brackets: `"…"`, `'…'`, `` `…` ``, `()`, `{}`,
   `[]`, `<…>`) — v1 `EditorTextView.swift:784-807` + `QuotePairRule.swift`/`SymbolPair.swift`.
@@ -203,12 +203,11 @@ Tiered by how much it'd actually be missed, not by file size.
 - **QuickLook preview + media metadata probing** (`PreviewDocument.swift:83-159`). No v2 hit.
 - **Per-open-panel encoding/read-only override** (`OpenOptions.swift`) — v2's `isReadOnly` is
   filesystem-detected only, no user choice.
-- **No user-extensible custom syntax definitions** — v1's `.cotsyntax` import +
-  `Syntax+Validation.swift`/`Syntax+Sanitization.swift`; v2's `HighlightKit/Language.swift`
-  hard-codes languages as inline Swift data (source edit + rebuild to add one).
-- **Live regex-syntax coloring in the Find query field** — v1's
-  `Packages/MacUI/Sources/RegexHighlighting/*` (7 files) colorizes anchors/quantifiers/
-  backrefs as you type a pattern; v2's Find has a plain uncolored `isRegex` toggle.
+- ~~No user-extensible custom syntax definitions~~ — **reviewed and dropped 2026-07-05**
+  (owner: "nobody will do that" — realistic estimate was ~150-220 lines to add a runtime import
+  path; only helps if a user brings their own obscure language, not worth it here).
+- ~~Live regex-syntax coloring in the Find query field~~ — **reviewed and dropped 2026-07-05**
+  (owner review; kept the existing plain `isRegex` toggle).
 - **Title-bar rename has zero code, not just "planned"** — confirmed via
   `FilenameTextField.swift`'s absence: `EditorWindowController.swift:1022` uses a bare
   `NSSavePanel()`, no custom filename cell/validation at all (PRP 18/P09).
@@ -228,8 +227,8 @@ Tiered by how much it'd actually be missed, not by file size.
 - **Alias/symlink resolution + sandbox re-grant flow** (`URL+Sandbox.swift`,
   `PreviewDocument.swift:114-141`).
 - **Native share picker + copy-path/reveal-in-Finder bundle** (`DataDocument.swift:57-85`).
-- **RTL/bidi scroll-view handling** (`ControlUI/BidiScrollView.swift`) — flips scroller
-  position/insets/ruler layout for right-to-left UI languages.
+- ~~RTL/bidi scroll-view handling~~ (`ControlUI/BidiScrollView.swift`) — **reviewed and dropped
+  2026-07-05** (owner review; only matters for right-to-left content, not a case that comes up).
 - **`OptionalMenu`** — Option-key-held reveals alternate menu items (e.g. Close→Close All).
 
 ### ⚪ Cosmetic / OS-polish (low priority, likely fine to drop with v1)
