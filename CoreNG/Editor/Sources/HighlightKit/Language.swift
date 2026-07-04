@@ -137,7 +137,25 @@ public struct Language: Sendable {
 
     // MARK: — Lookup helpers
 
+    /// Editor / tool backup & swap suffixes that shadow a file's real type. Stripped before
+    /// resolution so the underlying language still highlights (`.zprofile.pysave` → `.zprofile`,
+    /// `main.c.bak` → `main.c`). Multiple stacked suffixes peel off via recursion.
+    private static let backupSuffixes: Set<String> = [
+        "pysave", "bak", "backup", "bk", "old", "orig", "save", "saved", "copy",
+        "tmp", "temp", "swp", "swo", "swn",
+        "dpkg-old", "dpkg-new", "dpkg-dist", "rpmsave", "rpmnew", "rpmorig", "ucf-old", "ucf-new",
+    ]
+
     public static func forFileName(_ name: String) -> Language? {
+        // Peel a trailing backup/swap suffix and re-resolve on the base name.
+        if name.hasSuffix("~"), name.count > 1 {
+            return forFileName(String(name.dropLast()))
+        }
+        if let dot = name.lastIndex(of: "."), dot != name.startIndex,
+           backupSuffixes.contains(String(name[name.index(after: dot)...]).lowercased()) {
+            return forFileName(String(name[..<dot]))
+        }
+
         // Extension-less files with well-known names.
         switch name.lowercased() {
         case "makefile", "gnumakefile", "bsdmakefile", "justfile":  return named("Makefile")

@@ -37,6 +37,18 @@ final class LanguageWideningTests: XCTestCase {
         XCTAssertEqual(Language.forFileName("Cargo.lock")?.name, "TOML")
     }
 
+    func testBackupSuffixesResolveToBaseType() {
+        // A tool/editor backup suffix must not shadow the real language.
+        XCTAssertEqual(Language.forFileName(".zprofile.pysave")?.name, "Shell Script")
+        XCTAssertEqual(Language.forFileName("main.c.bak")?.name, "C")
+        XCTAssertEqual(Language.forFileName("app.py.orig")?.name, "Python")
+        XCTAssertEqual(Language.forFileName("styles.css.save")?.name, "CSS")
+        XCTAssertEqual(Language.forFileName("index.ts~")?.name, "TypeScript")     // emacs/vim ~
+        XCTAssertEqual(Language.forFileName("schema.sql.bak.old")?.name, "SQL")   // stacked
+        XCTAssertEqual(Language.forFileName("Makefile.bak")?.name, "Makefile")    // base is a special name
+        XCTAssertNil(Language.forFileName(".pysave"), "a lone backup suffix has no base type")
+    }
+
     func testShebangsWidened() {
         XCTAssertEqual(Language.forShebang("#!/usr/bin/env deno")?.name, "TypeScript")
         XCTAssertEqual(Language.forShebang("#!/usr/bin/pwsh")?.name, "PowerShell")
