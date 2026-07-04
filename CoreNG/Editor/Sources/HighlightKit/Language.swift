@@ -98,6 +98,7 @@ public struct Language: Sendable {
 
         // ── Baseline GenericLexer (strings, # and // comments, numbers) ────────────────
         Language(id: .generic, name: "Ruby",         extensions: ["rb", "rake", "gemspec", "ru", "podspec", "thor"]),
+        Language(id: .generic, name: "AppleScript",  extensions: ["applescript", "scpt", "scptd"]),
         Language(id: .generic, name: "Perl",         extensions: ["pl", "pm", "pod", "perl"]),
         Language(id: .generic, name: "Lua",          extensions: ["lua"]),
         Language(id: .generic, name: "R",            extensions: ["r"]),

@@ -551,18 +551,19 @@ final class MinimapNSView: NSView {
         }
 
         // Outline labels drawn last so they stay legible over the viewport tint / hover band.
-        drawOutlineLabels(mapW: mapW, mapH: mapH, rowH: rowH)
+        drawOutlineLabels(mapW: mapW, mapH: mapH, rowH: rowH, accent: accent)
     }
 
     /// Xcode-style pill labels for headings / MARK comments / function+class declarations —
     /// port of legacy MinimapView's title overlay (`recomputeLabelLayout` + `drawTitleLabels`),
     /// recomputed fresh each draw since outline-item counts are small (cheap vs. a caching layer).
-    private func drawOutlineLabels(mapW: CGFloat, mapH: CGFloat, rowH: CGFloat) {
+    private func drawOutlineLabels(mapW: CGFloat, mapH: CGFloat, rowH: CGFloat, accent: NSColor) {
         guard !model.outlineItems.isEmpty else { return }
 
         let labelHeight: CGFloat = 12
         let inset: CGFloat = 4
         let bg = model.bgNSColor.withAlphaComponent(0.78)
+        let entryBright = accent.blended(withFraction: 0.5, of: .white) ?? accent
         let maxTextWidth = max(10, mapW - inset * 2)
 
         var lastBottom: CGFloat = -.greatestFiniteMagnitude
@@ -572,15 +573,19 @@ final class MinimapNSView: NSView {
             guard y >= 0, y < mapH else { continue }
             guard y >= lastBottom else { continue }   // de-overlap: enforce minimum vertical spacing
 
+            // Entry points (main / __main__ / @main) get an accent-tinted pill + bright text so
+            // "where does this run from?" jumps out; everything else is a subtle frosted pill.
+            let isEntry = item.kind == .entry
             let font = NSFont.systemFont(ofSize: 9, weight: item.isBold ? .semibold : .regular)
-            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
+            let textColor: NSColor = isEntry ? entryBright : .labelColor
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textColor]
             let title = Self.truncatedTitle(item.title, attrs: attrs, maxWidth: maxTextWidth)
             let attrStr = NSAttributedString(string: title, attributes: attrs)
             let textSize = attrStr.size()
             let labelW = min(mapW, textSize.width + inset * 2)
             let rect = NSRect(x: 0, y: y, width: labelW, height: labelHeight)
 
-            bg.setFill()
+            (isEntry ? accent.withAlphaComponent(0.28) : bg).setFill()
             NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill()
             attrStr.draw(at: NSPoint(x: inset, y: y + (labelHeight - textSize.height) / 2))
 
