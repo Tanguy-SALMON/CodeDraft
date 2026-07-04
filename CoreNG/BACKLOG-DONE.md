@@ -6,6 +6,11 @@ Completed items moved out of `BACKLOG.md` once verified (build + live check). Ne
 
 ## 2026-07-04 session
 
+- **Editor pane horizontal shift on minimap click** — gutter width (`ruleThickness`) was being
+  recomputed from whichever line number happened to be scrolled into view, not the document's
+  total line count; a minimap click's large scroll jump landed on a different digit-count
+  range and shifted the whole text container. Fixed by caching `documentLineCount` and
+  invalidating it only on real text edits, not on scroll/selection changes.
 - **Status island: corner overflow + scrollbar overlap** — `masksToBounds = true` on the
   island's layer fixes square corners bleeding past the rounded silhouette; `scrollerInsets`
   (bottom 40pt) on the viewport tier's and image tier's scroll views keeps their horizontal

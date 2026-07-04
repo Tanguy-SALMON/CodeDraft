@@ -9,6 +9,15 @@ final class LineNumberRulerView: NSRulerView {
     private weak var textView: NSTextView?
     private let rulerFont = NSFont(name: "SFMono-Regular", size: 11) ?? .monospacedSystemFont(ofSize: 11, weight: .regular)
 
+    /// Total document line count, cached and refreshed only on real text edits
+    /// (`invalidateLineCount()`, called from `textDidChange`) — NOT on every scroll/redraw.
+    /// The gutter's width must be a function of the whole document, not of whichever lines
+    /// happen to be scrolled into view: a large scroll jump (e.g. a minimap click) can land on
+    /// a visible-line range with a very different digit count than where the user was, which
+    /// previously changed `ruleThickness` — and therefore the text container's width/origin —
+    /// on every such jump, visibly shifting the whole editor pane horizontally.
+    private var documentLineCount: Int?
+
     init(scrollView: NSScrollView, textView: NSTextView) {
         self.textView = textView
         super.init(scrollView: scrollView, orientation: .verticalRuler)
@@ -97,11 +106,19 @@ final class LineNumberRulerView: NSRulerView {
             }
         }
 
-        // Update width based on digit count. Deferred to the next run-loop turn: setting
-        // `ruleThickness` triggers an NSScrollView relayout, which can cascade (via a bounds-change
-        // notification) into SwiftUI/theme updates elsewhere — mutating layout while AppKit is
-        // still inside *this* display cycle crashes on macOS 26 (`_postWindowNeedsUpdateConstraints`).
-        let digits = max(1, String(lineNumber).count)
+        // Update width based on the DOCUMENT'S total line count (cached, see
+        // `documentLineCount`) — not `lineNumber`, which is only the last line-fragment drawn
+        // in this pass (i.e. whichever lines the scroll position happens to show). Using the
+        // visible range here previously changed `ruleThickness` on every scroll to a
+        // differently-sized line-number range (most visibly on a minimap click's large scroll
+        // jump), shifting the whole text container's width/origin along with it.
+        //
+        // Deferred to the next run-loop turn: setting `ruleThickness` triggers an NSScrollView
+        // relayout, which can cascade (via a bounds-change notification) into SwiftUI/theme
+        // updates elsewhere — mutating layout while AppKit is still inside *this* display cycle
+        // crashes on macOS 26 (`_postWindowNeedsUpdateConstraints`).
+        let totalLines = cachedDocumentLineCount(text: text, totalLen: totalLen)
+        let digits = max(1, String(totalLines).count)
         let needed = CGFloat(digits) * 8.5 + 14
         if abs(ruleThickness - needed) > 2 {
             DispatchQueue.main.async { [weak self] in
@@ -111,7 +128,24 @@ final class LineNumberRulerView: NSRulerView {
         }
     }
 
+    private func cachedDocumentLineCount(text: NSString, totalLen: Int) -> Int {
+        if let cached = documentLineCount { return cached }
+        var count = 1
+        text.enumerateSubstrings(in: NSRange(location: 0, length: totalLen), options: .byLines) { _, _, _, _ in
+            count += 1
+        }
+        documentLineCount = count
+        return count
+    }
+
     func invalidate() {
+        needsDisplay = true
+    }
+
+    /// Call on real text edits (`textDidChange`), NOT on every selection change/scroll —
+    /// see `documentLineCount`'s doc comment for why the two must stay decoupled.
+    func invalidateLineCount() {
+        documentLineCount = nil
         needsDisplay = true
     }
 }
@@ -187,7 +221,7 @@ final class CodeEditorView: NSView {
             textView.string = newValue
             lastByteLength = newValue.utf8.count
             suppressEditEvents = false
-            rulerView?.invalidate()
+            rulerView?.invalidateLineCount()
             scheduleHighlight()
         }
     }
@@ -326,7 +360,7 @@ final class CodeEditorView: NSView {
         // Keep the caret in a sensible spot rather than snapping to the end.
         let newLen = (tv.string as NSString).length
         tv.setSelectedRange(NSRange(location: min(oldCaret, newLen), length: 0))
-        rulerView?.invalidate()
+        rulerView?.invalidateLineCount()
         scheduleHighlight()
     }
 
@@ -457,6 +491,56 @@ final class CodeEditorView: NSView {
         }
         storage.endEditing()
     }
+
+    // MARK: — Search match highlighting (find bar)
+
+    private var searchHighlightRanges: [NSRange] = []
+
+    /// Paint a translucent theme-accent block behind every search match (and a stronger block on
+    /// the current one). Uses NSLayoutManager *temporary* attributes so it coexists with syntax
+    /// foreground colours and never touches the text storage or undo stack. `byteRanges` must be
+    /// ascending (SearchKit returns them in document order) — one forward scalar walk maps them.
+    func setSearchHighlights(_ byteRanges: [Range<Int>], current: Int?) {
+        guard let lm = textView.layoutManager, let storage = textView.textStorage else { return }
+        clearSearchHighlights()
+        guard !byteRanges.isEmpty else { return }
+
+        let str = textView.string
+        let storageLen = storage.length
+        var scalars = str.unicodeScalars.makeIterator()
+        var currentScalar = scalars.next()
+        var byteCursor = 0
+        var utf16Cursor = 0
+        func u16(_ target: Int) -> Int {
+            while byteCursor < target, let s = currentScalar {
+                byteCursor += UTF8.width(s); utf16Cursor += UTF16.width(s); currentScalar = scalars.next()
+            }
+            return utf16Cursor
+        }
+
+        let tc = theme.accent ?? theme.caretColor
+        let base = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: 0.28)
+        let strong = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: 0.55)
+
+        var painted: [NSRange] = []
+        painted.reserveCapacity(byteRanges.count)
+        for (i, r) in byteRanges.enumerated() {
+            let lo = u16(r.lowerBound), hi = u16(r.upperBound)
+            let nr = NSRange(location: lo, length: hi - lo)
+            guard nr.location >= 0, nr.length > 0, nr.upperBound <= storageLen else { continue }
+            lm.addTemporaryAttribute(.backgroundColor, value: (i == current ? strong : base), forCharacterRange: nr)
+            painted.append(nr)
+        }
+        searchHighlightRanges = painted
+    }
+
+    func clearSearchHighlights() {
+        guard let lm = textView.layoutManager else { searchHighlightRanges = []; return }
+        for r in searchHighlightRanges {
+            lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: r)
+        }
+        searchHighlightRanges = []
+    }
 }
 
 // MARK: — NSTextViewDelegate
@@ -488,7 +572,7 @@ extension CodeEditorView: NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         onTextChanged?()
-        rulerView?.invalidate()
+        rulerView?.invalidateLineCount()
         scheduleHighlight()
     }
 }

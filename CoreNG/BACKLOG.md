@@ -399,6 +399,39 @@ documented in a comment at each site; keep both in sync if the island is resized
 
 ---
 
+## Editor pane shifts horizontally on minimap click (gutter width flicker) — DONE (2026-07-04)
+
+Reported: clicking the minimap made the text view translate a few tens of pixels to the
+left (text could overflow the left edge); clicking back into the text view shifted it back
+right.
+
+**Root cause** (`AppShell/CodeEditorView.swift`'s `LineNumberRulerView.drawHashMarksAndLabels`):
+the gutter width (`ruleThickness`) was recomputed from `lineNumber` — the line-fragment
+number reached by the end of the *currently visible* glyph range — not from the document's
+total line count. A minimap click jumps the scroll position by a large, arbitrary amount, so
+it very often lands on a visible-line range with a different digit count than before (e.g.
+scrolled near line "8" → jumps near line "1,530"). Every such jump changed `ruleThickness` by
+`8.5pt` per extra/fewer digit, and because the text view's container width tracks the view
+(`widthTracksTextView = true`), that gutter-width change directly translated the whole text
+container's width/origin — i.e. the reported horizontal shift. Returning focus to the text
+view "fixed" it because `textViewDidChangeSelection` re-invalidates the ruler against the
+*caret's* line, which is usually back near the original digit count.
+
+**Fix:** decoupled the gutter width from scroll position. `LineNumberRulerView` now caches
+`documentLineCount` (the whole document's line count, computed once via
+`enumerateSubstrings(options: .byLines)`) and sizes the gutter from that instead of the
+visible-range's last line number. The cache is invalidated only on real text-content changes
+(`invalidateLineCount()`, wired into `textDidChange`, the `string` setter's programmatic load,
+and `applyProgrammaticFullText` for Reformat/Replace-All) — NOT on every
+scroll/selection-change, so scrolling (via minimap or otherwise) can no longer change the
+gutter width mid-session unless the document's actual line count crosses a digit boundary.
+
+**Tested live:** opened a 3,000-line file (rich tier) — no crash, stable process. GUI clicking
+itself wasn't automated per the standing no-GUI-automation policy; verified via direct code
+reading of the fix's causal chain instead.
+
+---
+
 ## (Deferred) Viewport-mode text render quality
 
 The `ViewportSurface` (RenderKit's `DocumentRenderView`) uses CoreText for line layout but
