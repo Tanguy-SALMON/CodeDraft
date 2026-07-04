@@ -723,29 +723,69 @@ actionable index into that write-up, grouped by theme instead of repeating every
   — biggest single gap found. Difficulty 4/5 — real file-tree feature, `NSFileCoordinator`
   wrapping, collision-safe naming, needs its own PRP rather than a one-line fix.
 - 🟠 Editing-behavior gaps: matching-bracket/quote flash-highlight, double-click
-  select-enclosing, Pattern Sort dialog depth (regex/CSV column key, descending), clickable
-  URL/link auto-detection, invisible-character rendering (3 types vs. v1's 7 + invalid
-  flagging), line/column status display, per-selection char/word count. Difficulty 2/5 each,
-  independent, good candidates for parallel worker agents.
+  select-enclosing (both ✅ shipped 2026-07-04), Pattern Sort dialog depth (regex/CSV column
+  key, descending), clickable URL/link auto-detection. Difficulty 2/5 each, independent, good
+  candidates for parallel worker agents.
 - 🟠 File/document-management gaps: per-window back/forward history, Versions browser + file
-  lock/unlock, QuickLook preview, per-open encoding/read-only override, title-bar rename
-  (confirmed **zero code**, not "planned" — no `FilenameTextField` equivalent at all), Finder
-  metadata (perms/tags/owner/xattr).
-- 🟡 Smaller: Keyboard Shortcuts cheat-sheet panel, ligature toggle, drag-drop file→template
-  text insertion, alias/symlink resolution + sandbox re-grant, native share picker,
-  `OptionalMenu` (Option-held alternate menu items).
+  lock/unlock, QuickLook preview (dropped — see below), per-open encoding/read-only override,
+  title-bar rename (dropped — see below), Finder metadata (perms/tags/owner/xattr).
+- 🟡 Smaller: drag-drop file→template text insertion, `OptionalMenu` (Option-held alternate
+  menu items). See also the dedicated "Share/copy-path/reveal-in-Finder" entry below.
 - ⚪ Cosmetic, likely fine to drop with v1: quit-completely/system-quit detection,
   version-migration tracking, self-relaunch, issue-report template, license/acknowledgments
   viewer, portable settings export/import, generic Transferable share export, AppKit
   stepper/popup control styling (SwiftUI's native controls already cover this).
 
-**Explicitly dropped 2026-07-05 (owner review — not worth the cost for how little they'd be
-used):** outline/jump-to-symbol view, custom syntax import, live regex-syntax coloring in the
-Find field, RTL/bidi scroll handling. Removed from the active list above; don't re-propose
-without a new reason.
+**Explicitly dropped (owner review — not worth the cost for how little they'd be used):**
+outline/jump-to-symbol view, custom syntax import, live regex-syntax coloring in the Find
+field, RTL/bidi scroll handling, title-bar rename, project file-tree manipulation (already have
+a browse/open tree, not worth adding full CRUD to it), per-selection char/word count (shipped
+instead — see done-log), line/column status display (standing decision, see backlog table #19),
+invisible-character rendering depth, Keyboard Shortcuts cheat-sheet panel (Command Palette
+already covers this), alias/symlink resolution, QuickLook preview. Don't re-propose any of
+these without a new reason.
 
 **Status:** sleep-flush done; rest not started, filed only.
 
 **Difficulty:** unscored as a whole (spans 1/5 to 4/5 per item, see above) — triage per item
 before picking any of these up; several are good candidates for the parallel-Sonnet-worker
 pattern already used for the Commenting/LineOps/Snippets/SurroundSelection/GoToLine batch.
+
+---
+
+## Share / Copy Path / Reveal-in-Finder for the current document
+
+Requested 2026-07-05, flagged for review ("not sure if that could be a great feature or not").
+
+**What it is:** three small, standard macOS conveniences for the file you have *currently
+open* (not the file-tree sidebar — that already has its own separate "Reveal in Finder" for
+the project *root*, `FileTreeViewController.swift:185`, unrelated to this):
+- **Share** — the system share sheet (AirDrop, Messages, Mail, etc.) for the open file, via
+  `NSSharingServicePicker`, the same "Share" menu Finder/Preview/every Mac app has.
+- **Copy Path** — puts the file's full filesystem path on the clipboard as plain text — for
+  pasting into a terminal, a Slack message, another app's "open file at path" field, etc.
+- **Reveal in Finder** — selects the currently open file in a new Finder window. (Distinct
+  from the tree's version: this works for *any* open file, including ones opened directly, not
+  just via the project sidebar.)
+
+**Why it might be worth it:** these are near-zero-cost, standard "any real Mac app has this"
+conveniences — the kind of thing that's invisible until the one time you need it (AirDropping a
+file to your phone mid-edit, or pasting a path into a terminal command) and mildly annoying to
+work around otherwise (switching to Finder manually, or typing the path from memory).
+
+**Why it might not be:** if you already have muscle memory for dragging the file's title-bar
+proxy icon (works today — any NSWindow with `representedURL` set supports drag-out and
+⌘-click-hold path menu natively, no code needed) or just use Finder/Terminal directly, these
+three add UI surface for something you may never reach for.
+
+**Where it'd live:** a small "Document" or File-menu section, or a right-click menu on the
+title bar / window proxy icon. All three are one-liners against existing AppKit APIs
+(`NSSharingServicePicker(items:)`, `NSPasteboard.general.setString(path, forType: .string)`,
+`NSWorkspace.shared.activateFileViewerSelecting([url])`) — the only "design" decision is where
+they're exposed (menu item vs. a small toolbar button vs. both).
+
+**Status:** flagged for review, not started.
+
+**Difficulty:** 1/5 — ~20–30 lines total (3 menu commands, each a couple of lines calling a
+stock AppKit API). The cost isn't implementation, it's deciding if it's worth the menu-bar
+clutter for features already reachable another way (proxy-icon drag, manual Finder/Terminal).

@@ -172,11 +172,11 @@ Tiered by how much it'd actually be missed, not by file size.
 
 ### 🟠 Real editing/file-management gaps (would be noticed and missed)
 
-- **Project file-tree manipulation** — new file/folder, rename, move, copy, duplicate, trash
-  (`Document/DirectoryDocument.swift:396-639`, `URL.appendingUniqueNumber` for collision-safe
-  naming). v2's `FileTreeViewController` context menu has none of this — only Show
-  Hidden/Icon style/Refresh/Reveal. Biggest single gap found this pass; corrects the earlier
-  "project mode is not a gap" verdict above (viewing was never the gap — managing files was).
+- ~~Project file-tree manipulation~~ — new file/folder, rename, move, copy, duplicate, trash
+  (`Document/DirectoryDocument.swift:396-639`). Biggest single gap found this pass; still
+  corrects the earlier "project mode is not a gap" verdict (viewing was never the gap — managing
+  files was) — but **reviewed and shelved 2026-07-05**: owner already has a working
+  browse/open tree and doesn't need in-app file CRUD on top of it right now.
 - ~~Outline / jump-to-symbol view~~ — **reviewed and dropped 2026-07-05** (owner: not worth
   building a tree-sitter symbol index + sidebar for how rarely it'd be reached for). Not the
   same feature as ⌘D (multi-caret add-next-occurrence) — this would have been a
@@ -190,17 +190,17 @@ Tiered by how much it'd actually be missed, not by file size.
   whole-line sort — a real capability gap hiding under the "Line ops ✅ ported" checkmark above.
 - **No clickable URL/link auto-detection** in editor text (`NSDataDetector`-based,
   `URLDetector.swift:41-231`). No v2 hit — no `.link` attribute anywhere in RenderKit/EditKit.
-- **Invisible-character rendering is narrower** — v1 draws 7 types (newline/tab/space/no-break
-  space/full-width space/other-whitespace/other-control) + red invalid-glyph flagging
-  (`NSLayoutManager+InvisibleDrawing.swift`); v2's `InvisiblesRenderer.swift` draws only 3
-  (space/tab/newline), no invalid flagging.
-- **No line/column/cursor-location display**, and **no per-selection char/word/count** (only
-  whole-document char+word count) in the status strip.
+- ~~Invisible-character rendering is narrower~~ — **reviewed and dropped 2026-07-05** (owner
+  review; v1's 7-type coverage + invalid-glyph flagging not worth it here).
+- ~~No line/column/cursor-location display~~ — **standing decision, not a gap** (backlog #19:
+  "don't care" about Ln/Col, wanted char+word count instead — already shipped). **Per-selection
+  char/word count — DONE (2026-07-05)**, see `CoreNG/BACKLOG-DONE.md`.
 - **Per-window back/forward document history** (distinct from the already-ported global
   Recents/History menu) — `DocumentHistory.swift`. No v2 hit.
 - **NSDocument Versions browser + file lock/unlock** (`DirectoryDocument+Actions.swift:109-126`,
   `Document.swift:1411,560`). No v2 hit.
-- **QuickLook preview + media metadata probing** (`PreviewDocument.swift:83-159`). No v2 hit.
+- ~~QuickLook preview + media metadata probing~~ (`PreviewDocument.swift:83-159`) — **reviewed
+  and dropped 2026-07-05** (owner: doesn't need file preview).
 - **Per-open-panel encoding/read-only override** (`OpenOptions.swift`) — v2's `isReadOnly` is
   filesystem-detected only, no user choice.
 - ~~No user-extensible custom syntax definitions~~ — **reviewed and dropped 2026-07-05**
@@ -208,9 +208,9 @@ Tiered by how much it'd actually be missed, not by file size.
   path; only helps if a user brings their own obscure language, not worth it here).
 - ~~Live regex-syntax coloring in the Find query field~~ — **reviewed and dropped 2026-07-05**
   (owner review; kept the existing plain `isRegex` toggle).
-- **Title-bar rename has zero code, not just "planned"** — confirmed via
-  `FilenameTextField.swift`'s absence: `EditorWindowController.swift:1022` uses a bare
-  `NSSavePanel()`, no custom filename cell/validation at all (PRP 18/P09).
+- ~~Title-bar rename has zero code, not just "planned"~~ — **reviewed and dropped 2026-07-05**
+  (owner review; confirmed via `FilenameTextField.swift`'s absence — a real click-to-edit
+  title bar would've been ~120-180 lines given this app isn't NSDocument-based).
 - **File/Finder metadata subsystem missing wholesale** — POSIX perms, Finder tags, owner,
   creation date, generic xattr (`DocumentFile/{FilePermissions,FinderTag,FileAttributes}.swift`,
   `URL+ExtendedAttribute.swift`); v2's `FileKit/FileService.swift` only tracks
@@ -218,15 +218,16 @@ Tiered by how much it'd actually be missed, not by file size.
 
 ### 🟡 Smaller/discoverability gaps
 
-- **Keyboard Shortcuts cheat-sheet panel** — v1's standalone floating panel, all shortcuts
-  grouped by section (`Panels/ShortcutsPanel.swift:190-301`). Distinct from the already-done
-  Command Palette inline shortcut badges (per-row display, not a browsable reference).
+- ~~Keyboard Shortcuts cheat-sheet panel~~ — **reviewed and dropped 2026-07-05** (owner: the
+  Command Palette's shortcut-badge display already covers this need).
 - **Ligature toggle** (`NSTextView+Ligature.swift`).
 - **Drag-and-drop file → template-text insertion** (`FileDropItem.swift`: `<<<FILENAME>>>`,
   `<<<ABSOLUTE-PATH>>>`, `<<<FILECONTENT>>>`, image dims).
-- **Alias/symlink resolution + sandbox re-grant flow** (`URL+Sandbox.swift`,
-  `PreviewDocument.swift:114-141`).
-- **Native share picker + copy-path/reveal-in-Finder bundle** (`DataDocument.swift:57-85`).
+- ~~Alias/symlink resolution + sandbox re-grant flow~~ (`URL+Sandbox.swift`,
+  `PreviewDocument.swift:114-141`) — **reviewed and dropped 2026-07-05** (owner review).
+- **Native share picker + copy-path/reveal-in-Finder** (`DataDocument.swift:57-85`) — flagged
+  for review, filed as its own detailed backlog entry (`CoreNG/BACKLOG.md`) rather than dropped
+  outright; low cost (~20-30 lines, all stock AppKit APIs) but not clearly wanted yet.
 - ~~RTL/bidi scroll-view handling~~ (`ControlUI/BidiScrollView.swift`) — **reviewed and dropped
   2026-07-05** (owner review; only matters for right-to-left content, not a case that comes up).
 - **`OptionalMenu`** — Option-key-held reveals alternate menu items (e.g. Close→Close All).
