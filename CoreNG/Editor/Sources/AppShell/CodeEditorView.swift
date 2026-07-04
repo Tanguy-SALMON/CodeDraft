@@ -177,7 +177,10 @@ final class DropOpenTextView: NSTextView {
     /// `insertionPointColor` back to the system accent whenever the text view becomes first
     /// responder, which is exactly what made the caret revert to blue.
     var desiredCaretColor: NSColor? {
-        didSet { if let c = desiredCaretColor { insertionPointColor = c; needsDisplay = true } }
+        didSet {
+            if let c = desiredCaretColor { insertionPointColor = c; needsDisplay = true }
+            secondaryCaretIndicators.forEach { $0.color = desiredCaretColor }
+        }
     }
 
     override func becomeFirstResponder() -> Bool {
@@ -242,6 +245,62 @@ final class DropOpenTextView: NSTextView {
             return
         }
         selectedRanges = [primary]
+    }
+
+    // MARK: — Secondary caret indicators (visible blinking carets beyond the primary one)
+    //
+    // `selectedRanges` natively drives multi-range SELECTION highlighting and multi-point
+    // TYPING — but AppKit's classic single blinking caret only ever tracks `selectedRanges[0]`.
+    // A zero-length secondary range (exactly what ⌘-click adds) is therefore live in the model
+    // — typing does land there — but invisible: nothing is drawn at it. `NSTextInsertionIndicator`
+    // (macOS 14+) is Apple's own fix for this (the same mechanism Xcode's multi-cursor uses):
+    // an explicit small NSView placed at the caret's glyph position. Synced from the one place
+    // AppKit itself funnels every selection change through, so it stays correct across
+    // ⌘-click, ⌘D, ⌘⇧L, typing, and Esc without each call site remembering to update it.
+
+    private var secondaryCaretIndicators: [NSTextInsertionIndicator] = []
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+        syncSecondaryCaretIndicators()
+    }
+
+    private func syncSecondaryCaretIndicators() {
+        secondaryCaretIndicators.forEach { $0.removeFromSuperview() }
+        secondaryCaretIndicators = []
+        let ranges = selectedRanges.map(\.rangeValue)
+        // AppKit's own caret already tracks ranges[0] (`selectedRange()` returns the first);
+        // every other zero-length range needs its own explicit indicator. Non-zero-length
+        // secondary ranges (⌘D/⌘⇧L matches) already render via native selection highlighting.
+        guard ranges.count > 1 else { return }
+        for range in ranges.dropFirst() where range.length == 0 {
+            guard let rect = caretRect(atCharacterIndex: range.location) else { continue }
+            let indicator = NSTextInsertionIndicator(frame: rect)
+            indicator.displayMode = .visible
+            indicator.color = desiredCaretColor ?? insertionPointColor
+            addSubview(indicator)
+            secondaryCaretIndicators.append(indicator)
+        }
+    }
+
+    /// The on-screen rect (view-local coordinates) of a thin caret at `idx`, including the
+    /// end-of-document case where there's no glyph to anchor to.
+    private func caretRect(atCharacterIndex idx: Int) -> NSRect? {
+        guard let lm = layoutManager, let tc = textContainer else { return nil }
+        let numberOfGlyphs = lm.numberOfGlyphs
+        func offsetRect(_ r: NSRect) -> NSRect {
+            NSRect(x: r.minX + textContainerOrigin.x, y: r.minY + textContainerOrigin.y, width: 2, height: r.height)
+        }
+        if idx >= numberOfGlyphs {
+            if lm.extraLineFragmentRect != .zero { return offsetRect(lm.extraLineFragmentRect) }
+            guard numberOfGlyphs > 0 else { return nil }
+            let fragment = lm.lineFragmentRect(forGlyphAt: numberOfGlyphs - 1, effectiveRange: nil)
+            let loc = lm.location(forGlyphAt: numberOfGlyphs - 1)
+            return offsetRect(NSRect(x: fragment.minX + loc.x, y: fragment.minY, width: 2, height: fragment.height))
+        }
+        let fragment = lm.lineFragmentRect(forGlyphAt: idx, effectiveRange: nil)
+        let loc = lm.location(forGlyphAt: idx)
+        return offsetRect(NSRect(x: fragment.minX + loc.x, y: fragment.minY, width: 2, height: fragment.height))
     }
 }
 
