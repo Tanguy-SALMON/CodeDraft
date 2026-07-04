@@ -42,8 +42,22 @@ private struct SettingsView: View {
             GeneralPane().tabItem { Label("General", systemImage: "gearshape") }
             AppearancePane().tabItem { Label("Appearance", systemImage: "paintbrush") }
             RunnerPane().tabItem { Label("Runner", systemImage: "play") }
+            AboutPane().tabItem { Label("About", systemImage: "info.circle") }
         }
         .frame(width: 540, height: 380)
+    }
+}
+
+// MARK: - About (brand mark)
+
+private struct AboutPane: View {
+    var body: some View {
+        VStack {
+            Spacer()
+            BrandLockup(iconSize: 92)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

@@ -497,6 +497,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Open the standard macOS Settings window (⌘,).
     @objc func showSettings(_ s: Any? = nil) { SettingsWindowController.shared.show() }
 
+    /// Show the About panel with the colour brand mark (C + dot matrix) and the tagline,
+    /// routed from both the app menu and the menu-bar status item so they stay consistent.
+    @objc func showAboutPanel(_ s: Any? = nil) {
+        let tagline = NSAttributedString(
+            string: BrandMark.tagline,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ])
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .applicationIcon: BrandMark.appIcon(),
+            .credits: tagline,
+        ])
+    }
+
 
     private func registerBuiltInCommands() {
         let reg = appContext.commands

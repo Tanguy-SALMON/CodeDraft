@@ -17,7 +17,9 @@ enum MainMenuBuilder {
 
     private static func appMenu(_ del: AppDelegate) -> NSMenuItem {
         let m = NSMenu()
-        m.addItem(mi("About CodeDraft", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "", []))
+        let about = NSMenuItem(title: "About CodeDraft", action: #selector(AppDelegate.showAboutPanel(_:)), keyEquivalent: "")
+        about.target = del
+        m.addItem(about)
         m.addItem(.separator())
         let settings = NSMenuItem(title: "Settings…", action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
         settings.target = del
