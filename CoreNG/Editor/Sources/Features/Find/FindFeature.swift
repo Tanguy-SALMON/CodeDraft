@@ -34,13 +34,24 @@ public final class FindFeature: AppFeature {
             Command(
                 id: "find.show",
                 title: "Find…",
-                subtitle: "Show the Find / Replace bar",
+                subtitle: "Show the Find bar",
                 symbolName: "magnifyingglass",
                 shortcut: KeyShortcut(
                     key: "f",
                     modifiers: Int(NSEvent.ModifierFlags.command.rawValue)
                 ),
-                run: { [weak self] in self?.showFindBar() }
+                run: { [weak self] in self?.showFindBar(replace: false) }
+            ),
+            Command(
+                id: "find.replace",
+                title: "Find & Replace…",
+                subtitle: "Show the Find bar with the Replace row",
+                symbolName: "arrow.2.squarepath",
+                shortcut: KeyShortcut(
+                    key: "r",
+                    modifiers: Int(NSEvent.ModifierFlags.command.rawValue)
+                ),
+                run: { [weak self] in self?.showFindBar(replace: true) }
             )
         ])
         installShortcutMonitor()
@@ -67,20 +78,21 @@ public final class FindFeature: AppFeature {
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            if flags == [.command], event.charactersIgnoringModifiers?.lowercased() == "f" {
-                self.showFindBar()
-                return nil
+            guard flags == [.command] else { return event }
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "f": self.showFindBar(replace: false); return nil
+            case "r": self.showFindBar(replace: true); return nil
+            default: return event
             }
-            return event
         }
     }
 
-    private func showFindBar() {
+    private func showFindBar(replace: Bool) {
         // Newest controller attached to the key window; fall back to the newest overall.
         let keyWin = NSApp.keyWindow ?? NSApp.mainWindow
         let ctrl = controllers.last(where: { $0.ctrl.hostWindow != nil && $0.ctrl.hostWindow === keyWin })?.ctrl
             ?? controllers.last?.ctrl
-        ctrl?.show()
+        ctrl?.show(replace: replace)
     }
 }
 
@@ -91,6 +103,7 @@ final class FindBarController {
     let model: FindBarModel
     private let ctx: DocumentContext
     private var mountToken: MountToken?
+    private var topConstraint: NSLayoutConstraint?   // drives the slide-down/up entrance/exit
     private var searchTask: Task<Void, Never>?
     // Use a separate list to track decoration IDs so we can remove them cleanly
     private var activeMatchIDs: [String] = []
@@ -113,9 +126,13 @@ final class FindBarController {
         self.model.onReplaceAndFind = { [weak self] in await self?.replaceCurrent(thenFindNext: true) }
     }
 
-    func show() {
+    /// `replace: true` (⌘R) opens with the Replace row expanded; `false` (⌘F) collapses it.
+    func show(replace: Bool = false) {
         if mountToken == nil {
             mountBar()
+            model.showReplace = replace   // first open: no row animation, just the bar slide
+        } else {
+            withAnimation(.easeOut(duration: 0.18)) { model.showReplace = replace }
         }
         // VS Code-style: seed the query from the current selection and immediately search +
         // jump to the first match. If nothing is selected, keep whatever query is already there.
@@ -148,17 +165,45 @@ final class FindBarController {
             effectView.translatesAutoresizingMaskIntoConstraints = false
             if effectView.superview == nil {
                 host.addSubview(effectView)
+                // Muted slide-down entrance: start tucked 14 pt above the pane edge (the mount's
+                // own fade runs concurrently), then ease the constraint to 0.
+                let top = effectView.topAnchor.constraint(equalTo: host.safeAreaLayoutGuide.topAnchor,
+                                                          constant: -14)
+                topConstraint = top
                 NSLayoutConstraint.activate([
-                    effectView.topAnchor.constraint(equalTo: host.safeAreaLayoutGuide.topAnchor),
+                    top,
                     effectView.leadingAnchor.constraint(equalTo: host.leadingAnchor),
                     effectView.trailingAnchor.constraint(equalTo: host.trailingAnchor),
                 ])
+                host.layoutSubtreeIfNeeded()
+                if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                    top.constant = 0
+                } else {
+                    NSAnimationContext.runAnimationGroup { anim in
+                        anim.duration = 0.22
+                        anim.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                        anim.allowsImplicitAnimation = true
+                        top.animator().constant = 0
+                        host.layoutSubtreeIfNeeded()
+                    }
+                }
             }
         }
     }
 
     func hide() {
         if let token = mountToken {
+            // Muted slide-up exit alongside the unmount fade.
+            if let top = topConstraint, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                NSAnimationContext.runAnimationGroup { anim in
+                    anim.duration = 0.15
+                    anim.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                    anim.allowsImplicitAnimation = true
+                    top.animator().constant = -14
+                    top.firstItem.flatMap { ($0 as? NSView)?.superview?.layoutSubtreeIfNeeded() }
+                }
+            }
+            topConstraint = nil
             ctx.surfaces.unmount(token)
             mountToken = nil
         }
@@ -355,6 +400,7 @@ final class FindBarModel: ObservableObject {
     @Published var preserveCase: Bool = false
     @Published var matchCount: Int = 0
     @Published var currentIndex: Int?
+    @Published var showReplace: Bool = false
 
     var onQueryChanged: (() -> Void)?
     var onReplaceAll: (() async -> Void)?
@@ -431,6 +477,19 @@ struct FindBarView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
+                // Disclosure chevron (VS Code-style): reveals/collapses the Replace row.
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) { model.showReplace.toggle() }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .imageScale(.small)
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(model.showReplace ? 90 : 0))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(model.showReplace ? "Hide Replace" : "Show Replace")
+                .help(model.showReplace ? "Hide Replace" : "Show Replace (⌘R)")
+
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
                     .imageScale(.small)
@@ -521,6 +580,7 @@ struct FindBarView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
 
+            if model.showReplace {
             Divider()
 
             HStack(spacing: 8) {
@@ -572,7 +632,12 @@ struct FindBarView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
+            // Muted slide: the row eases down from under the find row and fades in.
+            .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
+        .clipped()   // the sliding row stays masked under the find row instead of overflowing
+        .animation(.easeOut(duration: 0.18), value: model.showReplace)
         .background(.ultraThinMaterial)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Find and Replace Bar")

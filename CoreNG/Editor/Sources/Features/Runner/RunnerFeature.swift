@@ -32,9 +32,10 @@ public final class RunnerFeature: AppFeature {
                 title: "Run",
                 subtitle: "Run the front document as a script",
                 symbolName: "play.fill",
+                // ⇧⌘R — plain ⌘R belongs to Find & Replace (VS Code muscle memory).
                 shortcut: KeyShortcut(
                     key: "r",
-                    modifiers: Int(NSEvent.ModifierFlags([.command]).rawValue)),
+                    modifiers: Int(NSEvent.ModifierFlags([.command, .shift]).rawValue)),
                 isEnabled: {
                     guard let w = NSApp.keyWindow else { return false }
                     if w.representedURL != nil { return true }
