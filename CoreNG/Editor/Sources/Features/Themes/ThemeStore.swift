@@ -38,7 +38,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#5dffd8"),
             variable:    ThemeColor(hex: "#70c4be"),
             other:       ThemeColor(hex: "#b8ccb8"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#3dde90")
         )),
         ThemeVariant(name: "Black Magic Forest — Moonlight", theme: .make(
@@ -49,7 +49,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#a0ffd4"),
             variable:    ThemeColor(hex: "#4ad4b8"),
             other:       ThemeColor(hex: "#c8dcba"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#6dff6d")
         )),
         ThemeVariant(name: "Black Magic Forest — Witch Hour", theme: .make(
@@ -60,7 +60,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#60e8ff"),
             variable:    ThemeColor(hex: "#64ffc8"),
             other:       ThemeColor(hex: "#d8cce8"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#94ff60")
         )),
         // Future Neon
@@ -72,7 +72,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#ff5ab8"),
             variable:    ThemeColor(hex: "#29efd0"),
             other:       ThemeColor(hex: "#b8c8e8"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#41c9ff")
         )),
         ThemeVariant(name: "Future Neon — Midnight", theme: .make(
@@ -83,7 +83,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#ff2b96"),
             variable:    ThemeColor(hex: "#00ffcb"),
             other:       ThemeColor(hex: "#e8e8f4"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#00d4ff")
         )),
         ThemeVariant(name: "Future Neon — Synthwave", theme: .make(
@@ -94,7 +94,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#01cdfe"),
             variable:    ThemeColor(hex: "#05ffa1"),
             other:       ThemeColor(hex: "#e0d0ff"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#ff6ece")
         )),
         // LSD Harmonic
@@ -106,7 +106,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#d060f8"),
             variable:    ThemeColor(hex: "#f0e068"),
             other:       ThemeColor(hex: "#e4f2f8"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#5dd8a8")
         )),
         ThemeVariant(name: "LSD Harmonic — Chromatic", theme: .make(
@@ -117,7 +117,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#ff9828"),
             variable:    ThemeColor(hex: "#ff7848"),
             other:       ThemeColor(hex: "#f8f2ff"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#ff5088")
         )),
         ThemeVariant(name: "LSD Harmonic — Prismatic", theme: .make(
@@ -128,7 +128,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#ff8833"),
             variable:    ThemeColor(hex: "#66aaff"),
             other:       ThemeColor(hex: "#f4f0ff"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#ff66b3")
         )),
         // Sand and Sun
@@ -140,7 +140,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#40c8d0"),
             variable:    ThemeColor(hex: "#a8c870"),
             other:       ThemeColor(hex: "#dce8d8"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#e8d040")
         )),
         ThemeVariant(name: "Sand and Sun — Dusk Dunes", theme: .make(
@@ -151,7 +151,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#d06890"),
             variable:    ThemeColor(hex: "#c8a060"),
             other:       ThemeColor(hex: "#e0c8a8"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#f0c030")
         )),
         ThemeVariant(name: "Sand and Sun — Scorched Earth", theme: .make(
@@ -162,7 +162,7 @@ public struct ThemeStore {
             type:        ThemeColor(hex: "#e07830"),
             variable:    ThemeColor(hex: "#c8b878"),
             other:       ThemeColor(hex: "#e8d8b0"),
-            background:  ThemeColor(hex: "#121212"),
+            background:  ThemeColor(hex: "#1a1a1a"),
             accent:      ThemeColor(hex: "#f5d020")
         )),
     ]

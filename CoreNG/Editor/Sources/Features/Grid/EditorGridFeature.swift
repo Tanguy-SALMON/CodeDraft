@@ -108,9 +108,9 @@ final class GridState {
 
     // Subtle graph-paper lines. The legacy app blended the background *toward black*,
     // which works on a light background but muddies a dark one (dark-on-dark lines that
-    // fight the text). Instead, pick a hairline that gently contrasts with the base by
-    // luminance: faint white on dark themes, faint black on light — so the grid reads as
-    // a whisper of structure and never reduces text legibility.
+    // fight the text). A pure-white hairline (even at low alpha) reads as too bright/stark
+    // against a near-black editor background, so on dark themes we use a muted mid-gray
+    // instead of stark white — still visibly a grid, never a glowing overlay.
     private static func computeGridColor(theme: Theme?) -> NSColor {
         let base: NSColor
         if let bg = theme?.background {
@@ -122,8 +122,8 @@ final class GridState {
         let luminance = rgb.map {
             0.299 * $0.redComponent + 0.587 * $0.greenComponent + 0.114 * $0.blueComponent
         } ?? 0.5
-        let line: NSColor = luminance < 0.5 ? .white : .black
-        return line.withAlphaComponent(0.055)
+        let line: NSColor = luminance < 0.5 ? NSColor(white: 0.55, alpha: 1) : NSColor(white: 0.25, alpha: 1)
+        return line.withAlphaComponent(0.06)
     }
 
     func toggleGrid() {
