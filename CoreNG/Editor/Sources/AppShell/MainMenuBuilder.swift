@@ -236,6 +236,25 @@ enum MainMenuBuilder {
             fontSub.addItem(it)
         }
 
+        // Curated fonts the user hasn't downloaded yet still show up here — greyed-out-by-icon,
+        // not hidden — so picking one triggers a scoped background download + apply instead of
+        // requiring a detour through "Download More Fonts…" first.
+        let installedFamilies = Set(EditorFontStore.monospacedFamilies())
+        let downloadable = FontInstaller.catalog.filter { !installedFamilies.contains($0.name) }
+        if !downloadable.isEmpty {
+            fontSub.addItem(.separator())
+            for entry in downloadable {
+                let it = NSMenuItem(
+                    title: "\(entry.name) (Download)",
+                    action: #selector(AppDelegate.downloadAndApplyFont(_:)),
+                    keyEquivalent: "")
+                it.target = del
+                it.representedObject = entry
+                it.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: "Download")
+                fontSub.addItem(it)
+            }
+        }
+
         fontSub.addItem(.separator())
         let download = NSMenuItem(title: "Download More Fonts…", action: #selector(AppDelegate.downloadMoreFonts(_:)), keyEquivalent: "")
         download.target = del

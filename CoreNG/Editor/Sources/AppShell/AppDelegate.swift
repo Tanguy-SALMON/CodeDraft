@@ -114,6 +114,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["EDITOR_MENUBAR_AGENT"] != "1" {
             openCoordinator.newDocument()
             NSApp.activate(ignoringOtherApps: true)
+            // A window now exists, so the status strip has somewhere to show progress.
+            scheduleAutoFontInstallIfNeeded()
         }
         AppDelegate.launchMillis = (ProcessInfo.processInfo.systemUptime - appProcessStart) * 1000
         if ProcessInfo.processInfo.environment["EDITOR_SELFTEST"] == "1" {
@@ -277,6 +279,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var isDownloadingFonts = false
+    private static let autoInstallFontsKey = "hasAutoInstalledFonts"
+
+    /// One shared status-strip progress callback for every font-install entry point (batch
+    /// "Download More Fonts…", the one-time first-launch auto-install, and the per-font
+    /// on-demand picker) so progress always renders identically on every open window.
+    private func fontInstallStatusHandler(for windows: some Sequence<EditorWindowController>) -> (FontInstaller.InstallEvent) -> Void {
+        { event in
+            switch event {
+            case .starting(let name):
+                windows.forEach { $0.showStatusTiming(label: "Downloading \(name)", duration: 0.006) }
+            case .failed(let name, let reason):
+                windows.forEach { $0.showStatusTiming(label: "\(name) failed: \(reason)", duration: 0.006) }
+            case .done(let count):
+                windows.forEach { $0.showStatusTiming(label: "Installed \(count) font file(s)", duration: 0.006) }
+            }
+        }
+    }
 
     /// Fetches the curated font catalog straight from each project's GitHub release into
     /// `~/Library/Fonts` (see `FontInstaller`) — no bundling, no Homebrew. Reuses the status
@@ -286,18 +305,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isDownloadingFonts = true
         let windows = openCoordinator.controllers
         Task { @MainActor in
-            await FontInstaller.installAll { event in
-                switch event {
-                case .starting(let name):
-                    windows.forEach { $0.showStatusTiming(label: "Downloading \(name)", duration: 0.006) }
-                case .failed(let name, let reason):
-                    windows.forEach { $0.showStatusTiming(label: "\(name) failed: \(reason)", duration: 0.006) }
-                case .done(let count):
-                    windows.forEach { $0.showStatusTiming(label: "Installed \(count) font file(s)", duration: 0.006) }
-                }
-            }
+            await FontInstaller.installAll(onEvent: fontInstallStatusHandler(for: windows))
             self.isDownloadingFonts = false
             NSApp.mainMenu = MainMenuBuilder.build(delegate: self)   // refresh the Font family list
+        }
+    }
+
+    /// First-launch-only background font install: kicks off the same download used by
+    /// "Download More Fonts…" without any modal, so the curated catalog (JetBrains Mono, Fira
+    /// Code, etc.) shows up as selectable in the Font menu without the user needing to find the
+    /// manual menu item. The flag is set *before* the download runs so a killed/interrupted app
+    /// never re-triggers it on the next launch — "Download More Fonts…" stays available to
+    /// finish or retry a partial install.
+    private func scheduleAutoFontInstallIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: Self.autoInstallFontsKey) else { return }
+        defaults.set(true, forKey: Self.autoInstallFontsKey)
+        guard !isDownloadingFonts else { return }
+        isDownloadingFonts = true
+        let windows = openCoordinator.controllers
+        Task { @MainActor in
+            await FontInstaller.installAll(onEvent: fontInstallStatusHandler(for: windows))
+            self.isDownloadingFonts = false
+            NSApp.mainMenu = MainMenuBuilder.build(delegate: self)   // reveal newly-available families
+        }
+    }
+
+    /// Downloads (if needed) and immediately switches to a single curated font picked from the
+    /// "not yet installed" group in the Font menu — no detour through "Download More Fonts…".
+    @objc func downloadAndApplyFont(_ sender: NSMenuItem) {
+        guard let entry = sender.representedObject as? FontInstaller.FontCatalogEntry else { return }
+        let windows = openCoordinator.controllers
+        Task { @MainActor in
+            await FontInstaller.install(entry, onEvent: fontInstallStatusHandler(for: windows))
+            // The installed family name matches the catalog entry's display name for every
+            // curated font today; fall back to whatever NSFontManager now reports if a future
+            // entry's font-file family differs from its catalog label.
+            let families = EditorFontStore.monospacedFamilies()
+            let resolvedFamily = families.first { $0 == entry.name }
+                ?? families.first { $0.localizedCaseInsensitiveContains(entry.name) }
+                ?? entry.name
+            EditorFontStore.setFamily(resolvedFamily)
+            self.applyEditorFontToAll()
         }
     }
 
