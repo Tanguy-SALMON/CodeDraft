@@ -378,3 +378,31 @@ The `ViewportSurface` (RenderKit's `DocumentRenderView`) uses CoreText for line 
 has visible rendering artefacts on sub-pixel text at small font sizes (< 12 pt). Once the
 Settings modal is in place and users can choose font size, audit sub-pixel anti-aliasing
 settings and ensure `wantsLayer = true` + correct `contentsScale` on every layer.
+
+---
+
+## v1 → v2 parity backlog (2026-07-04) — before deleting the legacy app
+
+Context: goal is to **delete the v1 CotEditor fork** once v2 reaches parity (see repo-root
+`V1-RETIREMENT.md`). Owner decisions trimmed the gap to the items below; **none are
+showstoppers**. Explicitly dropped: AI chat, deep settings/keybinding-editor/modes. Already
+present in v2 (not gaps): folder/project navigator, favorites, drafts, runners, extraction.
+
+### Edit-menu commands to port (LOW–MED priority)
+v2's Edit menu is currently Undo/Redo/Cut/Copy/Paste/Select-All only. Port from v1:
+- **Commenting** — toggle line comment / block comment (per-language comment tokens).
+- **Line ops** — delete / duplicate / move up-down / join / sort / trim trailing whitespace.
+- **Indentation** — shift left/right, convert tabs↔spaces, tab-width (2/4/8/custom). *(Owner:
+  "could be important… but not that important" — MINOR.)*
+- **Surround selection**, **Go to Line…**, **completion**, **snippets**.
+
+### Encoding / line-ending policy (LOW priority — a SIMPLIFICATION, not a port)
+Do **not** rebuild v1's Encoding/Line-Ending menus. Instead fix a single policy: **always
+UTF-8, always LF** — auto-convert CRLF→LF (and lone CR) on open, always write LF on save.
+macOS/Linux mode everywhere; no user-facing control needed.
+
+### Syntax depth (LOW priority — easy, incremental)
+Language *recognition* is a one-line table row in `HighlightKit/Language.swift` (baseline
+strings/comments/numbers is automatic). Widen the table to cover more file types, then deepen
+per-language keyword coloring where it matters (reuse `CLexer`/`GenericLexer`, add keyword
+sets, or adopt tree-sitter per PRP 17). Not a blocker for deleting v1.

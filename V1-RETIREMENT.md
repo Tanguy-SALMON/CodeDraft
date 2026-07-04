@@ -38,42 +38,51 @@ Both ship as **CodeDraft** — same product identity, two different cores.
 
 ---
 
-## VERDICT — do **NOT** delete v1 yet
+## VERDICT — v1 is close to deletable; finish a short list first
 
-A code-level audit of both trees (2026-07-04) shows v2 is **roughly 40% ported**
-(README self-scores 9 done / 13 partial / 5 missing across P01–P31), and the code reveals
-**core capabilities that aren't even tracked as PRPs** and are simply absent from v2.
-Deleting v1 today would lose real, daily-use functionality. v1 stays until the blockers
-below are ported or explicitly cut.
+Initial audit (2026-07-04) read v2 as ~40% ported, but the owner's product decisions
+(below) **retire most of the apparent blockers by choice**, and a code re-check corrected
+one wrong item. What remains is a **short backlog of editing conveniences + finishing
+partials**, not a wall of missing subsystems. v1 stays only until v2 is confirmed stable as
+the shipping default and that short list is cleared.
 
-## What blocks deletion — feature-port gap (v1 → v2)
+### Owner decisions (2026-07-04) — these remove most "blockers"
 
-### 🔴 Absent in v2 — hard blockers (v1 is the only place these work)
+- **AI Chat → DROPPED.** Won't ship in this app (deliberately not competing with heavier
+  code editors on AI). Leave `ChatFeature` parked; delete v1's chat with the rest.
+- **Settings depth (10 panes / keybinding editor / modes) → DROPPED.** Not wanted.
+- **Text encoding / line-endings → SIMPLIFY, don't port.** Fixed policy: **always UTF-8 +
+  LF**, auto-convert CRLF→LF on open, write LF on save. A small behavior, not a subsystem.
+- **Indentation ops → BACKLOG (minor).**
+- **Project / folder mode → NOT a gap.** Correction: v2 **already** opens a directory as a
+  browsable file-tree sidebar (`OpenCoordinator.swift:13-15` → `openFolder` →
+  `showNavigator(root:)`, `FileTreeViewController`). The earlier "folder drop just beeps" came
+  from the stale README, not the code.
+- **Syntax breadth → EASY, downgrade.** Adding a language = one table row in `Language.swift`
+  (baseline strings/comments/numbers is automatic). "81 vs 6" is grammar *depth*, not language
+  support; deepen incrementally (reuse C/generic lexers, add keyword sets, or tree-sitter/PRP 17).
 
-- **AI Chat panel is PARKED** — the whole Chat feature (PRP 20/28/30) is coded in v2 but
-  **not registered** (`FeatureBootstrap.swift:68`, "AI Chat parked… re-enable once the core
-  feels solid"). No live AI UI in v2. This is a headline feature — biggest single blocker.
-- **Bare-bones Edit menu** — v2 Edit = Undo/Redo/Cut/Copy/Paste/Select-All only. v1 has, and
-  v2 lacks: **Commenting** (toggle/block), **Line ops** (delete/duplicate/move/join/sort/trim),
-  **Indentation** (shift, convert tabs↔spaces, tab width), **Surround selection**,
-  **URL encode/decode**, **Go to Line**, **completion**, **snippets** (Insert/Edit Snippets).
-- **No project / folder mode** (P02) — v1 has a sidebar file browser + directory documents;
-  in v2 a folder drop just **beeps**. Gates P09/P21/P23 too (the `openFolder` keystone).
-- **Text Encoding + Line Endings control** — v1 has full Encoding and LF/CR/CRLF menus +
-  managers; **no equivalent in v2**.
-- **Binary / archive handling** — v1 has binary detection, extract-as-project, archive
-  unpack/repack (P11/P21/P23). v2 has hex⇄image preview only; standalone binary peek + archive
-  unpack are **missing**.
-- **Settings depth** — v1 has 10 panes (General/Appearance/Edit/Format/Window/**KeyBindings**/
-  Mode/QuickDraft/Runner/Snippets) + import/export + a **key-binding editor** + **Modes**.
-  v2 has a single minimal settings modal; keybinding customization + modes absent.
-- **Syntax breadth** — v1 bundles **81 `.cotsyntax` language definitions** + a custom syntax
-  editor. v2's HighlightKit has **~6 real lexers** (swift/json/python/c/cpp/objc) + fallbacks;
-  most curly-brace langs reuse the C lexer, many fall back to generic. Big coverage drop.
-- **Misc infra with no v2 equivalent:** plugin system (JSON-RPC subprocess plugins), global
-  hotkey + hot-corner activation, Character Inspector, Touch Bar, last-cursor-position restore
-  + document history, folder-wide find. (Some — Touch Bar, plugins — may be *deliberately* cut;
-  decide per item.)
+## What actually remains before deleting v1
+
+### 🟠 Editing conveniences to port (backlog — none are showstoppers)
+
+- **Edit-menu commands** not yet in v2: **Commenting** (toggle/block), **Line ops**
+  (delete/duplicate/move/join/sort/trim), **Indentation** (shift, tabs↔spaces, tab width),
+  **Surround selection**, **Go to Line**, **completion**, **snippets**.
+- **Encoding policy** — implement the fixed UTF-8/LF normalize-on-open/save behavior above.
+- **Syntax depth** — widen the `Language.swift` table + add keyword sets where it matters.
+
+### 🟡 Partials to finish (already in v2, below parity)
+
+- **Find/Replace** highlighting + **change markers** display — both gated on the unwired
+  `DecorationStore` keystone (one fix unblocks both).
+- **Minimap** per-token color, **Reformat** language formatters, **semantic auto-tags**
+  surfacing, huge-file tier still read-only (by design for now).
+
+### ⚪ Deliberately-cut / decide-per-item (likely just delete with v1)
+
+- Plugin system (JSON-RPC), Touch Bar, global hotkey + hot-corner, Character Inspector,
+  last-cursor-restore / document history, folder-wide find. Confirm none are wanted, then drop.
 
 ### 🟡 Present in v2 but partial (works, not at v1 parity)
 
