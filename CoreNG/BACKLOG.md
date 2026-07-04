@@ -706,3 +706,44 @@ fuzzy search to find them.
 
 **Difficulty:** 3/5 for grouping — touches the palette's fuzzy-match/sort pipeline (need to sort
 within-group before by score, or show a section header), not just the row view.
+
+---
+
+## Full v1→v2 parity audit (2026-07-04, second pass) — new gaps
+
+5 parallel agents re-audited every v1 source directory + all 3 legacy packages against v2,
+cross-checking existing docs first. Full write-up with file:line citations lives in
+`V1-RETIREMENT.md`'s "Full parity audit (2026-07-04, second pass)" section — this entry is the
+actionable index into that write-up, grouped by theme instead of repeating every citation here.
+
+- 🔴 **Sleep/power-off draft-flush hooks** — data-loss risk beyond the 60s autosave window.
+  Difficulty 2/5 — two `NSWorkspace` notification hooks calling the existing flush path.
+- 🟠 **Project file-tree manipulation** (new file/folder, rename, move, copy, duplicate, trash)
+  — biggest single gap found. Difficulty 4/5 — real file-tree feature, `NSFileCoordinator`
+  wrapping, collision-safe naming, needs its own PRP rather than a one-line fix.
+- 🟠 **Outline/jump-to-symbol view** — v2's only has a flat regex minimap-label scanner, not a
+  real symbol index. Difficulty 4/5 — needs a tree-sitter-backed (or per-language regex)
+  symbol extractor + a sidebar/jump UI, comparable in scope to Find/Replace.
+- 🟠 Editing-behavior gaps: matching-bracket/quote flash-highlight, double-click
+  select-enclosing, Pattern Sort dialog depth (regex/CSV column key, descending), clickable
+  URL/link auto-detection, invisible-character rendering (3 types vs. v1's 7 + invalid
+  flagging), line/column status display, per-selection char/word count. Difficulty 2/5 each,
+  independent, good candidates for parallel worker agents.
+- 🟠 File/document-management gaps: per-window back/forward history, Versions browser + file
+  lock/unlock, QuickLook preview, per-open encoding/read-only override, custom syntax
+  (`.cotsyntax`) import, live regex-syntax coloring in the Find query field, title-bar rename
+  (confirmed **zero code**, not "planned" — no `FilenameTextField` equivalent at all), Finder
+  metadata (perms/tags/owner/xattr).
+- 🟡 Smaller: Keyboard Shortcuts cheat-sheet panel, ligature toggle, drag-drop file→template
+  text insertion, alias/symlink resolution + sandbox re-grant, native share picker, RTL/bidi
+  scroll handling, `OptionalMenu` (Option-held alternate menu items).
+- ⚪ Cosmetic, likely fine to drop with v1: quit-completely/system-quit detection,
+  version-migration tracking, self-relaunch, issue-report template, license/acknowledgments
+  viewer, portable settings export/import, generic Transferable share export, AppKit
+  stepper/popup control styling (SwiftUI's native controls already cover this).
+
+**Status:** not started, filed only.
+
+**Difficulty:** unscored as a whole (spans 1/5 to 4/5 per item, see above) — triage per item
+before picking any of these up; several are good candidates for the parallel-Sonnet-worker
+pattern already used for the Commenting/LineOps/Snippets/SurroundSelection/GoToLine batch.

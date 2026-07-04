@@ -38,13 +38,18 @@ Both ship as **CodeDraft** — same product identity, two different cores.
 
 ---
 
-## VERDICT — v1 is close to deletable; finish a short list first
+## VERDICT — v1 is not yet close to deletable; a second, deeper audit found real surface area
 
-Initial audit (2026-07-04) read v2 as ~40% ported, but the owner's product decisions
-(below) **retire most of the apparent blockers by choice**, and a code re-check corrected
-one wrong item. What remains is a **short backlog of editing conveniences + finishing
-partials**, not a wall of missing subsystems. v1 stays only until v2 is confirmed stable as
-the shipping default and that short list is cleared.
+Initial audit (2026-07-04) read v2 as ~40% ported; the owner's product decisions (below)
+retired most of the *apparent* blockers by choice, and a first code re-check corrected one
+wrong item (Semantic auto-tags). That earlier pass concluded "a short backlog, not a wall of
+missing subsystems." **A second, much more thorough audit (2026-07-04, same day, 5 parallel
+agents covering every v1 source directory + all 3 legacy packages) found this was optimistic** —
+project file-tree manipulation, an entire outline/jump-to-symbol subsystem, several
+data-safety-adjacent gaps (sleep/power-off flush), and ~2 dozen smaller editing/discoverability
+items have no v2 equivalent at all. See **"Full parity audit (2026-07-04, second pass)"** below
+for the complete, tiered list. v1 stays until that list is triaged and cleared, not just the
+original short one.
 
 ### Owner decisions (2026-07-04) — these remove most "blockers"
 
@@ -54,10 +59,14 @@ the shipping default and that short list is cleared.
 - **Text encoding / line-endings → SIMPLIFY, don't port.** Fixed policy: **always UTF-8 +
   LF**, auto-convert CRLF→LF on open, write LF on save. A small behavior, not a subsystem.
 - **Indentation ops → BACKLOG (minor).**
-- **Project / folder mode → NOT a gap.** Correction: v2 **already** opens a directory as a
-  browsable file-tree sidebar (`OpenCoordinator.swift:13-15` → `openFolder` →
-  `showNavigator(root:)`, `FileTreeViewController`). The earlier "folder drop just beeps" came
-  from the stale README, not the code.
+- **Project / folder mode → partial correction, re-opened.** v2 **already** opens a directory
+  as a browsable file-tree sidebar (`OpenCoordinator.swift:13-15` → `openFolder` →
+  `showNavigator(root:)`, `FileTreeViewController`) — the earlier "folder drop just beeps" came
+  from the stale README, not the code, and *viewing* a project is genuinely not a gap. **But**
+  the 2026-07-04 full parity audit (below) found v1's file-tree **manipulation** ops (new
+  file/folder, rename, move, copy, duplicate, trash — `Document/DirectoryDocument.swift:396-639`)
+  have **no v2 equivalent at all**: `FileTreeViewController`'s context menu only has Show
+  Hidden/Icon style/Refresh/Reveal. This is a real, non-cosmetic gap — see the audit section.
 - **Syntax breadth → EASY, downgrade.** Adding a language = one table row in `Language.swift`
   (baseline strings/comments/numbers is automatic). "81 vs 6" is grammar *depth*, not language
   support; deepen incrementally (reuse C/generic lexers, add keyword sets, or tree-sitter/PRP 17).
@@ -145,6 +154,104 @@ Status as of 2026-07-04 (see **Session log** below for detail):
 
 ---
 
+## Full parity audit (2026-07-04, second pass)
+
+5 agents, one per v1 area (Document Window/Text Finder, Panels/Settings,
+Application/Models/Scanners/Utilities, Document/Plugins, Packages), each cross-checked against
+every doc above before reporting — so everything here is confirmed **not** already tracked.
+Tiered by how much it'd actually be missed, not by file size.
+
+### 🔴 Data safety (do first, small)
+
+- **Sleep/power-off draft-flush hooks** — v1 `AppDelegate.swift` listens for
+  `NSWorkspace.willSleepNotification`/`willPowerOffNotification` and flushes drafts
+  immediately. v2 only has the 60s autosave tick — a lid-close or shutdown mid-edit can lose
+  up to a minute of work that v1 wouldn't have lost. Small, contained fix; do this regardless
+  of anything else on this list.
+
+### 🟠 Real editing/file-management gaps (would be noticed and missed)
+
+- **Project file-tree manipulation** — new file/folder, rename, move, copy, duplicate, trash
+  (`Document/DirectoryDocument.swift:396-639`, `URL.appendingUniqueNumber` for collision-safe
+  naming). v2's `FileTreeViewController` context menu has none of this — only Show
+  Hidden/Icon style/Refresh/Reveal. Biggest single gap found this pass; corrects the earlier
+  "project mode is not a gap" verdict above (viewing was never the gap — managing files was).
+- **Outline / jump-to-symbol view — missing entirely.** v1's tree-sitter-backed outline
+  (`Packages/Syntax/Sources/SyntaxParsers/TreeSitter/OutlineFormatter/*.swift`, ~15 languages,
+  stable IDs across re-parses) builds a live function/class sidebar. v2 only has
+  `Features/Minimap/MinimapOutline.swift` — a flat regex line-scanner feeding minimap pill
+  labels, not a real symbol index; no jump-to-symbol menu/command anywhere.
+- **Matching-bracket/quote flash-highlight** — `NSTextView+SymbolPair.swift:37`. No v2 hit.
+- **Double-click select-enclosing** (quotes/brackets: `"…"`, `'…'`, `` `…` ``, `()`, `{}`,
+  `[]`, `<…>`) — v1 `EditorTextView.swift:784-807` + `QuotePairRule.swift`/`SymbolPair.swift`.
+  No v2 hit.
+- **Pattern Sort dialog** — regex/CSV-column sort key, ascending/descending
+  (`PatternSortView.swift:47-51`). v2's `LineOpsFeature.swift` only has a fixed ascending
+  whole-line sort — a real capability gap hiding under the "Line ops ✅ ported" checkmark above.
+- **No clickable URL/link auto-detection** in editor text (`NSDataDetector`-based,
+  `URLDetector.swift:41-231`). No v2 hit — no `.link` attribute anywhere in RenderKit/EditKit.
+- **Invisible-character rendering is narrower** — v1 draws 7 types (newline/tab/space/no-break
+  space/full-width space/other-whitespace/other-control) + red invalid-glyph flagging
+  (`NSLayoutManager+InvisibleDrawing.swift`); v2's `InvisiblesRenderer.swift` draws only 3
+  (space/tab/newline), no invalid flagging.
+- **No line/column/cursor-location display**, and **no per-selection char/word/count** (only
+  whole-document char+word count) in the status strip.
+- **Per-window back/forward document history** (distinct from the already-ported global
+  Recents/History menu) — `DocumentHistory.swift`. No v2 hit.
+- **NSDocument Versions browser + file lock/unlock** (`DirectoryDocument+Actions.swift:109-126`,
+  `Document.swift:1411,560`). No v2 hit.
+- **QuickLook preview + media metadata probing** (`PreviewDocument.swift:83-159`). No v2 hit.
+- **Per-open-panel encoding/read-only override** (`OpenOptions.swift`) — v2's `isReadOnly` is
+  filesystem-detected only, no user choice.
+- **No user-extensible custom syntax definitions** — v1's `.cotsyntax` import +
+  `Syntax+Validation.swift`/`Syntax+Sanitization.swift`; v2's `HighlightKit/Language.swift`
+  hard-codes languages as inline Swift data (source edit + rebuild to add one).
+- **Live regex-syntax coloring in the Find query field** — v1's
+  `Packages/MacUI/Sources/RegexHighlighting/*` (7 files) colorizes anchors/quantifiers/
+  backrefs as you type a pattern; v2's Find has a plain uncolored `isRegex` toggle.
+- **Title-bar rename has zero code, not just "planned"** — confirmed via
+  `FilenameTextField.swift`'s absence: `EditorWindowController.swift:1022` uses a bare
+  `NSSavePanel()`, no custom filename cell/validation at all (PRP 18/P09).
+- **File/Finder metadata subsystem missing wholesale** — POSIX perms, Finder tags, owner,
+  creation date, generic xattr (`DocumentFile/{FilePermissions,FinderTag,FileAttributes}.swift`,
+  `URL+ExtendedAttribute.swift`); v2's `FileKit/FileService.swift` only tracks
+  size/modDate/writable/isRegular.
+
+### 🟡 Smaller/discoverability gaps
+
+- **Keyboard Shortcuts cheat-sheet panel** — v1's standalone floating panel, all shortcuts
+  grouped by section (`Panels/ShortcutsPanel.swift:190-301`). Distinct from the already-done
+  Command Palette inline shortcut badges (per-row display, not a browsable reference).
+- **Ligature toggle** (`NSTextView+Ligature.swift`).
+- **Drag-and-drop file → template-text insertion** (`FileDropItem.swift`: `<<<FILENAME>>>`,
+  `<<<ABSOLUTE-PATH>>>`, `<<<FILECONTENT>>>`, image dims).
+- **Alias/symlink resolution + sandbox re-grant flow** (`URL+Sandbox.swift`,
+  `PreviewDocument.swift:114-141`).
+- **Native share picker + copy-path/reveal-in-Finder bundle** (`DataDocument.swift:57-85`).
+- **RTL/bidi scroll-view handling** (`ControlUI/BidiScrollView.swift`) — flips scroller
+  position/insets/ruler layout for right-to-left UI languages.
+- **`OptionalMenu`** — Option-key-held reveals alternate menu items (e.g. Close→Close All).
+
+### ⚪ Cosmetic / OS-polish (low priority, likely fine to drop with v1)
+
+- Menu-bar-resident "Quit Completely" vs. regular ⌘Q; system-quit vs. app-quit detection;
+  version-migration tracking (`lastVersion` key); self-relaunch mechanism; sudden-termination/
+  App Nap opt-in.
+- In-app Issue Report template (GitHub Issues + mailto + env info); OSS license/acknowledgments
+  viewer; portable settings export/import (`.cotSettings` bundle); generic `Transferable`
+  drag-out-to-Finder/share-sheet export.
+- `FormPopUpButton`/`AccessibleStepper`/`NumberTextField` AppKit control styling — SwiftUI's
+  native `Picker`/`Stepper` in v2's Settings panes already covers the functional need.
+- `DetachablePopoverViewController` pattern — v2 uses plain menus by design; likely intentional,
+  not a bug.
+
+**No stale-claim contradictions found this pass** beyond the project-mode correction above —
+every other previously-tracked PORTED/PARTIAL/MISSING claim the agents spot-checked (Draft
+Search, Runner terminal choice, 12-theme port, Snippets, About panel, encoding policy,
+last-cursor-restore, Plugins, Markdown preview) held up against live code.
+
+---
+
 ## Retirement sequence (once parity is reached)
 
 1. **Parity pass** — confirm every "must-keep" v1 feature works in v2 (this audit).
@@ -202,3 +309,12 @@ Status as of 2026-07-04 (see **Session log** below for detail):
   same branch); the feature self-registers ⌥⌘L via `CommandKeyDispatcher` instead and works
   end-to-end without it. No other collisions between the 5 features.
 - All 5 editing-convenience backlog items are now **done** — this backlog section is clear.
+- **Second full parity audit, later the same day:** dispatched 5 parallel general-purpose
+  agents (one per v1 source area: Document Window/Text Finder, Panels/Settings,
+  Application/Models/Scanners/Utilities, Document/Plugins, and all 3 legacy Packages), each
+  told to cross-check every existing doc first and report only genuinely new/stale findings.
+  Two of the five further split into their own sub-agents per subdirectory. Net result: ~30
+  confirmed gaps with no v2 equivalent, tiered into the **"Full parity audit (2026-07-04,
+  second pass)"** section above; the biggest single correction was project file-tree
+  manipulation (rename/move/copy/duplicate/trash/new file/folder), previously waved off as
+  "not a gap" when only *viewing* had actually been checked.
