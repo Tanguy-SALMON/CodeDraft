@@ -649,7 +649,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             }
             setImageToggleAvailable(false, showingImage: false)
 
-            // Contextual read-mode toggle seam (P30): same lifecycle as the image switcher —
+            // Contextual read-mode toggle seam (P33): same lifecycle as the image switcher —
             // reset on wire, the Markdown feature re-adds it when this document is Markdown.
             ctx.surfaces.setReadModeToggle = { [weak self] available, reading in
                 self?.setReadModeToggleAvailable(available, reading: reading)
@@ -1296,7 +1296,7 @@ extension EditorWindowController: NSToolbarDelegate {
         peekToolbarItem?.label = tip
     }
 
-    // MARK: - Contextual read-mode switcher (P30)
+    // MARK: - Contextual read-mode switcher (P33)
 
     /// The Read Mode switcher — a stateful toolbar button that only exists while a Markdown
     /// document is open. Its glyph reflects the current mode; clicking runs `markdown.readMode.toggle`.

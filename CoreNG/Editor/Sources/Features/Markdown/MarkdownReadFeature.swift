@@ -3,7 +3,7 @@ import HostKit
 import HighlightKit
 import BufferKit
 
-// MARK: - P30 Markdown Read Mode
+// MARK: - P33 Markdown Read Mode
 //
 // When the open document is Markdown, a contextual toolbar switcher (book glyph, ⇧⌘M) toggles
 // a rendered, book-like "read mode" over the editor pane. The renderer is MarkdownHTML (in-tree,

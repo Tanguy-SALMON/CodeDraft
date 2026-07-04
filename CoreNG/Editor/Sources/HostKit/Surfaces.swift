@@ -62,7 +62,7 @@ public final class WindowSurfaces {
     // it. The switcher runs the `hexImage.toggle` command; showingImage picks the glyph/tooltip.
     public var setImageToggle: ((_ available: Bool, _ showingImage: Bool) -> Void)?
 
-    // Contextual read-mode toggle (P30): the Markdown feature calls this to show/hide a toolbar
+    // Contextual read-mode toggle (P33): the Markdown feature calls this to show/hide a toolbar
     // switcher for the current Markdown document. (available, reading) — available=false removes
     // it. The switcher runs the `markdown.readMode.toggle` command; `reading` picks glyph/tooltip.
     public var setReadModeToggle: ((_ available: Bool, _ reading: Bool) -> Void)?

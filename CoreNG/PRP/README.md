@@ -25,8 +25,7 @@ against the HostKit seams, and test scenarios.
 
 ## Writing & editing
 | PRP | Feature | Status |
- excelent.
- |---|---|---|
+|---|---|---|
 | [P10](P10-multi-cursor.md) | Multi-cursor | ✅ (2026-07-04) ⌘D + ⌘⇧L + ⌘-click all work now — the old ⌘D was a no-op (model never reached the real NSTextView); rebuilt directly on `selectedRanges`. Missing: vertical caret stacking, column select. |
 | [P11](P11-find-replace.md) | Find & replace | ✅ (2026-07-04) shipped on its own `setSearchHighlights` seam, **not** gated by DecorationStore — highlight-all, next/prev, replace/replace-all, case-preserving, in-selection scope, minimap markers. Remaining: no ⌘G history dropdown. |
 | [P12](P12-syntax-highlighting.md) | Syntax highlighting | 🟢 coverage done (2026-07-04): 79 languages / 306 extensions, 12 dedicated lexers + 15 keyword sets, shebang + special-filename detection (see `CoreNG/README.md`). Remaining: deeper per-language grammars (incremental). |
@@ -34,6 +33,7 @@ against the HostKit seams, and test scenarios.
 | [P14](P14-minimap.md) | Minimap | 🟡 2/5 — scroll/drag/eligibility/persistence/outline-labels done; blocks are flat-color per-line bars, not per-token syntax-colored text |
 | [P15](P15-editor-grid.md) | Editor grid | ✅ 1/5 — works; cells not square, no theme tint/persistence |
 | [P32](P32-smart-indentation.md) | Smart indentation (Python-first) | ⬜ not started — Tab→spaces, Enter copies/extends indent after `:`, Backspace removes a level, per-file sniff, one status-island chip; new feature, not a v1 port |
+| [P33](P33-markdown-read-mode.md) | Markdown read mode | ✅ (2026-07-04) contextual book toolbar switcher + ⇧⌘M → themed WKWebView reading page over the editor pane (`setReadModeToggle` seam, in-tree md→HTML renderer, live re-render with scroll kept, links → browser); new feature, not a v1 port |
 
 ## AI assistant
 | PRP | Feature | Status |

@@ -1,7 +1,7 @@
 import Foundation
 import HighlightKit
 
-// MARK: - P30 Markdown Read Mode — renderer
+// MARK: - P33 Markdown Read Mode — renderer
 //
 // A small, self-contained Markdown → HTML converter + themed stylesheet. Deliberately NOT a
 // spec-complete CommonMark engine — it covers what real READMEs and notes use (headings,
