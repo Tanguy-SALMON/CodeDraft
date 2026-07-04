@@ -86,6 +86,16 @@ public final class WindowSurfaces {
     // while mounted so the first document lines scroll BELOW the bar instead of hiding under it.
     public var setEditorTopInset: ((CGFloat) -> Void)?
 
+    // Multi-caret (P10): ⌘D adds the next occurrence of the current selection as an extra
+    // caret; ⌘⇧L selects every occurrence at once. Both operate directly on the rich editor's
+    // `NSTextView.selectedRanges` — AppKit's own multi-insertion-point mechanism — so typing
+    // at N carets is one storage edit (one undo), for free. There is deliberately no separate
+    // selection model to keep in sync with the text view (see `CodeEditorView`'s multi-caret
+    // section for why that used to be broken: a model-owned `SelectionSet` existed but nothing
+    // ever read it back into the real text view, so ⌘D had no visible effect).
+    public var addNextCaretMatch: (() -> Void)?
+    public var selectAllCaretMatches: (() -> Void)?
+
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.
     // Parameters: (sfSymbolName, message). Error tinting is not exposed here — features

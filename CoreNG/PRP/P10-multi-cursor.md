@@ -1,12 +1,43 @@
 # PRP P10 — Multi-cursor
 
-**Section:** Writing & editing  ·  **CoreNG status:** PORTED (difficulty 2/5)
+**Section:** Writing & editing  ·  **CoreNG status:** DONE (2026-07-04) for ⌘D + ⌘⇧L + ⌘-click; difficulty was 2/5
 
 ## 1. What it is (user-facing)
 
 > "Drop a cursor on each line, then type once to edit every line at the same time."
 
-Place several carets, then a single keystroke is applied at every caret at once. The flagship gesture is **⌘D**: select a word, press ⌘D to add the next occurrence as a second caret, keep pressing to fan out. Typing replaces them all; the whole multi-caret edit is **one undo**. Vertical caret stacking (⌥-drag / add-caret-above-below) and box/column selection round it out.
+Place several carets, then a single keystroke is applied at every caret at once. **⌘D** selects a word, then adds the next occurrence as a second caret each additional press. **⌘⇧L** selects every occurrence at once. **⌘-click** drops (or removes) a bare caret wherever you point — VS Code/Xcode-style — for hand-placed carets that don't need to match any text. **Esc** collapses back to one caret. Typing/deleting at every caret is **one undo**.
+
+## 1a. Correction (2026-07-04) — the "✅ ⌘D works" status below was wrong
+
+A pre-implementation check found the previously-shipped ⌘D had **no visible effect at all**:
+`EditKit/MultiCursor.swift`'s `EditSession.addNextOccurrence()` mutated an isolated,
+model-owned `SelectionSet`, but `RichTextSurface`/`CodeEditorView` — the actual editable
+`NSTextView` — never read that model; it only ever read `textView.selectedRange()`
+(singular). Zero references to AppKit's plural `selectedRanges` existed anywhere in
+`AppShell`/`HostKit`/`EditKit`. Pressing ⌘D updated memory nobody looked at.
+
+**The fix, shipped 2026-07-04:** bypass the separate model for the rich tier entirely and
+operate directly on `NSTextView.selectedRanges` — AppKit's own native multi-insertion-point
+mechanism (same approach v1 used, and how Xcode/BBEdit do it). Once `selectedRanges.count > 1`,
+AppKit natively draws every caret/selection **and** applies typing/deletion at all of them as
+one undo — no custom render code or manual undo-grouping needed.
+- `CodeEditorView.swift` — `addNextOccurrenceOfSelection()` (⌘D, promotes a bare caret to the
+  word under it first), `selectAllOccurrencesOfSelection()` (⌘⇧L), `mouseDown` override for
+  ⌘-click (add/remove a bare caret at the click point), `cancelOperation` override for Esc.
+- `HostKit/Surfaces.swift` — `addNextCaretMatch`/`selectAllCaretMatches` seams (same pattern as
+  `setSearchHighlights`), wired in `EditorWindowController.swift`.
+- `Features/FindMulti/FindMultiFeature.swift` — routes ⌘D/⌘⇧L through the seams instead of the
+  old `EditSession` model; also picked up the same "route to the key window's controller, not
+  an arbitrary one" fix `FindFeature.swift` already had (multi-window ⌘D used to hit whichever
+  document's controller happened to be first in a dictionary).
+- `EditKit/MultiCursor.swift`'s model (`addNextOccurrence`, `addCaretAbove/Below`,
+  `selectColumn`) is now unused dead code — left in place, not deleted, since removing it wasn't
+  part of this fix's scope.
+
+**Not done:** vertical caret stacking (⌥⌘↑/↓) and box/column selection — `EditKit/MultiCursor.swift`
+still has these methods, but same as before, nothing binds a shortcut to them or bridges them to
+`selectedRanges`. Real remaining work if wanted.
 
 ## 2. Legacy (v1) implementation (real paths/symbols)
 

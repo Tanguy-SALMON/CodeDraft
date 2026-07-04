@@ -209,6 +209,40 @@ final class DropOpenTextView: NSTextView {
         }
         return super.readSelection(from: pboard, type: type)
     }
+
+    // MARK: — ⌘-click: place (or remove) a caret at the click point
+
+    /// ⌘-click drops an extra caret at the clicked point instead of collapsing the selection
+    /// to a single click — the same gesture VS Code/Xcode/Sublime use. ⌘-clicking exactly on an
+    /// already-placed bare caret removes it, so a misplaced one can be fixed without an Esc-and-
+    /// restart. Plain clicks (no ⌘) are untouched — `super` still owns normal positioning,
+    /// double/triple-click word/line selection, and drag-to-select.
+    override func mouseDown(with event: NSEvent) {
+        guard event.modifierFlags.contains(.command), event.clickCount == 1 else {
+            super.mouseDown(with: event)
+            return
+        }
+        let point = convert(event.locationInWindow, from: nil)
+        let idx = characterIndexForInsertion(at: point)
+        var ranges = selectedRanges.map(\.rangeValue)
+        if ranges.count > 1, let existing = ranges.firstIndex(where: { $0.length == 0 && $0.location == idx }) {
+            ranges.remove(at: existing)
+        } else {
+            ranges.append(NSRange(location: idx, length: 0))
+        }
+        selectedRanges = ranges.map { NSValue(range: $0) }
+    }
+
+    /// Esc collapses every secondary caret back to just the most recently placed one — the
+    /// standard escape hatch once you're done editing at multiple points. Falls through to the
+    /// default cancel behavior (e.g. dismissing an inline panel) when there's only one caret.
+    override func cancelOperation(_ sender: Any?) {
+        guard selectedRanges.count > 1, let primary = selectedRanges.last else {
+            super.cancelOperation(sender)
+            return
+        }
+        selectedRanges = [primary]
+    }
 }
 
 final class CodeEditorView: NSView {
@@ -509,6 +543,79 @@ final class CodeEditorView: NSView {
             storage.addAttribute(.foregroundColor, value: nsColor, range: nsRange)
         }
         storage.endEditing()
+    }
+
+    // MARK: — Multi-caret: ⌘D add-next-occurrence, ⌘⇧L select-all-occurrences (P10)
+    //
+    // Deliberately built directly on `NSTextView.selectedRanges` (plural) — AppKit's own,
+    // long-standing multi-insertion-point mechanism — rather than a separate model kept in sync
+    // with the view. The text view is already this app's single source of truth for content
+    // (see the P00 write-back comment above); it's the source of truth for *selection* here too.
+    // The payoff: typing/deleting at every caret at once, as one undo, is free — AppKit already
+    // does it the moment `selectedRanges.count > 1`. No custom draw code either: AppKit natively
+    // renders a caret (or highlight) for every range in `selectedRanges`.
+
+    /// The text to fan out from, promoting a bare caret to the word under it (VS Code/Xcode
+    /// convention) so pressing ⌘D with nothing selected still does something useful.
+    private func multiCaretNeedle() -> String? {
+        var primary = textView.selectedRanges.map(\.rangeValue).last ?? textView.selectedRange()
+        if primary.length == 0 {
+            primary = textView.selectionRange(forProposedRange: primary, granularity: .selectByWord)
+            guard primary.length > 0 else { return nil }
+            textView.setSelectedRange(primary)
+        }
+        return (textView.string as NSString).substring(with: primary)
+    }
+
+    /// Forward search for `needle` starting at `from`, wrapping to the top of the document,
+    /// skipping any range whose start already appears in `taken` (already-selected occurrences).
+    private func nextOccurrence(of needle: String, in text: NSString, after: Int, excluding taken: Set<Int>) -> NSRange? {
+        func firstMatch(in range: NSRange) -> NSRange? {
+            var r = range
+            while r.length > 0 {
+                let found = text.range(of: needle, options: [], range: r)
+                guard found.location != NSNotFound else { return nil }
+                if !taken.contains(found.location) { return found }
+                let next = found.upperBound
+                guard next < r.upperBound else { return nil }
+                r = NSRange(location: next, length: r.upperBound - next)
+            }
+            return nil
+        }
+        let full = text.length
+        guard full > 0 else { return nil }
+        if after < full, let hit = firstMatch(in: NSRange(location: after, length: full - after)) { return hit }
+        return firstMatch(in: NSRange(location: 0, length: full))
+    }
+
+    /// ⌘D — add the next occurrence of the current selection (or word under the caret) as one
+    /// more caret. Repeated presses fan out across the document, wrapping past the last match.
+    func addNextOccurrenceOfSelection() {
+        guard let needle = multiCaretNeedle() else { return }
+        let ranges = textView.selectedRanges.map(\.rangeValue)
+        let text = textView.string as NSString
+        let searchFrom = ranges.map(\.upperBound).max() ?? 0
+        guard let found = nextOccurrence(of: needle, in: text, after: searchFrom, excluding: Set(ranges.map(\.location))) else { return }
+        textView.selectedRanges = (ranges + [found]).map { NSValue(range: $0) }
+        textView.scrollRangeToVisible(found)
+    }
+
+    /// ⌘⇧L — select every occurrence of the current selection (or word under the caret) at once.
+    func selectAllOccurrencesOfSelection() {
+        guard let needle = multiCaretNeedle() else { return }
+        let text = textView.string as NSString
+        var ranges: [NSRange] = []
+        var remaining = NSRange(location: 0, length: text.length)
+        while remaining.length > 0 {
+            let found = text.range(of: needle, options: [], range: remaining)
+            guard found.location != NSNotFound else { break }
+            ranges.append(found)
+            let next = found.upperBound
+            guard next < remaining.upperBound else { break }
+            remaining = NSRange(location: next, length: remaining.upperBound - next)
+        }
+        guard !ranges.isEmpty else { return }
+        textView.selectedRanges = ranges.map { NSValue(range: $0) }
     }
 
     // MARK: — Search match highlighting (find bar)

@@ -614,6 +614,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             ctx.surfaces.editorSelectedByteRange = { [weak self] in
                 (self?.surface as? RichTextSurface)?.codeEditorView.selectedByteRange()
             }
+            // Multi-caret seam (P10): ⌘D / ⌘⇧L act directly on the rich editor's NSTextView.
+            ctx.surfaces.addNextCaretMatch = { [weak self] in
+                (self?.surface as? RichTextSurface)?.codeEditorView.addNextOccurrenceOfSelection()
+            }
+            ctx.surfaces.selectAllCaretMatches = { [weak self] in
+                (self?.surface as? RichTextSurface)?.codeEditorView.selectAllOccurrencesOfSelection()
+            }
             ctx.surfaces.setSearchStatus = { [weak self] text in
                 self?.statusStrip?.setSearchInfo(text)
             }

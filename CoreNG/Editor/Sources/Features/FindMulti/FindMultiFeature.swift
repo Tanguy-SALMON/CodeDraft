@@ -1,16 +1,16 @@
 import Foundation
 import HostKit
 import SearchKit
-import EditKit
-import BufferKit
 
-// MARK: - PRP-19 Multi-Cursor Find (#19)
+// MARK: - PRP-10/19 Multi-cursor (⌘D add-next-match, ⌘⇧L select-all-matches)
 //
-// ⌘D: add next match of current selection to multi-cursor selection set.
-// Multi-cursor edit = one undo (via applyCompound in EditSession, already the case).
-// Search history MRU persisted per process via FindHistoryStore.
+// Both commands operate directly on the rich editor's `NSTextView.selectedRanges` via the
+// `ctx.surfaces.addNextCaretMatch` / `.selectAllCaretMatches` seams (see `CodeEditorView`'s
+// multi-caret section) — AppKit's native multi-insertion-point mechanism, so typing/deleting
+// at every caret is one storage edit, one undo, for free. This feature is just the command/
+// shortcut plumbing + search history; it owns no selection state of its own.
 //
-// Builds on Find (Feature 2) — shares SearchKit but is a separate feature.
+// Builds on Find (Feature 2) — shares SearchKit history but is a separate feature.
 
 #if canImport(AppKit)
 import AppKit
@@ -18,7 +18,7 @@ import AppKit
 @MainActor
 public final class FindMultiFeature: AppFeature {
 
-    private var controllers: [ObjectIdentifier: FindMultiController] = [:]
+    private var controllers: [(key: ObjectIdentifier, ctrl: FindMultiController)] = []
     private var shortcutMonitor: Any?
     let history: FindHistoryStore
 
@@ -37,8 +37,19 @@ public final class FindMultiFeature: AppFeature {
                     key: "d",
                     modifiers: Int(NSEvent.ModifierFlags.command.rawValue)
                 ),
-                run: { [weak self] in self?.addNextMatchInFrontDocument() }
-            )
+                run: { [weak self] in self?.frontController()?.addNextMatch() }
+            ),
+            Command(
+                id: "find.selectAllMatches",
+                title: "Select All Occurrences",
+                subtitle: "⌘⇧L — Select every occurrence of the current selection at once",
+                symbolName: "selection.pin.in.out",
+                shortcut: KeyShortcut(
+                    key: "l",
+                    modifiers: Int(NSEvent.ModifierFlags([.command, .shift]).rawValue)
+                ),
+                run: { [weak self] in self?.frontController()?.selectAllMatches() }
+            ),
         ])
         installShortcutMonitor()
     }
@@ -47,13 +58,13 @@ public final class FindMultiFeature: AppFeature {
                              info: @escaping @MainActor () -> FeatureDocumentInfo) {
         let ctrl = FindMultiController(ctx: ctx, history: history)
         let key = ObjectIdentifier(ctx.buffer)
-        controllers[key] = ctrl
+        controllers.append((key, ctrl))
 
         Task {
             for await event in ctx.lifecycle.events {
                 if case .willClose = event {
                     await MainActor.run { [weak self] in
-                        self?.controllers.removeValue(forKey: key)
+                        self?.controllers.removeAll { $0.key == key }
                     }
                 }
             }
@@ -64,17 +75,23 @@ public final class FindMultiFeature: AppFeature {
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            if flags == [.command], event.charactersIgnoringModifiers?.lowercased() == "d" {
-                self.addNextMatchInFrontDocument()
-                return nil
+            switch (flags, event.charactersIgnoringModifiers?.lowercased()) {
+            case ([.command], "d"):
+                self.frontController()?.addNextMatch(); return nil
+            case ([.command, .shift], "l"):
+                self.frontController()?.selectAllMatches(); return nil
+            default:
+                return event
             }
-            return event
         }
     }
 
-    private func addNextMatchInFrontDocument() {
-        guard let ctrl = controllers.values.first else { return }
-        ctrl.addNextMatch()
+    /// Newest controller attached to the key window; falls back to the newest overall so a
+    /// shortcut fired before any window has become key yet still lands somewhere sensible.
+    private func frontController() -> FindMultiController? {
+        let keyWin = NSApp.keyWindow ?? NSApp.mainWindow
+        return controllers.last(where: { $0.ctrl.hostWindow != nil && $0.ctrl.hostWindow === keyWin })?.ctrl
+            ?? controllers.last?.ctrl
     }
 }
 
@@ -90,19 +107,23 @@ final class FindMultiController {
         self.history = history
     }
 
-    /// ⌘D: add next occurrence of the current primary selection to the multi-cursor set.
+    var hostWindow: NSWindow? { ctx.surfaces.overlayContainerView?()?.window }
+
+    /// ⌘D: add the next occurrence of the current selection as one more caret.
     func addNextMatch() {
-        // Record the current selection text in history (best-effort, non-blocking)
-        Task { @MainActor in
-            let sel = ctx.editor.selections.items.last
-            if let sel, !sel.isCaret {
-                let bytes = (try? await ctx.buffer.read(byteRange: sel.range)) ?? []
-                if let text = String(bytes: bytes, encoding: .utf8), !text.isEmpty {
-                    history.push(text)
-                }
-            }
-            // Delegate to EditSession.addNextOccurrence (already in EditKit)
-            await ctx.editor.addNextOccurrence()
+        recordSelectionInHistory()
+        ctx.surfaces.addNextCaretMatch?()
+    }
+
+    /// ⌘⇧L: select every occurrence of the current selection at once.
+    func selectAllMatches() {
+        recordSelectionInHistory()
+        ctx.surfaces.selectAllCaretMatches?()
+    }
+
+    private func recordSelectionInHistory() {
+        if let text = ctx.surfaces.editorSelectedText?(), !text.isEmpty {
+            history.push(text)
         }
     }
 }
