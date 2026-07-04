@@ -524,3 +524,60 @@ failed" rather than crashing.
 (tens/hundreds of MB) still does a full ImageIO decode (off-main, so it won't block the UI,
 but no thumbnail/deferred-decode path exists yet). Low priority; flagged during review, not
 blocking for typical photo sizes.
+
+---
+
+## Find/search returns zero results in extracted document types (xlsx, csv)
+
+Reported 2026-07-04: searching an already-open `.xlsx` (e.g. for a column header like
+`gc_sizeName` in `sku_completeness_scorecard.xlsx`) or a `.csv` (e.g. for a raw row value like
+`1096936001004,8` in `TEST.csv`) via the Find bar returns no matches at all, even though the
+text is visibly present in the document.
+
+**Not yet investigated** — filed as reported, not root-caused. Note this overlaps with two
+things already in flight, worth checking first before assuming a new bug:
+- The Find/Replace feature (P11, `Features/Find/FindFeature.swift`) is under active
+  concurrent development on `feat/11-find-replace` as of 2026-07-04 — this may already be a
+  known gap or mid-refactor, not a regression.
+- `.xlsx`/`.csv` both go through PRP-15's office/extraction interceptor path
+  (`Features/Extraction/`) before the editor ever sees them — worth confirming Find searches
+  the *extracted, displayed* text buffer and not a stale/raw/binary buffer, and that CSV's
+  column-view capability (`Capability.columnView`, `ProfileKit/Policy.swift`) doesn't
+  reformat/tokenize the searchable text differently from what's drawn on screen.
+
+**User quote:** "I like the actual design of the search box. However, I search something like
+gc_sizeName in the file sku_completeness_scorecard.xlsx or 1096936001004,8 in TEST.csv — no
+result aligned at all."
+
+**Difficulty:** unscored — needs root-cause investigation first.
+
+---
+
+## MCP server — let an LLM (Claude Code, etc.) drive CodeDraft directly via MCP
+
+Requested 2026-07-04: expose an MCP (Model Context Protocol) server from inside the app so an
+external LLM agent can call editor capabilities directly — file manipulation and other
+in-app features — as MCP tools, instead of an agent having to shell out to the filesystem or
+CLI and reimplement what the app already knows how to do (draft archive, smart search,
+runners, etc.).
+
+**Possible shape (not designed yet):**
+- An in-process MCP server (stdio or local socket transport) that AppShell starts alongside
+  the app, exposing a small tool surface: read/write a draft or open document, run the
+  existing Draft Smart Search (PRP 26/27) as a `search` tool, list favorites/recents, trigger
+  Smart Run (PRP 23) on a file, etc. — i.e. wrap capabilities the app already has, not
+  reimplement them.
+- Natural home: alongside the existing AI Chat panel (PRP 20, `ClaudeService.swift`) — that
+  feature already spawns and talks to a `claude` CLI subprocess, so the pattern of "AppShell
+  hosts a process boundary to an LLM tool" already exists here, just in the other direction
+  (this would be the app exposing tools *to* an external LLM/Claude Code session rather than
+  hosting a chat client).
+- Needs a decision on transport (local-only stdio subprocess vs. a socket another process can
+  attach to), auth/scope (should an external agent be able to touch every open document, or
+  only drafts?), and how it starts/stops (always-on background service vs. only while the app
+  is running vs. a user-facing toggle).
+
+**Status:** not started, feature request only — no design done yet.
+
+**Difficulty:** unscored — this is a new subsystem (protocol server, tool schema design,
+process/transport lifecycle), not a contained fix; needs its own design pass before scoring.
