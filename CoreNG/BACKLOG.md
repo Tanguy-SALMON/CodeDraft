@@ -640,3 +640,69 @@ mechanism should also be reconsidered, or just left as an unread safety net.
 
 **Difficulty:** 1/5 for the modal removal itself (delete ~20 lines + the call site); re-check
 the autosave-write side before calling it fully done, per the note above.
+
+---
+
+## Open a file or folder from the command line
+
+Requested 2026-07-04: allow launching/opening CodeDraft straight from Terminal with a path
+argument — e.g. `codedraft .` to open a folder as a project, or `codedraft file.txt` to open a
+file — the same convenience VS Code's `code` / Sublime's `subl` CLI shims give.
+
+**Current state:** the app already handles being handed a URL by the OS — Finder
+double-click/"Open With", dock drops, and `open -a CodeDraft.app <path>` all route through
+`AppDelegate.application(_:open:)` / `application(_:openFile:)` / `application(_:openFiles:)`
+(`AppShell/AppDelegate.swift:69-82`), which forward to `openCoordinator.open(url:)` — folders
+already open as a project via the existing navigator path, not just files. What's **missing**
+is a plain `codedraft <path>` command actually resolving to something on `$PATH` — a `.app`
+bundle isn't itself invokable that way from a shell.
+
+**Likely shape:** a small CLI shim (shell script or a tiny Swift executable) installed to
+somewhere on `$PATH` (e.g. `/usr/local/bin/codedraft` or `~/.local/bin/codedraft`, matching the
+project's stated dislike of assuming Homebrew paths) that resolves the running/installed
+`CodeDraft.app` and calls `open -a CodeDraft.app -- "$@"` (or `--new` when no window is running
+and a fresh one is wanted), forwarding folders/files exactly like the existing `open:urls:`
+path already handles them. Install step would need to be added to `make install`/`DEPLOY.md` so
+the shim lands whenever the app itself is installed.
+
+**Status:** not started, feature request only.
+
+**Difficulty:** 2/5 — the app-side URL handling already works end-to-end; the only new work is
+the CLI shim itself + wiring its install into the existing `make install`/notarize flow.
+
+---
+
+## Command Palette: shortcuts aren't shown, and commands aren't grouped
+
+Requested 2026-07-04, from: "please in the command palette, I need to see the great feature we
+have with cmd + k. Now i dont see it? Do you understand why?"
+
+**Root cause (confirmed):** the ⌘K feature (`drafts.search` — "Search Drafts…", a Spotlight-style
+archive search with live syntax-highlighted preview, `Features/DraftSearch/DraftSearchFeature.swift`)
+is still there and still works — but the Command Palette **never shows a keyboard shortcut next
+to any entry, for any command**, not just this one:
+- `AppShell/Palette/PaletteCommand.swift` — the `init(_ cmd: HostKit.Command)` conversion drops
+  `cmd.shortcut` entirely; the `PaletteCommand` struct has no shortcut field at all.
+- `AppShell/Palette/PaletteView.swift` — zero code renders a shortcut hint anywhere in a row.
+
+So "Search Drafts…" genuinely is in the palette list by title (`registry.all()` feeds it in,
+confirmed in `PaletteModel.swift:81`) and ⌘K still opens it directly — there's just nothing in
+the palette telling you it exists at ⌘K when scanning the list, which reads as "the feature is
+gone" even though it isn't.
+
+**Two follow-up UX questions raised, both real and worth doing together:**
+1. **Should the palette show shortcuts?** Yes — a command palette that surfaces its own
+   keyboard shortcuts (VS Code-style, right-aligned "⌘K" per row) is how users discover and
+   learn them, rather than the palette being a pure fallback for commands that have none.
+2. **Should commands be grouped/organized** (e.g. all read-mode commands together, easy to
+   find) — currently `registry.all()` feeds the palette as one flat, ungrouped list regardless
+   of the command's feature area. Worth introducing a lightweight category/section (a `group`
+   or `section` field on `HostKit.Command`, defaulting to something sensible) so related
+   commands cluster instead of relying purely on fuzzy search to find them.
+
+**Status:** not started.
+
+**Difficulty:** 2/5 for shortcut display (thread `cmd.shortcut` through `PaletteCommand` +
+render it in `PaletteView`'s row, format via the existing `KeyShortcut` → display-string logic
+if one exists, else write a small one). 3/5 if bundled with grouping/sectioning, since that
+touches the palette's fuzzy-match/sort pipeline too, not just the row view.

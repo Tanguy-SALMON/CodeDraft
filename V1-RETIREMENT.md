@@ -74,10 +74,15 @@ the shipping default and that short list is cleared.
 
 ### 🟡 Partials to finish (already in v2, below parity)
 
-- **Find/Replace** highlighting + **change markers** display — both gated on the unwired
-  `DecorationStore` keystone (one fix unblocks both).
-- **Minimap** per-token color, **Reformat** language formatters, **semantic auto-tags**
-  surfacing, huge-file tier still read-only (by design for now).
+- **Change markers** display — gated on the unwired `DecorationStore` keystone.
+  (Correction 2026-07-04: Find/Replace does **not** share this blocker — it shipped on its
+  own dedicated seam, `ctx.surfaces.setSearchHighlights` → `CodeEditorView` NSTextView
+  temporary attributes, and is functionally complete: highlight-all, next/prev nav,
+  replace + replace-all, case-preserving replace, in-selection scope, minimap match markers,
+  themed UI. `DecorationStore` unblocks change markers alone now, not two things.)
+- **Reformat** language formatters, **semantic auto-tags** surfacing, huge-file tier still
+  read-only (by design for now). (Minimap moved out of this list 2026-07-04 — see below, it's
+  much further along than "partial" implies; only per-token color remains.)
 
 ### ⚪ Deliberately-cut / decide-per-item (likely just delete with v1)
 
@@ -86,13 +91,29 @@ the shipping default and that short list is cleared.
 
 ### 🟡 Present in v2 but partial (works, not at v1 parity)
 
-- **Find/Replace** — overlay bar + multi-cursor + results panel ship, but decoration
-  highlighting is gated on an unwired `DecorationStore`; no ⌘G-history / case-preserving UI.
+- **Find/Replace** — fully shipped (2026-07-04): overlay bar, multi-cursor, highlight-all
+  with distinct current match, next/prev nav, replace + replace-all, case-preserving replace,
+  in-selection scope, minimap match markers, themed capsule UI, status-island metrics. Not
+  gated on `DecorationStore` — its own independent seam. Remaining gap vs. v1: no ⌘G-history
+  dropdown.
 - **Change markers** (PRP 28) — built + registered but decorations **don't reach the view**
-  (same unwired `DecorationStore` keystone).
-- **Minimap** — flat per-line color bars, not per-token syntax-colored.
+  (unwired `DecorationStore` keystone — the one real remaining blocker in this section).
+- **Minimap** — far more done than a one-liner suggests (verified 2026-07-04 against
+  `Features/Minimap/MinimapFeature.swift` + full git history, no unmerged work hiding
+  elsewhere): faithful port of colored line blocks + viewport indicator + click/drag (P14),
+  legacy-parity gates, hides the editor's own scrollbar, dark/light appearance fixes,
+  Find/Replace match markers on the strip (with an alignment fix), and **code-aware outline
+  labels** — headings, MARK comments, per-language entry-point anchors. The one real gap left:
+  it still renders **flat per-line color blocks**, not **per-token syntax color** — `HighlightKit`
+  is imported in the file but never called from the draw path (`MinimapNSView.draw()`,
+  `~line 500-555`); line geometry comes from plain string ops (`reloadLineData()`), not the
+  tokenizer. Everything else about the feature is at or beyond v1 parity.
 - **Reformat** — router + spine done; ~6 language formatters missing.
-- **Semantic auto-tags** (P05) — computed but not persisted/surfaced.
+- **Semantic auto-tags** (P05) — Correction (2026-07-04): this is already fully wired, not a
+  gap. `AutoTagger.extractTags()` → `SemanticFeature` persists via `DraftStore.saveTags()`
+  (a `.draft.tags` sidecar file) → read back into `DraftEntry.tags` → used in
+  `DraftSearchEngine`'s scoring → rendered as accent-colored capsule chips (up to 3) in
+  `DraftSearchPanel.swift:423`. Traced the full call chain live; nothing left to do here.
 - **Huge-file `LargeTextView` tier** — ships but **read-only** (edit/undo/find are no-ops, no
   highlighting) — by design for now.
 
