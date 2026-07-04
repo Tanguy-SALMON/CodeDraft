@@ -1,7 +1,7 @@
 import FileKit
 
 public enum ContentKind: Sendable, Equatable {
-    case code, data, log, csv, json, xml, sqlDump, diff, binary, plain
+    case code, data, log, csv, json, xml, sqlDump, diff, binary, plain, image
 }
 
 public struct DocumentProfile: Sendable {
@@ -40,9 +40,21 @@ public struct DocumentProfile: Sendable {
         "cmake", "gradle", "groovy", "proto", "thrift"
     ]
 
+    /// Extensions for the raster/photo formats `NSImage` decodes natively via ImageIO.
+    /// Kept in sync with `Features/Extraction/NGBinaryKind.swift`'s classifier — ProfileKit
+    /// sits below Features in the dependency graph so it can't import that classifier
+    /// directly, hence this small duplicated extension list.
+    static let imageExts: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "tif", "ico", "heic", "heif",
+    ]
+
     public static func sniff(extension ext: String, headSample: [UInt8], isBinary: Bool) -> ContentKind {
-        if isBinary { return .binary }
         let lo = ext.lowercased()
+        // Check independent of `isBinary`: a small/short image can dodge whatever heuristic
+        // `BinaryProbe` uses to flag "binary" (e.g. too few sampled bytes), but the magic
+        // bytes/extension are unambiguous either way.
+        if imageExts.contains(lo) || sniffImageMagic(headSample) { return .image }
+        if isBinary { return .binary }
         switch lo {
         case "json", "jsonc": return .json
         case "xml", "plist", "svg", "html", "htm", "xhtml": return .xml
@@ -54,6 +66,20 @@ public struct DocumentProfile: Sendable {
         }
         if codeExts.contains(lo) { return .code }
         return sniffContent(headSample)
+    }
+
+    /// Magic-byte probe for the same formats as `imageExts`, for extensionless/renamed files.
+    static func sniffImageMagic(_ h: [UInt8]) -> Bool {
+        guard h.count >= 4 else { return false }
+        if h[0] == 0x89, h[1] == 0x50, h[2] == 0x4E, h[3] == 0x47 { return true } // PNG
+        if h[0] == 0xFF, h[1] == 0xD8 { return true } // JPEG
+        if h[0] == 0x47, h[1] == 0x49, h[2] == 0x46 { return true } // GIF
+        if h.count >= 12, h[8] == 0x57, h[9] == 0x45, h[10] == 0x42, h[11] == 0x50 { return true } // WEBP
+        if h[0] == 0x42, h[1] == 0x4D { return true } // BMP
+        if h.count >= 4, (h[0] == 0x49 && h[1] == 0x49) || (h[0] == 0x4D && h[1] == 0x4D) {
+            if (h[2] == 0x2A && h[3] == 0x00) || (h[2] == 0x00 && h[3] == 0x2A) { return true } // TIFF
+        }
+        return false
     }
 
     static func sniffContent(_ h: [UInt8]) -> ContentKind {

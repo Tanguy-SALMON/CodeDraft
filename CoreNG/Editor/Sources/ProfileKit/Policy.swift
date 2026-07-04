@@ -14,6 +14,16 @@ public struct Policy: Sendable {
 }
 
 public func resolvePolicy(for p: DocumentProfile) -> Policy {
+    if p.kind == .image {
+        return Policy(
+            tier: .scan,
+            capabilities: Capability.scanDefaults,
+            viewMode: .image,
+            render: RenderPolicy(softWrap: false, showInvisibles: false),
+            highlight: .none,
+            statusLabel: "Image — read-only"
+        )
+    }
     if p.isBinary {
         return Policy(
             tier: .scan,

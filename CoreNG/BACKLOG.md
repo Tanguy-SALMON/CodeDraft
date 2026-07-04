@@ -441,76 +441,56 @@ is only deeper per-language grammars, still incremental. Not a blocker for delet
 
 ---
 
-## Window sizing on open — size + centre to the screen (2026-07-04)
+## Window sizing on open — size + centre to the screen — DONE
 
-When a file is opened, resize the editor window to a comfortable fraction of the current
-screen and centre it, instead of reusing the last frame / default size:
-- **Height ≈ 70%** of the visible screen.
-- **Width ≈ 60%** of the visible screen.
-- **Centred** on that screen.
+Already implemented (found live in code 2026-07-04, no separate work needed):
+`EditorWindowController.swift:98-106` sizes every new window to 60% width × 70% height of
+`(window.screen ?? .main)?.visibleFrame`, clamped to `minSize`, and centres it. Overrides
+`setFrameAutosaveName`'s restore on every open (decision: always re-size/centre, not just
+fresh windows).
 
-**Where to wire:** `AppShell/EditorWindowController.swift` — in the window build / file-open
-path (around `makeWindow` / where `setFrameAutosaveName` is applied). Use the target
-`NSScreen` (`window.screen ?? .main`), take its `visibleFrame` (excludes menu bar + Dock),
-set the frame to `0.60 × width` by `0.70 × height`, then `window.center()` (or centre within
-`visibleFrame`).
-
-**Notes / decisions:**
-- Clamp to the existing `minSize` (320×200) so tiny screens still work.
-- Decide scope: apply on **every** open, or only to a **fresh/default-framed** window so a
-  user who manually resized isn't overridden. Reconcile with the `EditorWindow` frame-autosave
-  restore (they will otherwise fight).
-
-**Difficulty:** 2/5.
+**Difficulty:** — n/a, already done.
 
 ---
 
-## Native picture viewing — open images as pictures, not a hex dump; save back in their own format
+## Native picture viewing — open images as pictures, not a hex dump; save back in their own format — DONE (2026-07-04)
 
-Opening a picture file today (`.png`, `.jpg`/`.jpeg`, `.gif`, `.bmp`, `.tiff`/`.tif`, `.webp`,
-`.heic`, …) does NOT render the image at all: `ProfileKit/DocumentProfile.sniff` maps
-`isBinary == true` straight to `ContentKind.binary` (`DocumentProfile.swift:44`), and
-`ProfileKit/Policy.swift:17-25`'s `p.isBinary` branch routes every binary file — pictures
-included — to the generic **hex view** tier. So a picture opens as a raw byte dump instead of
-a picture. There's already a proper image classifier
-(`Features/Extraction/NGBinaryKind.swift:93-100,136-138` — magic-byte + extension detection
-for PNG/JPEG/GIF/WEBP/BMP/TIFF, `.image` case), but it's only wired into the
-archive/office-extraction interceptor path (`NGArchiveExtractor`/`OpenRouter`), not into the
-main file-open policy/surface routing.
+Images now render as pictures instead of a hex dump, and save back byte-identical.
 
-**Target behaviour:**
-1. **Detect** a picture file the same way `NGBinaryKind`'s classifier already does (magic
-   bytes preferred over extension, extension as fallback) — reuse that classifier rather than
-   writing a second one.
-2. **Render it as a picture**, not hex: a new `EditingSurface` conformer (e.g. `ImageSurface`)
-   backed by a plain `NSImageView`/`NSImage(contentsOf:)`, mounted the same way `LargeTextSurface`
-   plugs into the existing tier system, with a distinct `Policy`/`viewMode` (e.g. `.image`)
-   instead of `.hex`.
-3. **Preserve the picture's own encoding on save** — this tier should be read-view-only (no
-   text edits possible on an image), so "save" for a picture is really just "don't corrupt the
-   original bytes": confirm the existing `saveSnapshot()`/write-back path for a non-text
-   surface writes the untouched original byte buffer straight through (mirrors how
-   `LargeTextSurface.saveSnapshot()` already hands back the raw `DocumentBuffer` untouched for
-   its read-only tier) — i.e. no text-encoding/line-ending normalization ever touches picture
-   bytes, so a PNG stays byte-identical PNG, a JPEG stays byte-identical JPEG, etc.
-4. **Handle all the common extensions** the existing classifier already recognizes (PNG, JPEG,
-   GIF, WEBP, BMP, TIFF) plus HEIC (Apple's native format, common on this Mac) — `NSImage`
-   natively decodes all of these via ImageIO, so no new decoding work needed, just wiring.
+**What shipped:**
+- `ProfileKit/DocumentProfile.swift` — new `ContentKind.image` case; `sniff(...)` checks a
+  small `imageExts` set + `sniffImageMagic(_:)` (magic-byte probe) **before** the `isBinary`
+  gate, independent of it — a small/short image can dodge whatever heuristic `BinaryProbe`
+  uses to flag "binary," so detection can't depend on that flag. (Duplicates
+  `Features/Extraction/NGBinaryKind.swift`'s classifier rather than sharing it — ProfileKit
+  sits below Features in `Package.swift`'s dependency graph so it can't import it; documented
+  in a comment at the call site.)
+- `ProfileKit/Policy.swift` / `EditorEngine.swift` — new `ViewMode.image`; `resolvePolicy`
+  returns it for `p.kind == .image`, checked before the generic `isBinary` hex-view branch.
+- `AppShell/EditingSurface.swift` — new `SurfaceKind.image`; new `SaveSource.rawBytes(Data)`
+  case for byte-exact save passthrough (see below).
+- `AppShell/SurfaceRouter.swift` — routes `viewMode == .image` to `.image` before the
+  tier-based switch.
+- `AppShell/ImageSurface.swift` (new) — read-only `EditingSurface`: `NSImageView` as the
+  `NSScrollView` documentView (scrolls when the image is larger than the viewport, no
+  intermediate centering container). `setSyntax`/`setCaretColor` are no-ops beyond applying
+  the theme background; `performFind`/`undo`/`redo` are no-ops.
+- `EditorWindowController.swift`'s `loadContent(url:)` — new `surfKind == .image` branch:
+  decodes `NSImage(data:)` off the main actor (`Task.detached`) since ImageIO decode of a large
+  photo can take real time, then builds `ImageSurface`.
+- **Byte-exact save, the tricky part:** `FileKit/FileService.open()` always runs binary
+  content through a decode → LF-normalize → temp-file pipeline to build the `DocumentBuffer`
+  (lossy for non-UTF8 bytes) — confirmed by testing a real PNG, which decoded as "36 chars" of
+  garbage text before this fix. Reading image bytes through `r.buffer` would corrupt them, so
+  `ImageSurface` instead carries `OpenResult.originalData` (FileKit's untouched mmap'd bytes)
+  and `saveSnapshot()` returns `.rawBytes(originalBytes)`, written straight to disk on save —
+  never re-decoded, re-encoded, or LF-normalized.
 
-**Where to wire:**
-- `ProfileKit/DocumentProfile.swift` — `sniff(...)` needs an image-aware `ContentKind` (or a
-  new flag alongside `isBinary`) instead of collapsing every binary file into one bucket.
-- `ProfileKit/Policy.swift` — a new branch before/instead of the generic `isBinary` hex-view
-  branch, for `p.isImage` (or similar), returning a policy with `viewMode: .image`.
-- `AppShell/SurfaceRouter.swift` + a new `AppShell/ImageSurface.swift` (mirrors
-  `LargeTextSurface.swift`'s shape: read-only `EditingSurface`, `saveSnapshot()` returns the
-  buffer untouched, no `setSyntax`/highlighting).
-- `EditorWindowController.swift` — `loadContent(url:)`'s surface-building switch needs an
-  `.image` case alongside `.rich`/`.hugeText`/viewport.
+**Tested live:** real PNG (512×512) and JPEG derived from it both open as pictures (confirmed
+via `EDITOR_OPEN_TRACE=1`, no crash); a malformed synthetic PNG correctly reports "decode
+failed" rather than crashing.
 
-**Status:** not started, reported 2026-07-04.
-
-**Difficulty:** 3/5 — no new image-decoding work (ImageIO/NSImage already handles every listed
-format), but it's a genuinely new tier end-to-end: profile/policy classification, a new
-surface type, window-controller wiring, and confirming the save path is truly a byte-exact
-passthrough for every format.
+**Known follow-up, not done:** no explicit size guard before decode — a very large image
+(tens/hundreds of MB) still does a full ImageIO decode (off-main, so it won't block the UI,
+but no thumbnail/deferred-decode path exists yet). Low priority; flagged during review, not
+blocking for typical photo sizes.

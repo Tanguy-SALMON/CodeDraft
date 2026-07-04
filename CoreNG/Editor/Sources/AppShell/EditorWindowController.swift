@@ -96,10 +96,14 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         wc.displayName = displayName
         w.delegate = wc
         w.setFrameAutosaveName("EditorWindow")
-        if w.frame.width < 680 || w.frame.height < 460 {
-            w.setContentSize(NSSize(width: 1000, height: 700))
-        }
-        w.center()
+        // Open at a comfortable fraction of the screen (60% wide × 70% tall), centred.
+        let vf = (w.screen ?? NSScreen.main)?.visibleFrame ?? w.frame
+        let size = NSSize(width: max(w.minSize.width, vf.width * 0.60),
+                          height: max(w.minSize.height, vf.height * 0.70))
+        w.setFrame(NSRect(x: vf.midX - size.width / 2,
+                          y: vf.midY - size.height / 2,
+                          width: size.width, height: size.height),
+                   display: false)
         wc.setupToolbar(w)
         Task { @MainActor in await wc.loadContent(url: url) }
         return wc
@@ -216,6 +220,19 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     // fetches only the visible line window from the buffer on demand.
                     builtSurface = LargeTextSurface(buffer: r.buffer, language: lang, dark: isDark)
                     lap("large-text surface built")
+                } else if surfKind == .image {
+                    // Decode from `r.originalData` (the untouched mmap'd bytes) — NOT
+                    // `r.buffer`, which FileKit has already run through a decode/LF-normalize
+                    // pipeline that corrupts non-UTF8 binary content like a picture's bytes.
+                    // ImageIO decode of a large photo can take real time, so it runs off the
+                    // main actor rather than blocking the rest of this open sequence.
+                    let originalData = r.originalData
+                    let image = await Task.detached(priority: .userInitiated) {
+                        NSImage(data: originalData)
+                    }.value
+                    let bg = ImageSurface.backgroundColor(for: currentTheme)
+                    builtSurface = ImageSurface(originalBytes: originalData, image: image, background: bg)
+                    lap("image surface built (\(image == nil ? "decode failed" : "\(Int(image!.size.width))x\(Int(image!.size.height))"))")
                 } else {
                     // Viewport branch: never reads 0..<byteLength
                     builtSurface = ViewportSurface(buffer: r.buffer, policy: pol, language: lang, theme: currentTheme)
@@ -733,6 +750,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 try? data.write(to: AutosaveStore.url(for: url), options: .atomic)
             case .buffer:
                 break // viewport autosave: skip (PRP-13 will handle streaming autosave)
+            case .rawBytes:
+                break // image tier: read-only, nothing to autosave
             }
         }
     }
@@ -910,6 +929,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 throw err
             }
             try FileManager.default.moveItem(at: tmp, to: url)
+        case .rawBytes(let data):
+            // Byte-exact passthrough — e.g. a picture, whose backing DocumentBuffer has
+            // already been through the decode/LF-normalize pipeline and is not the real bytes.
+            try data.write(to: url, options: .atomic)
         }
         window?.isDocumentEdited = false
         docContext?.lifecycle.emit(.didSave)

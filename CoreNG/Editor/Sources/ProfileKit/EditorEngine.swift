@@ -9,7 +9,7 @@ public enum EngineTier: String, Sendable, Equatable {
 }
 
 public enum ViewMode: Sendable, Equatable {
-    case text, hex, columns, follow
+    case text, hex, columns, follow, image
 }
 
 public enum HighlightStrategy: Sendable, Equatable {

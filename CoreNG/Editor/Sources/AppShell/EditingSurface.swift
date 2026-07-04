@@ -23,9 +23,13 @@ import ProfileKit
     func focus()
 }
 
-public enum SurfaceKind: Sendable, Equatable { case rich, viewport, hugeText }
+public enum SurfaceKind: Sendable, Equatable { case rich, viewport, hugeText, image }
 
 public enum SaveSource {
     case string(String)
     case buffer(DocumentBuffer)
+    /// Byte-exact passthrough for a non-text tier whose backing `DocumentBuffer` has already
+    /// been through FileKit's decode/LF-normalize pipeline (which is lossy for non-UTF8
+    /// binary content, e.g. a picture) — carries the untouched original file bytes instead.
+    case rawBytes(Data)
 }

@@ -260,6 +260,11 @@ private final class TierChipView: NSView {
             label.textColor = .controlAccentColor
             layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
             isHidden = false
+        case .image:
+            label.stringValue = "Image"
+            label.textColor = .controlAccentColor
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
+            isHidden = false
         }
     }
 
