@@ -139,6 +139,20 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/${APP_NAME}"
 
+# SwiftPM resource bundles (e.g. Editor_AppShell.bundle, holding the bundled JetBrains Mono
+# font) are emitted next to the binary. Their generated Bundle.module accessor expects them at
+# Bundle.main.bundleURL (the .app's top level) — but codesign refuses any content that isn't
+# under Contents/ ("unsealed contents present in the bundle root"), so we can't place the whole
+# .bundle there. Instead copy just the font payload into the standard Contents/Resources
+# location; AppDelegate looks it up via Bundle.main first (packaged app), falling back to
+# Bundle.module (fast `make run` dev loop, which has no Contents/ structure at all).
+BIN_DIR="$(dirname "$BIN")"
+if [ -d "$BIN_DIR/Editor_AppShell.bundle/Fonts" ]; then
+    mkdir -p "$APP/Contents/Resources/Fonts"
+    cp "$BIN_DIR"/Editor_AppShell.bundle/Fonts/* "$APP/Contents/Resources/Fonts/"
+    ok "bundled fonts (Contents/Resources/Fonts)"
+fi
+
 # Info.plist from template (substitute version/build/min-os).
 sed -e "s/@VERSION@/${VERSION}/g" \
     -e "s/@BUILD@/${BUILD_NUM}/g" \

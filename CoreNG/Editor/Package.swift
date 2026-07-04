@@ -37,7 +37,7 @@ let package = Package(
         // All ported CodeDraft features live here (one folder each). Depends on the full
         // engine surface via HostKit so feature agents never edit this manifest.
         .target(name: "Features", dependencies: ["HostKit", "BufferKit", "EditKit", "FileKit", "RenderKit", "HighlightKit", "SearchKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
-        .executableTarget(name: "AppShell", dependencies: ["BufferKit", "EditKit", "FileKit", "RenderKit", "HighlightKit", "SearchKit", "ProfileKit", "HostKit", "Features"], swiftSettings: [.swiftLanguageMode(.v5)]),
+        .executableTarget(name: "AppShell", dependencies: ["BufferKit", "EditKit", "FileKit", "RenderKit", "HighlightKit", "SearchKit", "ProfileKit", "HostKit", "Features"], resources: [.copy("Resources/Fonts")], swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "BenchKit", dependencies: ["BufferKit", "FileKit", "RenderKit", "ProfileKit", "HighlightKit", "EditKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(name: "Bench", dependencies: ["BufferKit", "BenchKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "BufferKitTests", dependencies: ["BufferKit"], swiftSettings: [.swiftLanguageMode(.v5)]),

@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import HostKit
 import Features
 import FileKit
@@ -38,6 +39,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // for the PRP-08 accessory (menu-bar-only, no Dock icon, light idle) mode.
         let agent = ProcessInfo.processInfo.environment["EDITOR_MENUBAR_AGENT"] == "1"
         NSApp.setActivationPolicy(agent ? .accessory : .regular)
+        Self.registerBundledFonts()
+    }
+
+    /// Bundles JetBrains Mono (OFL-1.1, github.com/JetBrains/JetBrainsMono) directly inside the
+    /// app so a fresh install has a good-looking coding font available without the user needing
+    /// to visit Font ▸ Download More Fonts… first. Purely additive: "SF Mono" stays the default
+    /// (EditorFontStore.sfMono); this just makes "JetBrains Mono" show up in the family list.
+    private static func registerBundledFonts() {
+        let names = ["JetBrainsMono-Regular", "JetBrainsMono-Bold"]
+        for name in names {
+            // Packaged .app: build.sh copies the ttf payload to Contents/Resources/Fonts (a
+            // codesign-safe standard location). Fast `make run` dev loop: there's no Contents/
+            // structure at all, so fall back to the SwiftPM-generated resource bundle.
+            let url = Bundle.main.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
+                ?? Bundle.module.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
+            guard let url else { continue }
+            var error: Unmanaged<CFError>?
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error)
+            // Ignore duplicate-registration errors (e.g. relaunching a debug build); anything
+            // else is silently non-fatal too — worst case the family is simply unavailable and
+            // the Font menu just shows fewer entries.
+        }
     }
 
     /// Finder double-click, the `open` command, dock drops, and "Open With…" all arrive here.
