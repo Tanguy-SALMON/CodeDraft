@@ -56,7 +56,12 @@ public final class EmbeddingIndex: @unchecked Sendable {
 
         // Embed the first 512 characters to keep cost bounded.
         let capped = String(text.prefix(512))
-        guard let vector = embedding.vector(for: capped) else { return false }
+        // The lock must cover the embedding call itself, not just `entries` below: `embedding`
+        // is a single instance shared by every open document's SemanticWatcher (each running
+        // its own background Task), and Apple's NLEmbedding/CoreNLP internals are not safe to
+        // call concurrently from multiple threads — two documents embedding at the same moment
+        // crashed deep inside CoreNLP (EXC_BAD_ACCESS in fillWordVectors, 2026-07-04).
+        guard let vector = lock.withLock({ embedding.vector(for: capped) }) else { return false }
 
         lock.withLock {
             entries.removeAll { $0.id == id }
@@ -83,7 +88,8 @@ public final class EmbeddingIndex: @unchecked Sendable {
 
         guard let embedding = Self.embedding else { return [] }
         let capped = String(query.prefix(512))
-        guard let queryVector = embedding.vector(for: capped) else { return [] }
+        // Same shared-instance serialization as `upsert` — see its comment.
+        guard let queryVector = lock.withLock({ embedding.vector(for: capped) }) else { return [] }
 
         let scored: [(id: String, score: Double)] = lock.withLock {
             entries.map { entry in
