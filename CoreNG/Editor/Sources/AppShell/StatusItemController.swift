@@ -104,9 +104,9 @@ final class StatusItemController: NSObject {
         }
 
         m.addItem(.separator())
-        m.addItem(mi("About TextCore", #selector(menuAbout), "", []))
+        m.addItem(mi("About CodeDraft", #selector(menuAbout), "", []))
         m.addItem(.separator())
-        let q = NSMenuItem(title: "Quit TextCore", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let q = NSMenuItem(title: "Quit CodeDraft", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         q.target = NSApp
         m.addItem(q)
         return m
