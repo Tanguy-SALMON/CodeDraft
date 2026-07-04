@@ -78,6 +78,7 @@ public extension AppFeature {
             FindFeature(),
             FindMultiFeature(),
             FindResultsFeature(),
+            GoToLineFeature(),
             MinimapFeature(),
             EditorGridFeature(),
             HexImageFeature(),

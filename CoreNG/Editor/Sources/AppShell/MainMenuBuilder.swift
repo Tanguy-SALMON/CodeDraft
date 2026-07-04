@@ -85,6 +85,10 @@ enum MainMenuBuilder {
         m.addItem(mi("Find Previous", Selector(("findPrevious:")), "g", [.command, .shift]))
         m.addItem(mi("Use Selection for Find", Selector(("useSelectionForFind:")), "e"))
         m.addItem(mi("Find and Replace…", Selector(("performFindPanelAction:")), "f", [.command, .option]))
+        // ⌥⌘L — same slot v1 gave "Go to Line…" in this menu. `GoToLineFeature` owns the real
+        // key handling via its own local NSEvent monitor; this placeholder selector is never
+        // implemented, so it just keeps the key equivalent reserved/visible in shortcut lists.
+        m.addItem(mi("Go to Line…", Selector(("goToLine:")), "l", [.command, .option]))
         let item = wrap("Find", m)
         item.isHidden = true
         item.allowsKeyEquivalentWhenHidden = true
