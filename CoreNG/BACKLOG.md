@@ -325,6 +325,24 @@ Recommend routing this rich-tier surface through the existing incremental engine
 
 ---
 
+## Minimap background doesn't extend to window bottom
+
+The minimap's background view stops short of the bottom of the editor window, leaving an
+empty gap roughly equal to the height of the status island (the bottom "îlot" bar /
+StatusStripView). The main editor content area extends full-height behind the status island
+(the island floats on top), but the minimap's background does not — it should also extend
+all the way to the bottom of the window, matching the editor's full-height background, with
+the status island floating on top of it the same way it floats on top of the editor.
+
+**Likely area to look:** wherever the minimap view's frame/height is computed relative to
+its containing scroll view or window (Features/Minimap in CoreNG/Editor/Sources/Features/Minimap/ —
+check MinimapView or its NSView container's frame/autoresizing setup vs. how the main editor's
+background view is sized).
+
+**Status:** not started, reported 2026-07-04, UI polish.
+
+---
+
 ## (Deferred) Viewport-mode text render quality
 
 The `ViewportSurface` (RenderKit's `DocumentRenderView`) uses CoreText for line layout but
