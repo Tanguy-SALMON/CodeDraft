@@ -6,6 +6,9 @@ public struct SearchOptions: Sendable, Equatable {
     public var wholeWord = false
     public var wrapAround = true
     public var scope: Range<Int>? = nil
+    /// When replacing, morph each replacement to match the matched text's case
+    /// (`foo→bar`, `Foo→Bar`, `FOO→BAR`).
+    public var preserveCase = false
     public init() {}
 }
 

@@ -542,6 +542,25 @@ final class CodeEditorView: NSView {
         searchHighlightRanges = []
     }
 
+    /// Byte range of the current selection (nil if empty) — for the find bar's in-selection scope.
+    func selectedByteRange() -> Range<Int>? {
+        let r = textView.selectedRange()
+        guard r.length > 0 else { return nil }
+        let str = textView.string
+        var scalars = str.unicodeScalars.makeIterator()
+        var currentScalar = scalars.next()
+        var byteCursor = 0, utf16Cursor = 0
+        func byteAt(_ targetU16: Int) -> Int {
+            while utf16Cursor < targetU16, let s = currentScalar {
+                byteCursor += UTF8.width(s); utf16Cursor += UTF16.width(s); currentScalar = scalars.next()
+            }
+            return byteCursor
+        }
+        let lo = byteAt(r.location)
+        let hi = byteAt(r.location + r.length)
+        return lo < hi ? lo..<hi : nil
+    }
+
     /// Select and scroll to a match given its byte range, and flash the native find indicator.
     func selectAndScroll(toByteRange byteRange: Range<Int>) {
         guard let storage = textView.textStorage else { return }

@@ -87,6 +87,8 @@ final class FindBarController {
     private var searchTask: Task<Void, Never>?
     // Use a separate list to track decoration IDs so we can remove them cleanly
     private var activeMatchIDs: [String] = []
+    // Byte range captured when "in selection" is enabled; scopes the search.
+    private var inSelectionScope: Range<Int>?
 
     init(ctx: DocumentContext) {
         self.ctx = ctx
@@ -159,7 +161,13 @@ final class FindBarController {
             model.matchCount = 0
             return
         }
-
+        // Capture the in-selection scope once when enabled (the live selection changes as we
+        // step through matches, so we can't re-read it each search).
+        if model.inSelection {
+            if inSelectionScope == nil { inSelectionScope = ctx.surfaces.editorSelectedByteRange?() }
+        } else {
+            inSelectionScope = nil
+        }
         searchTask = Task { [weak self] in await self?.runSearch(current: nil) }
     }
 
@@ -190,6 +198,8 @@ final class FindBarController {
         options.caseSensitive = model.caseSensitive
         options.isRegex = model.useRegex
         options.wholeWord = model.wholeWord
+        options.preserveCase = model.preserveCase
+        options.scope = model.inSelection ? inSelectionScope : nil
         return SearchQuery(model.query, options: options)
     }
 
@@ -263,7 +273,8 @@ final class FindBarController {
         }
         let q = buildQuery()
         let rep = await ctx.search.replacementBytes(for: match, template: model.replacement,
-                                                    isRegex: q.options.isRegex, buffer: ctx.buffer)
+                                                    isRegex: q.options.isRegex,
+                                                    preserveCase: model.preserveCase, buffer: ctx.buffer)
         let removed = (try? await ctx.buffer.read(byteRange: match.range)) ?? []
         let cmd = EditCommand(range: match.range, removedBytes: removed,
                               insertedBytes: rep, timestamp: ContinuousClock.now)
@@ -288,6 +299,8 @@ final class FindBarModel: ObservableObject {
     @Published var caseSensitive: Bool = true
     @Published var useRegex: Bool = false
     @Published var wholeWord: Bool = false
+    @Published var inSelection: Bool = false
+    @Published var preserveCase: Bool = false
     @Published var matchCount: Int = 0
 
     var onQueryChanged: (() -> Void)?
@@ -375,6 +388,16 @@ struct FindBarView: View {
                 .accessibilityLabel("Regular Expression")
                 .help("Regular Expression")
 
+                Toggle(isOn: Binding(
+                    get: { model.inSelection },
+                    set: { val in model.inSelection = val; model.onQueryChanged?() }
+                )) {
+                    Image(systemName: "text.line.first.and.arrowtriangle.forward").imageScale(.small)
+                }
+                .toggleStyle(.button).controlSize(.small)
+                .accessibilityLabel("Find in Selection")
+                .help("Find in Selection")
+
                 Button(action: { model.onDismiss?() }) {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                 }
@@ -396,6 +419,13 @@ struct FindBarView: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .accessibilityLabel("Replace With")
+
+                Toggle(isOn: $model.preserveCase) {
+                    Text("Aa").font(.caption).italic()
+                }
+                .toggleStyle(.button).controlSize(.small)
+                .accessibilityLabel("Preserve Case")
+                .help("Preserve Case (foo→bar, Foo→Bar, FOO→BAR)")
 
                 Button("Replace") {
                     Task { @MainActor in await model.onReplace?() }
@@ -444,6 +474,8 @@ final class FindBarModel: ObservableObject {
     @Published var useRegex: Bool = false
     @Published var wholeWord: Bool = false
     @Published var matchCount: Int = 0
+    @Published var inSelection: Bool = false
+    @Published var preserveCase: Bool = false
     var onQueryChanged: (() -> Void)?
     var onReplaceAll: (() async -> Void)?
     var onReplace: (() async -> Void)?

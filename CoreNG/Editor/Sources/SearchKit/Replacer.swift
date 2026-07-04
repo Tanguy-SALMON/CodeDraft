@@ -1,6 +1,33 @@
 import Foundation
 
 enum Replacer {
+    /// Morph `replacement` so its case matches that of the `original` matched text:
+    /// all-UPPER → uppercase, all-lower → lowercase, Capitalized → capitalize; mixed → unchanged.
+    /// ASCII case only (matches v1 behaviour); leaves non-letters and non-ASCII untouched.
+    static func casePreserved(_ replacement: [UInt8], like original: [UInt8]) -> [UInt8] {
+        func isUpper(_ b: UInt8) -> Bool { b >= 65 && b <= 90 }
+        func isLower(_ b: UInt8) -> Bool { b >= 97 && b <= 122 }
+        let alphas = original.filter { isUpper($0) || isLower($0) }
+        guard !alphas.isEmpty, !replacement.isEmpty else { return replacement }
+        if alphas.allSatisfy(isUpper) {
+            return replacement.map { isLower($0) ? $0 - 32 : $0 }
+        }
+        if alphas.allSatisfy(isLower) {
+            return replacement.map { isUpper($0) ? $0 + 32 : $0 }
+        }
+        // Capitalized: first letter upper, remaining letters lower.
+        if isUpper(alphas[0]), alphas.dropFirst().allSatisfy(isLower) {
+            var out = replacement
+            var seenFirst = false
+            for i in out.indices where isUpper(out[i]) || isLower(out[i]) {
+                if !seenFirst { if isLower(out[i]) { out[i] -= 32 }; seenFirst = true }
+                else if isUpper(out[i]) { out[i] += 32 }
+            }
+            return out
+        }
+        return replacement
+    }
+
     static func expand(template: String, isRegex: Bool, groupBytes: [[UInt8]]) -> [UInt8] {
         if !isRegex { return expandEscapesOnly(template) }
         var out: [UInt8] = []

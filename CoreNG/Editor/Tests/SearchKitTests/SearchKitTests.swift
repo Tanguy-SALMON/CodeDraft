@@ -285,6 +285,17 @@ final class SearchSessionTests: XCTestCase {
         XCTAssertEqual(counts.last, 3)
     }
 
+    func testCasePreserved() {
+        func morph(_ rep: String, like o: String) -> String {
+            String(decoding: Replacer.casePreserved(Array(rep.utf8), like: Array(o.utf8)), as: UTF8.self)
+        }
+        XCTAssertEqual(morph("bar", like: "foo"), "bar")   // all-lower
+        XCTAssertEqual(morph("bar", like: "Foo"), "Bar")   // Capitalized
+        XCTAssertEqual(morph("bar", like: "FOO"), "BAR")   // ALL-UPPER
+        XCTAssertEqual(morph("BaR", like: "foo"), "bar")   // normalise to lower
+        XCTAssertEqual(morph("bar", like: "fOo"), "bar")   // mixed → unchanged
+    }
+
     func testAllMatchRanges() async throws {
         let buf = await makeBuffer("ab_ab_ab")
         let ss = SearchSession(buffer: buf)

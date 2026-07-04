@@ -72,6 +72,8 @@ public final class WindowSurfaces {
     // Current selected text in the rich editor (nil/empty if no selection) — lets ⌘F seed the
     // find field from the selection, VS Code-style.
     public var editorSelectedText: (() -> String?)?
+    // Byte range of the current selection — used for the find bar's in-selection scope.
+    public var editorSelectedByteRange: (() -> Range<Int>?)?
 
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.
