@@ -245,6 +245,17 @@ final class DropOpenTextView: NSTextView {
     /// restart. Plain clicks (no ⌘) are untouched — `super` still owns normal positioning,
     /// double/triple-click word/line selection, and drag-to-select.
     override func mouseDown(with event: NSEvent) {
+        // Double-click inside a quoted string or bracket pair selects the whole enclosed
+        // content instead of just one word — e.g. double-clicking inside "a value" selects
+        // `a value`, not just `a`.
+        if event.clickCount == 2, !event.modifierFlags.contains(.command) {
+            let point = convert(event.locationInWindow, from: nil)
+            let idx = characterIndexForInsertion(at: point)
+            if let range = Self.enclosingPairRange(in: string as NSString, at: idx) {
+                setSelectedRange(range)
+                return
+            }
+        }
         guard event.modifierFlags.contains(.command), event.clickCount == 1 else {
             super.mouseDown(with: event)
             return
@@ -274,6 +285,67 @@ final class DropOpenTextView: NSTextView {
         }
         secondaryCarets = []
         syncSecondaryCaretIndicators()
+    }
+
+    // MARK: — Double-click select-enclosing (quotes/brackets)
+
+    private static let quoteChars: Set<Character> = ["\"", "'", "`"]
+    private static let openBrackets: [Character: Character] = ["(": ")", "{": "}", "[": "]"]
+    private static let closeBrackets: [Character: Character] = [")": "(", "}": "{", "]": "["]
+
+    /// The range strictly between the nearest enclosing quote pair or bracket pair around `idx`
+    /// (excluding the delimiters themselves), or nil if `idx` isn't inside one. Quotes are
+    /// scanned per-line (they don't nest, and rarely span lines); brackets are depth-aware so
+    /// nested pairs resolve to the innermost enclosing one.
+    fileprivate static func enclosingPairRange(in text: NSString, at idx: Int) -> NSRange? {
+        let len = text.length
+        guard len > 0, idx >= 0, idx <= len else { return nil }
+
+        let lineRange = text.lineRange(for: NSRange(location: min(idx, len - 1), length: 0))
+        var positionsByQuote: [Character: [Int]] = [:]
+        for i in lineRange.location..<lineRange.upperBound {
+            let c = Character(UnicodeScalar(text.character(at: i))!)
+            if quoteChars.contains(c) { positionsByQuote[c, default: []].append(i) }
+        }
+        for positions in positionsByQuote.values {
+            var k = 0
+            while k + 1 < positions.count {
+                let lo = positions[k], hi = positions[k + 1]
+                if idx > lo && idx <= hi { return NSRange(location: lo + 1, length: hi - lo - 1) }
+                k += 2
+            }
+        }
+
+        var depth = 0
+        var openIdx: Int?
+        var i = idx - 1
+        while i >= 0 {
+            let c = Character(UnicodeScalar(text.character(at: i))!)
+            if closeBrackets[c] != nil {
+                depth += 1
+            } else if openBrackets[c] != nil {
+                if depth == 0 { openIdx = i; break }
+                depth -= 1
+            }
+            i -= 1
+        }
+        guard let open = openIdx,
+              let closeChar = openBrackets[Character(UnicodeScalar(text.character(at: open))!)]
+        else { return nil }
+
+        depth = 0
+        var j = idx
+        while j < len {
+            let c = Character(UnicodeScalar(text.character(at: j))!)
+            if c == closeChar {
+                if depth == 0 { return NSRange(location: open + 1, length: j - open - 1) }
+                depth -= 1
+            } else if openBrackets[c] != nil, j != open {
+                depth += 1
+            }
+            j += 1
+        }
+        return nil
     }
 
     /// Every character-insertion path (typed keys, autocomplete, paste, dictation) funnels
@@ -910,6 +982,38 @@ final class CodeEditorView: NSView {
         bounceFindIndicator(over: nr)
     }
 
+    // MARK: — Matching-bracket flash
+
+    private static let bracketOpeners: [Character: Character] = [")": "(", "}": "{", "]": "["]
+    private static let bracketClosers: [Character: Character] = ["(": ")", "{": "}", "[": "]"]
+
+    /// When the caret sits right after a closing bracket, briefly flash its matching opener —
+    /// same visual as the find-match bounce, so closing a deeply nested block gives instant
+    /// visual confirmation of which opener it paired with.
+    private func flashMatchingBracket() {
+        let sel = textView.selectedRange()
+        guard sel.length == 0, sel.location > 0 else { return }
+        let text = textView.string as NSString
+        let idx = sel.location - 1
+        guard idx < text.length else { return }
+        let ch = Character(UnicodeScalar(text.character(at: idx))!)
+        guard let opener = Self.bracketOpeners[ch] else { return }
+
+        var depth = 1
+        var i = idx - 1
+        while i >= 0 {
+            let c = Character(UnicodeScalar(text.character(at: i))!)
+            if c == ch { depth += 1 }
+            else if c == opener {
+                depth -= 1
+                if depth == 0 { break }
+            }
+            i -= 1
+        }
+        guard depth == 0, i >= 0 else { return }
+        bounceFindIndicator(over: NSRange(location: i, length: 1))
+    }
+
     // MARK: — Themed find-indicator bounce
 
     private var bounceView: NSView?
@@ -995,6 +1099,7 @@ extension CodeEditorView: NSTextViewDelegate {
 
         onSelectionChanged?(ln, col, selLen)
         rulerView?.invalidate()
+        flashMatchingBracket()
     }
 
     func textDidChange(_ notification: Notification) {
