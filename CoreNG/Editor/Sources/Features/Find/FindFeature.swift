@@ -20,7 +20,11 @@ import SwiftUI
 @MainActor
 public final class FindFeature: AppFeature {
 
-    private var controllers: [ObjectIdentifier: FindBarController] = [:]
+    // Ordered (newest last): every buildUI creates a fresh DocumentContext, and a window can be
+    // rebuilt in place (untitled → file open), so several controllers may point at one window.
+    // ⌘F must resolve to the KEY window's NEWEST controller — a Dictionary's `values.first` is
+    // arbitrary and routinely picked a stale controller bound to a dead buffer (search always 0).
+    private var controllers: [(key: ObjectIdentifier, ctrl: FindBarController)] = []
     private var shortcutMonitor: Any?
 
     public init() {}
@@ -46,13 +50,13 @@ public final class FindFeature: AppFeature {
                              info: @escaping @MainActor () -> FeatureDocumentInfo) {
         let ctrl = FindBarController(ctx: ctx)
         let key = ObjectIdentifier(ctx.buffer)
-        controllers[key] = ctrl
+        controllers.append((key: key, ctrl: ctrl))
 
         Task {
             for await event in ctx.lifecycle.events {
                 if case .willClose = event {
                     await MainActor.run { [weak self] in
-                        self?.controllers.removeValue(forKey: key)
+                        self?.controllers.removeAll { $0.key == key }
                     }
                 }
             }
@@ -72,8 +76,11 @@ public final class FindFeature: AppFeature {
     }
 
     private func showFindBar() {
-        guard let ctrl = controllers.values.first else { return }
-        ctrl.show()
+        // Newest controller attached to the key window; fall back to the newest overall.
+        let keyWin = NSApp.keyWindow ?? NSApp.mainWindow
+        let ctrl = controllers.last(where: { $0.ctrl.hostWindow != nil && $0.ctrl.hostWindow === keyWin })?.ctrl
+            ?? controllers.last?.ctrl
+        ctrl?.show()
     }
 }
 
@@ -89,6 +96,10 @@ final class FindBarController {
     private var activeMatchIDs: [String] = []
     // Byte range captured when "in selection" is enabled; scopes the search.
     private var inSelectionScope: Range<Int>?
+
+    /// The window this controller's document lives in — resolved through the overlay seam so the
+    /// find bar always mounts into (and ⌘F routes to) its OWN window, never a random key window.
+    var hostWindow: NSWindow? { ctx.surfaces.overlayContainerView?()?.window }
 
     init(ctx: DocumentContext) {
         self.ctx = ctx
@@ -130,7 +141,7 @@ final class FindBarController {
         mountToken = token
 
         if let effectView = ctx.surfaces.mountedView(for: token),
-           let window = NSApp.keyWindow ?? NSApp.mainWindow,
+           let window = hostWindow ?? NSApp.keyWindow ?? NSApp.mainWindow,
            let contentView = window.contentView {
             effectView.translatesAutoresizingMaskIntoConstraints = false
             if effectView.superview == nil {
