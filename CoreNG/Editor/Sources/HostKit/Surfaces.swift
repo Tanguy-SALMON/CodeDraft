@@ -79,6 +79,11 @@ public final class WindowSurfaces {
     public var editorSelectedText: (() -> String?)?
     // Byte range of the current selection — used for the find bar's in-selection scope.
     public var editorSelectedByteRange: (() -> Range<Int>?)?
+    // Byte range of the current selection, or a zero-length range at the caret when there is no
+    // selection (nil only when there's no rich-text surface at all, e.g. the huge-file viewport
+    // tier). Used by line-oriented commands (e.g. toggle-comment) that should act on the current
+    // line even with a bare caret, not only an active selection.
+    public var editorSelectionOrCaretByteRange: (() -> Range<Int>?)?
     // Find matches on the minimap (P11): the Find feature publishes every match's byte range +
     // the current-match index; the Minimap feature (when wired) converts them to line strips.
     // Feature-to-feature seam — the minimap fills it in, the find bar calls it.
@@ -100,6 +105,15 @@ public final class WindowSurfaces {
     // ever read it back into the real text view, so ⌘D had no visible effect).
     public var addNextCaretMatch: (() -> Void)?
     public var selectAllCaretMatches: (() -> Void)?
+
+    // Surround-selection seam (ported from the legacy app's `EditorTextView+SurroundSelection`):
+    // a feature calls this with a begin/end delimiter pair; AppShell wraps EVERY active
+    // selection (or bare caret) in the rich editor's `NSTextView.selectedRanges` with them, as
+    // one multi-range edit and one undo step. Same "text view is the source of truth" model as
+    // the multi-caret seam above — a bare caret still gets wrapped, landing between the two
+    // inserted delimiters (e.g. an empty selection surrounded with `'`/`'` becomes `''` with
+    // the caret in the middle).
+    public var surroundSelections: ((_ begin: String, _ end: String) -> Void)?
 
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.

@@ -615,12 +615,20 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             ctx.surfaces.editorSelectedByteRange = { [weak self] in
                 (self?.surface as? RichTextSurface)?.codeEditorView.selectedByteRange()
             }
+            ctx.surfaces.editorSelectionOrCaretByteRange = { [weak self] in
+                (self?.surface as? RichTextSurface)?.codeEditorView.selectionOrCaretByteRange()
+            }
             // Multi-caret seam (P10): ⌘D / ⌘⇧L act directly on the rich editor's NSTextView.
             ctx.surfaces.addNextCaretMatch = { [weak self] in
                 (self?.surface as? RichTextSurface)?.codeEditorView.addNextOccurrenceOfSelection()
             }
             ctx.surfaces.selectAllCaretMatches = { [weak self] in
                 (self?.surface as? RichTextSurface)?.codeEditorView.selectAllOccurrencesOfSelection()
+            }
+            // Surround-selection seam (ported from the legacy app): wraps every active
+            // selection in the given delimiter pair, directly on the rich editor's NSTextView.
+            ctx.surfaces.surroundSelections = { [weak self] begin, end in
+                (self?.surface as? RichTextSurface)?.codeEditorView.surroundSelections(begin: begin, end: end)
             }
             ctx.surfaces.setSearchStatus = { [weak self] text in
                 self?.statusStrip?.setSearchInfo(text)

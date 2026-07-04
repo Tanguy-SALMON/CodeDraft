@@ -494,6 +494,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func toggleMinimap(_ s: Any? = nil) { appContext.commands.command(id: "minimap.toggle")?.run() }
     /// Toggle Hex ⇄ Picture for the key window's image document (⌃⌘I).
     @objc func togglePicture(_ s: Any? = nil) { appContext.commands.command(id: "hexImage.toggle")?.run() }
+    /// Dispatches one of the "Surround Selection With" Edit-menu items by the `Command` id
+    /// stashed in `representedObject` — same one-selector-many-items pattern the Theme submenu
+    /// uses above with `applyTheme(_:)`.
+    @objc func runSurroundCommand(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        appContext.commands.command(id: id)?.run()
+    }
     /// Open the standard macOS Settings window (⌘,).
     @objc func showSettings(_ s: Any? = nil) { SettingsWindowController.shared.show() }
 

@@ -69,19 +69,24 @@ public extension AppFeature {
             // ChatFeature(),  // AI Chat parked for now — re-enable once the core feels solid.
             RunnerFeature(),
             PasteToDraftFeature(),
+            SnippetsFeature(),
             SemanticFeature(),
             // Wave 2
             ThemesFeature(),
             ReformatFeature(),
             // Wave 3
             ChangeMarkersFeature(),
+            CommentingFeature(),
+            LineOpsFeature(),
             FindFeature(),
             FindMultiFeature(),
             FindResultsFeature(),
+            GoToLineFeature(),
             MinimapFeature(),
             EditorGridFeature(),
             HexImageFeature(),
             MarkdownReadFeature(),
+            SurroundSelectionFeature(),
         ]
     }
 

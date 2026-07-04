@@ -6,7 +6,7 @@ enum MainMenuBuilder {
         let main = NSMenu()
         main.addItem(appMenu(delegate))
         main.addItem(fileMenu(delegate))
-        main.addItem(editMenu())
+        main.addItem(editMenu(delegate))
         main.addItem(viewMenu(delegate))
         main.addItem(favoritesMenu(delegate))
         main.addItem(windowMenu(delegate))
@@ -60,22 +60,49 @@ enum MainMenuBuilder {
         return wrap("File", m)
     }
 
-    private static func editMenu() -> NSMenuItem {
+    private static func editMenu(_ del: AppDelegate) -> NSMenuItem {
         let m = NSMenu(title: "Edit")
-        m.addItem(mi("Undo", Selector(("undo:")), "z"))
-        m.addItem(mi("Redo", Selector(("redo:")), "z", [.command, .shift]))
+        m.addItem(mi("Undo", NSSelectorFromString("undo:"), "z"))
+        m.addItem(mi("Redo", NSSelectorFromString("redo:"), "z", [.command, .shift]))
         m.addItem(.separator())
         m.addItem(mi("Cut", #selector(NSText.cut(_:)), "x"))
         m.addItem(mi("Copy", #selector(NSText.copy(_:)), "c"))
         m.addItem(mi("Paste", #selector(NSText.paste(_:)), "v"))
         m.addItem(mi("Delete", #selector(NSText.delete(_:)), "", []))
         m.addItem(mi("Select All", #selector(NSResponder.selectAll(_:)), "a"))
+        m.addItem(.separator())
+        let surroundItem = NSMenuItem(title: "Surround Selection With", action: nil, keyEquivalent: "")
+        surroundItem.submenu = surroundSelectionMenu(del)
+        m.addItem(surroundItem)
         return wrap("Edit", m)
+    }
+
+    /// Ported from v1's "Surround Selection With" submenu (`Main.storyboard`) — same six items,
+    /// same order. v1 ships no key equivalents for any of them (every item there has an empty
+    /// `keyEquivalentModifierMask`), so none are added here either; each item dispatches through
+    /// `AppContext.commands` by id (see `SurroundSelectionFeature`), same pattern as the Theme
+    /// submenu below dispatching by `representedObject`.
+    private static func surroundSelectionMenu(_ del: AppDelegate) -> NSMenu {
+        let m = NSMenu(title: "Surround Selection With")
+        func item(_ title: String, _ commandID: String) -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: #selector(AppDelegate.runSurroundCommand(_:)), keyEquivalent: "")
+            i.target = del
+            i.representedObject = commandID
+            return i
+        }
+        m.addItem(item("Single Quotes", "edit.surround.singleQuotes"))
+        m.addItem(item("Double Quotes", "edit.surround.doubleQuotes"))
+        m.addItem(item("Parentheses", "edit.surround.parentheses"))
+        m.addItem(item("Braces", "edit.surround.braces"))
+        m.addItem(item("Brackets", "edit.surround.squareBrackets"))
+        m.addItem(.separator())
+        m.addItem(item("Custom…", "edit.surround.custom"))
+        return m
     }
 
     private static func viewMenu(_ del: AppDelegate) -> NSMenuItem {
         let m = NSMenu(title: "View")
-        m.addItem(mi("Toggle Line Numbers", Selector(("toggleLineNumbers:")), "", []))
+        m.addItem(mi("Toggle Line Numbers", NSSelectorFromString("toggleLineNumbers:"), "", []))
         m.addItem(mi("Toggle Soft Wrap", #selector(EditorWindowController.toggleSoftWrap), "", []))
         let minimap = NSMenuItem(title: "Toggle Minimap", action: #selector(AppDelegate.toggleMinimap(_:)), keyEquivalent: "m")
         minimap.keyEquivalentModifierMask = [.command, .control]
@@ -186,7 +213,7 @@ enum MainMenuBuilder {
     private static func helpMenu() -> NSMenuItem {
         let m = NSMenu(title: "Help")
         NSApp.helpMenu = m
-        m.addItem(mi("CodeDraft Help", Selector(("showHelp:")), "?"))
+        m.addItem(mi("CodeDraft Help", NSSelectorFromString("showHelp:"), "?"))
         return wrap("Help", m)
     }
 

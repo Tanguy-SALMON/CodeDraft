@@ -752,6 +752,50 @@ final class CodeEditorView: NSView {
         textView.selectedRanges = ranges.map { NSValue(range: $0) }
     }
 
+    // MARK: — Surround selection (ported from the legacy app's `EditorTextView+SurroundSelection`)
+    //
+    // Wraps every active selection (or bare caret) in `begin`/`end` as ONE multi-range edit —
+    // the same `shouldChangeText(inRanges:replacementStrings:)` + direct textStorage mutation
+    // path `applyProgrammaticFullText` uses above, which is the documented AppKit pattern for
+    // registering undo without going through `insertText`. A bare (zero-length) selection is
+    // still wrapped, its caret landing between the two inserted delimiters — e.g. an empty
+    // selection surrounded with "'"/"'" becomes "''" with the caret at its middle, matching
+    // the legacy `String.surround(in:begin:end:)` algorithm this reimplements directly on
+    // `NSRange`/UTF-16 offsets (the coordinate space `selectedRanges` already uses).
+
+    /// Wraps every selection in `textView.selectedRanges` with `begin`/`end`, in one undoable
+    /// multi-range edit, and re-selects each wrapped range (or, for a bare caret, places the
+    /// caret between the two inserted delimiters).
+    func surroundSelections(begin: String, end: String) {
+        guard textView.isEditable else { return }
+        let ranges = textView.selectedRanges.map(\.rangeValue)
+        guard !ranges.isEmpty else { return }
+
+        let text = textView.string as NSString
+        let strings = ranges.map { begin + text.substring(with: $0) + end }
+
+        var offset = 0
+        let newSelectedRanges: [NSRange] = ranges.map { range in
+            let location = range.location + offset + begin.utf16.count
+            offset += begin.utf16.count + end.utf16.count
+            return NSRange(location: location, length: range.length)
+        }
+
+        guard textView.shouldChangeText(inRanges: ranges.map { NSValue(range: $0) }, replacementStrings: strings),
+              let storage = textView.textStorage
+        else { return }
+
+        storage.beginEditing()
+        for (string, range) in zip(strings, ranges).reversed() {
+            storage.replaceCharacters(in: range, with: NSAttributedString(string: string, attributes: textView.typingAttributes))
+        }
+        storage.endEditing()
+        textView.didChangeText()
+
+        textView.selectedRanges = newSelectedRanges.map { NSValue(range: $0) }
+        textView.undoManager?.setActionName("Surround Selection")
+    }
+
     // MARK: — Search match highlighting (find bar)
 
     /// Monotonic forward cursor mapping between byte offsets and UTF-16 offsets over a string, via
@@ -836,6 +880,19 @@ final class CodeEditorView: NSView {
         let lo = cursor.byte(forUTF16: r.location)
         let hi = cursor.byte(forUTF16: r.location + r.length)
         return lo < hi ? lo..<hi : nil
+    }
+
+    /// Byte range of the current selection, or a zero-length range at the caret when nothing is
+    /// selected — unlike `selectedByteRange()` this never returns `nil` for a live rich-text
+    /// surface, so callers that act on "the current line(s)" (e.g. toggle-comment) work from a
+    /// bare caret too, not just an active selection.
+    func selectionOrCaretByteRange() -> Range<Int> {
+        let r = textView.selectedRange()
+        let str = textView.string
+        var cursor = ScalarOffsetCursor(str)
+        let lo = cursor.byte(forUTF16: r.location)
+        let hi = cursor.byte(forUTF16: r.location + r.length)
+        return lo..<max(lo, hi)
     }
 
     /// Select and scroll to a match given its byte range, and flash the native find indicator.
