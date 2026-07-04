@@ -82,6 +82,9 @@ public final class WindowSurfaces {
     // Search metrics on the status island: the find bar publishes a compact summary
     // ("12 of 288 · Ln 907 · 4 ms"); nil clears the segment (find bar dismissed).
     public var setSearchStatus: ((String?) -> Void)?
+    // Top content inset for the editor scroll view — the find bar sets this to its own height
+    // while mounted so the first document lines scroll BELOW the bar instead of hiding under it.
+    public var setEditorTopInset: ((CGFloat) -> Void)?
 
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.

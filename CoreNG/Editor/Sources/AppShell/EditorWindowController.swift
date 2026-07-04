@@ -617,6 +617,18 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             ctx.surfaces.setSearchStatus = { [weak self] text in
                 self?.statusStrip?.setSearchInfo(text)
             }
+            ctx.surfaces.setEditorTopInset = { [weak self] inset in
+                guard let sv = (self?.surface as? RichTextSurface)?.codeEditorView.scrollView else { return }
+                if inset > 0 {
+                    sv.automaticallyAdjustsContentInsets = false
+                    sv.contentInsets.top = inset
+                    sv.scrollerInsets.top = inset
+                } else {
+                    sv.contentInsets.top = 0
+                    sv.scrollerInsets.top = 0
+                    sv.automaticallyAdjustsContentInsets = true
+                }
+            }
 
             // Editor-pane overlay seam: the P29 image preview mounts over the hex/text area here.
             ctx.surfaces.editorPaneOverlay = { [weak centerContainer] in centerContainer }

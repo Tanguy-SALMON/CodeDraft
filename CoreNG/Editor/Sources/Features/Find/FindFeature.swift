@@ -104,6 +104,7 @@ final class FindBarController {
     private let ctx: DocumentContext
     private var mountToken: MountToken?
     private var topConstraint: NSLayoutConstraint?   // drives the slide-down/up entrance/exit
+    private var frameObserver: NSObjectProtocol?     // bar height → editor top inset, live
     private var searchTask: Task<Void, Never>?
     // Use a separate list to track decoration IDs so we can remove them cleanly
     private var activeMatchIDs: [String] = []
@@ -187,6 +188,20 @@ final class FindBarController {
                         host.layoutSubtreeIfNeeded()
                     }
                 }
+
+                // The bar overlays the editor's top — inset the scroll view by the bar's height
+                // so line 1 scrolls BELOW the bar, never hides under it. Tracked live: the height
+                // changes when the Replace row discloses/collapses.
+                effectView.postsFrameChangedNotifications = true
+                frameObserver = NotificationCenter.default.addObserver(
+                    forName: NSView.frameDidChangeNotification, object: effectView, queue: .main
+                ) { [weak self, weak effectView] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, let effectView else { return }
+                        self.ctx.surfaces.setEditorTopInset?(effectView.frame.height)
+                    }
+                }
+                ctx.surfaces.setEditorTopInset?(effectView.frame.height)
             }
         }
     }
@@ -204,6 +219,9 @@ final class FindBarController {
                 }
             }
             topConstraint = nil
+            if let obs = frameObserver { NotificationCenter.default.removeObserver(obs) }
+            frameObserver = nil
+            ctx.surfaces.setEditorTopInset?(0)
             ctx.surfaces.unmount(token)
             mountToken = nil
         }
