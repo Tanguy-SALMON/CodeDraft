@@ -3,12 +3,14 @@ import XCTest
 
 // SurfaceRouter lives in AppShell (executableTarget, not importable in tests).
 // We test the tier→kind mapping rule directly via ProfileKit types,
-// mirroring SurfaceRouter.kind(for:) which is: .rich→rich, .fast/.scan→viewport.
+// mirroring SurfaceRouter.kind(for:) which is: .rich→rich, .fast/.scan→viewport,
+// .huge→hugeText.
 
 private func routeKind(for policy: Policy) -> String {
     switch policy.tier {
     case .rich: return "rich"
     case .fast, .scan: return "viewport"
+    case .huge: return "hugeText"
     }
 }
 

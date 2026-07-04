@@ -238,6 +238,11 @@ private final class TierChipView: NSView {
             label.textColor = .secondaryLabelColor
             layer?.backgroundColor = NSColor.secondaryLabelColor.withAlphaComponent(0.1).cgColor
             isHidden = false
+        case .huge:
+            label.stringValue = "Large"
+            label.textColor = .controlAccentColor
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
+            isHidden = false
         }
     }
 
@@ -247,6 +252,11 @@ private final class TierChipView: NSView {
             isHidden = true
         case .viewport:
             label.stringValue = "Viewport"
+            label.textColor = .controlAccentColor
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
+            isHidden = false
+        case .hugeText:
+            label.stringValue = "Large"
             label.textColor = .controlAccentColor
             layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
             isHidden = false

@@ -43,7 +43,29 @@ public func resolvePolicy(for p: DocumentProfile) -> Policy {
     // if p.byteCount >= 50_000_000 || p.kind == .log || estimatedLines >= 200_000 {
     //     return refine(base: fastBase(p), profile: p)
     // }
+    // Clean-room large-file tier (`LargeTextView`): non-binary, multi-line text at/above the
+    // rich-tier strain threshold. Read-mostly, virtualized, no syntax highlighting. Separate
+    // from the disabled fast/scan viewport above — routes to the `.hugeText` surface.
+    if p.byteCount >= hugeTextByteThreshold {
+        return hugeBase(p)
+    }
     return refine(base: richBase(p), profile: p)
+}
+
+/// Byte size at which a plain-text document moves off the rich NSTextView (which loads the
+/// whole file into one String/NSTextStorage and stalls in the tens-of-MB range) onto the
+/// virtualized `LargeTextView`. 10 MB is comfortably below the confirmed rich-tier failure.
+public let hugeTextByteThreshold = 10_000_000
+
+private func hugeBase(_ p: DocumentProfile) -> Policy {
+    Policy(
+        tier: .huge,
+        capabilities: .scanDefaults,
+        viewMode: .text,
+        render: RenderPolicy(softWrap: false, showInvisibles: false),
+        highlight: .none,
+        statusLabel: "Large file — virtualized text, read-mostly"
+    )
 }
 
 private func richBase(_ p: DocumentProfile) -> Policy {

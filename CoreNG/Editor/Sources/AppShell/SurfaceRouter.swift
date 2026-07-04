@@ -5,6 +5,7 @@ public enum SurfaceRouter {
         switch policy.tier {
         case .rich: return .rich
         case .fast, .scan: return .viewport
+        case .huge: return .hugeText
         }
     }
 }

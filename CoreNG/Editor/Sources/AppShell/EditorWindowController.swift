@@ -208,6 +208,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     }
                     builtSurface = RichTextSurface(text: text, language: lang, dark: isDark)
                     lap("rich surface built (\(text.count) chars)")
+                } else if surfKind == .hugeText {
+                    // Clean-room large-file tier: never reads 0..<byteLength — LargeTextView
+                    // fetches only the visible line window from the buffer on demand.
+                    builtSurface = LargeTextSurface(buffer: r.buffer, language: lang, dark: isDark)
+                    lap("large-text surface built")
                 } else {
                     // Viewport branch: never reads 0..<byteLength
                     builtSurface = ViewportSurface(buffer: r.buffer, policy: pol, language: lang, dark: isDark)
@@ -434,6 +439,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             // The huge-file viewport tier adopts the full active theme (background + token
             // colours) so it matches the window and the small-file editor.
             (sf as? ViewportSurface)?.applyTheme(currentTheme)
+            (sf as? LargeTextSurface)?.applyTheme(currentTheme)
 
             themeTask?.cancel()
             themeTask = Task { [weak self] in
@@ -461,6 +467,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                         sf.setSyntax(language: self.currentLanguage, dark: dark)
                         // Live-retint the viewport tier to the new theme (background + colours).
                         (sf as? ViewportSurface)?.applyTheme(newTheme)
+                        (sf as? LargeTextSurface)?.applyTheme(newTheme)
                     }
                 }
             }
@@ -684,6 +691,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     func applyEditorFont(_ font: NSFont) {
         codeEditor?.applyEditorFont(font)
         (surface as? ViewportSurface)?.applyFont(font)
+        (surface as? LargeTextSurface)?.applyFont(font)
     }
 
     private func applyThemeBackground(_ theme: Theme, to w: NSWindow) {

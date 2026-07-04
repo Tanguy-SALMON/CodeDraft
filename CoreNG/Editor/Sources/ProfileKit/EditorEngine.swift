@@ -3,6 +3,9 @@ import SearchKit
 
 public enum EngineTier: String, Sendable, Equatable {
     case rich, fast, scan
+    /// Clean-room large-file text tier: read-mostly, virtualized `LargeTextView`
+    /// (windowed line fetch, no syntax highlighting). Routed to `.hugeText` surface.
+    case huge
 }
 
 public enum ViewMode: Sendable, Equatable {

@@ -23,7 +23,7 @@ import ProfileKit
     func focus()
 }
 
-public enum SurfaceKind: Sendable, Equatable { case rich, viewport }
+public enum SurfaceKind: Sendable, Equatable { case rich, viewport, hugeText }
 
 public enum SaveSource {
     case string(String)
