@@ -101,7 +101,28 @@ final class FindBarController {
     }
 
     func show() {
-        guard mountToken == nil else { return }
+        if mountToken == nil {
+            mountBar()
+        }
+        // VS Code-style: seed the query from the current selection and immediately search +
+        // jump to the first match. If nothing is selected, keep whatever query is already there.
+        seedFromSelectionAndSearch()
+    }
+
+    /// If the editor has a (single-line) selection, put it in the find field, run the search, and
+    /// jump to the first occurrence.
+    private func seedFromSelectionAndSearch() {
+        guard let sel = ctx.surfaces.editorSelectedText?(),
+              !sel.isEmpty, !sel.contains("\n") else { return }
+        model.query = sel
+        searchTask?.cancel()
+        searchTask = Task { [weak self] in
+            await self?.runSearch(current: nil)
+            self?.step(forward: true)
+        }
+    }
+
+    private func mountBar() {
         let view = FindBarView(model: model)
         let token = ctx.surfaces.mount(view, in: .overlay(anchor: "top"))
         mountToken = token

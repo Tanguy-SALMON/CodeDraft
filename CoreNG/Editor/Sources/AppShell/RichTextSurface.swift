@@ -43,6 +43,13 @@ final class RichTextSurface: EditingSurface {
     var textView: NSTextView { editor.textView }
     var string: String { editor.string }
 
+    /// The currently selected text (nil when the selection is empty) — used to seed ⌘F.
+    var selectedText: String? {
+        let r = editor.textView.selectedRange()
+        guard r.length > 0 else { return nil }
+        return (editor.textView.string as NSString).substring(with: r)
+    }
+
     /// Exposes the underlying editor view so AppShell can wire real (not guessed) line-height
     /// metrics into the surfaces seam (`WindowSurfaces.currentLineMetrics`) for the grid overlay.
     var codeEditorView: CodeEditorView { editor }
