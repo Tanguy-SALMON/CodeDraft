@@ -1064,6 +1064,7 @@ extension EditorWindowController: NSToolbarDelegate {
     private static let tbPalette = NSToolbarItem.Identifier("palette")
     private static let tbLeft = NSToolbarItem.Identifier("toggleLeft")
     private static let tbPeek = NSToolbarItem.Identifier("peek")
+    private static let tbMerge = NSToolbarItem.Identifier("mergeAllWindows")
 
     func setupToolbar(_ w: NSWindow) {
         let tb = NSToolbar(identifier: "EditorToolbarV5")  // bumped to drop the decorative logo item
@@ -1076,11 +1077,11 @@ extension EditorWindowController: NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, .flexibleSpace, Self.tbFind, Self.tbPin, Self.tbAppearance, Self.tbPalette]
+        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, .flexibleSpace, Self.tbFind, Self.tbMerge, Self.tbPin, Self.tbAppearance, Self.tbPalette]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, Self.tbFind, Self.tbPeek, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
+        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, Self.tbFind, Self.tbPeek, Self.tbMerge, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -1095,6 +1096,7 @@ extension EditorWindowController: NSToolbarDelegate {
         case Self.tbRun:        return tbItem(id, "Run", "play.fill", app, #selector(AppDelegate.runCurrentDocument(_:)))
         case Self.tbFind:       return tbItem(id, "Find", "magnifyingglass", self, #selector(showFindBar(_:)))
         case Self.tbPeek:       return peekItem(id)
+        case Self.tbMerge:      return tbItem(id, "Merge All Windows", "square.on.square", self, #selector(mergeAllWindowsAction(_:)))
         case Self.tbAppearance: return tbItem(id, "Toggle Appearance", "circle.lefthalf.filled", app, #selector(AppDelegate.toggleDarkMode(_:)))
         case Self.tbPalette:    return tbItem(id, "Command Palette", "command", app, #selector(AppDelegate.togglePalette(_:)))
         default:                return nil
@@ -1142,6 +1144,20 @@ extension EditorWindowController: NSToolbarDelegate {
 
     @objc func showFindBar(_ sender: Any?) {
         surface?.performFind()
+    }
+
+    /// One-click "Merge All Windows" — folds every open document window into a single
+    /// tabbed window, mirroring the standard Window-menu item / native window tabbing.
+    /// Routed to the key window so it behaves identically to invoking it from the menu.
+    @objc func mergeAllWindowsAction(_ sender: Any?) {
+        (NSApp.keyWindow ?? window)?.mergeAllWindows(sender)
+    }
+
+    /// Hides the merge button's usefulness when there's nothing to merge: disabled
+    /// while zero or one window is open.
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        guard item.itemIdentifier == Self.tbMerge else { return true }
+        return NSApp.windows.filter(\.isVisible).count > 1
     }
 
     // MARK: - Contextual image switcher (P29)
