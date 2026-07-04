@@ -14,6 +14,9 @@ final class StatusStripView: NSView {
     private let stack = NSStackView()
 
     private let posLabel = makeLabel()
+    private let searchLabel = makeLabel()
+    private let searchIcon = NSImageView()
+    private var searchSegment = NSStackView()
     private let eolLabel = makeLabel()
     private let langLabel = makeLabel()
     private let tierLabel = TierChipView()
@@ -70,18 +73,31 @@ final class StatusStripView: NSView {
         timingSegment.orientation = .horizontal
         timingSegment.spacing = 4
 
+        // Search-metrics segment (magnifier + label, accent-tinted) — leads the island while a
+        // search is live; hidden otherwise. controlAccentColor is swizzled to the theme accent.
+        searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "search")?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+        searchIcon.contentTintColor = .controlAccentColor
+        searchIcon.setContentHuggingPriority(.required, for: .horizontal)
+        searchLabel.textColor = .controlAccentColor
+        searchSegment = NSStackView(views: [searchIcon, searchLabel])
+        searchSegment.orientation = .horizontal
+        searchSegment.spacing = 4
+        searchSegment.isHidden = true
+
         stack.orientation = .horizontal
         stack.spacing = 12
         stack.alignment = .centerY
         stack.detachesHiddenViews = true
         stack.translatesAutoresizingMaskIntoConstraints = false
-        [posLabel, eolLabel, langLabel, tierLabel, timingSegment, versionLabel].forEach {
+        [searchSegment, posLabel, eolLabel, langLabel, tierLabel, timingSegment, versionLabel].forEach {
             stack.addArrangedSubview($0)
         }
         island.addSubview(stack)
 
         // Position is pinned; everything else detaches by priority as the island shrinks.
         stack.setVisibilityPriority(.mustHold, for: posLabel)
+        stack.setVisibilityPriority(.mustHold, for: searchSegment)
         stack.setVisibilityPriority(.init(rawValue: P.lang),    for: langLabel)
         stack.setVisibilityPriority(.init(rawValue: P.timing),  for: timingSegment)
         stack.setVisibilityPriority(.init(rawValue: P.tier),    for: tierLabel)
@@ -156,6 +172,19 @@ final class StatusStripView: NSView {
     }
 
     func updateLanguage(_ name: String) { langLabel.stringValue = name }
+
+    /// Live search metrics from the find bar ("12 of 288 · Ln 907 · 4 ms"); nil hides the segment.
+    func setSearchInfo(_ text: String?) {
+        if let text, !text.isEmpty {
+            searchLabel.stringValue = text
+            // Re-read each update: the swizzled controlAccentColor changes with the theme.
+            searchLabel.textColor = .controlAccentColor
+            searchIcon.contentTintColor = .controlAccentColor
+            searchSegment.isHidden = false
+        } else {
+            searchSegment.isHidden = true
+        }
+    }
 
     func setLaunch(ms: Double) {
         launchLabel.stringValue = String(format: "launch %.0f ms", ms)

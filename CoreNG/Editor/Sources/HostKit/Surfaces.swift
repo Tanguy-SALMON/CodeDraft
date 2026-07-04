@@ -79,6 +79,9 @@ public final class WindowSurfaces {
     // Feature-to-feature seam — the minimap fills it in, the find bar calls it.
     public var setSearchMarkers: ((_ byteRanges: [Range<Int>], _ current: Int?) -> Void)?
     public var clearSearchMarkers: (() -> Void)?
+    // Search metrics on the status island: the find bar publishes a compact summary
+    // ("12 of 288 · Ln 907 · 4 ms"); nil clears the segment (find bar dismissed).
+    public var setSearchStatus: ((String?) -> Void)?
 
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.

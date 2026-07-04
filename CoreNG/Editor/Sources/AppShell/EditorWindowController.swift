@@ -614,6 +614,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             ctx.surfaces.editorSelectedByteRange = { [weak self] in
                 (self?.surface as? RichTextSurface)?.codeEditorView.selectedByteRange()
             }
+            ctx.surfaces.setSearchStatus = { [weak self] text in
+                self?.statusStrip?.setSearchInfo(text)
+            }
 
             // Editor-pane overlay seam: the P29 image preview mounts over the hex/text area here.
             ctx.surfaces.editorPaneOverlay = { [weak centerContainer] in centerContainer }

@@ -162,6 +162,8 @@ final class FindBarController {
         }
         clearMatchDecorations()
         model.matchCount = 0
+        model.currentIndex = nil
+        ctx.surfaces.setSearchStatus?(nil)
         searchTask?.cancel()
     }
 
@@ -186,10 +188,12 @@ final class FindBarController {
     /// `current` if given). Shared by live search and post-replace re-search.
     private func runSearch(current: Int?) async {
         guard !model.query.isEmpty else {
-            await MainActor.run { model.matchCount = 0 }
+            await MainActor.run { model.matchCount = 0; model.currentIndex = nil }
+            await MainActor.run { [weak self] in self?.ctx.surfaces.setSearchStatus?(nil) }
             return
         }
         let query = buildQuery()
+        let t0 = ContinuousClock.now
         let matchStream = await ctx.search.find(query, caret: 0)
         var count = 0
         for await update in matchStream {
@@ -197,12 +201,42 @@ final class FindBarController {
             count = update.count
             await MainActor.run { [weak self] in self?.model.matchCount = count }
         }
+        lastSearchDuration = ContinuousClock.now - t0
         if Task.isCancelled { return }
         let ranges = await ctx.search.allMatchRanges()
         await MainActor.run { [weak self] in
+            self?.model.currentIndex = current
             self?.ctx.surfaces.setSearchHighlights?(ranges, current)
             self?.ctx.surfaces.setSearchMarkers?(ranges, current)
         }
+        let curRange: Range<Int>? = current.flatMap { $0 < ranges.count ? ranges[$0] : nil }
+        await publishStatus(count: count, idx: current, range: curRange)
+    }
+
+    private var lastSearchDuration: Duration?
+
+    /// Compose "12 of 288 · Ln 907, Col 42 · 4 ms" for the status island; nil clears it.
+    private func publishStatus(count: Int, idx: Int?, range: Range<Int>?) async {
+        guard count > 0 else {
+            await MainActor.run { [weak self] in self?.ctx.surfaces.setSearchStatus?(nil) }
+            return
+        }
+        var parts: [String] = []
+        if let idx {
+            parts.append("\(idx + 1) of \(count)")
+        } else {
+            parts.append("\(count) match\(count == 1 ? "" : "es")")
+        }
+        if let range {
+            let lc = await ctx.buffer.lineColumn(atByteOffset: range.lowerBound)
+            parts.append("Ln \(lc.line), Col \(lc.column + 1)")
+        }
+        if let d = lastSearchDuration {
+            let ms = Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15
+            parts.append(ms < 1000 ? String(format: "%.0f ms", ms) : String(format: "%.2f s", ms / 1000))
+        }
+        let text = parts.joined(separator: " · ")
+        await MainActor.run { [weak self] in self?.ctx.surfaces.setSearchStatus?(text) }
     }
 
     private func buildQuery() -> SearchQuery {
@@ -233,10 +267,12 @@ final class FindBarController {
             let ranges = await ctx.search.allMatchRanges()
             await MainActor.run { [weak self] in
                 guard let self else { return }
+                self.model.currentIndex = idx
                 self.ctx.surfaces.scrollToByteRange?(sel.range)
                 self.ctx.surfaces.setSearchHighlights?(ranges, idx)
                 self.ctx.surfaces.setSearchMarkers?(ranges, idx)
             }
+            await publishStatus(count: ranges.count, idx: idx, range: sel.range)
         }
     }
 
@@ -316,6 +352,7 @@ final class FindBarModel: ObservableObject {
     @Published var inSelection: Bool = false
     @Published var preserveCase: Bool = false
     @Published var matchCount: Int = 0
+    @Published var currentIndex: Int?
 
     var onQueryChanged: (() -> Void)?
     var onReplaceAll: (() async -> Void)?
@@ -324,6 +361,64 @@ final class FindBarModel: ObservableObject {
     var onDismiss: (() -> Void)?
     var onNext: (() -> Void)?
     var onPrev: (() -> Void)?
+}
+
+// MARK: - Pill styles (Apple-design pass)
+//
+// Fully-rounded capsules; the ACTIVE state fills with the theme accent (controlAccentColor is
+// swizzled app-wide to the current theme's accent — see NSColor+ThemeAccent).
+
+private struct FindPillToggleStyle: ToggleStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let accent = Color(nsColor: .controlAccentColor)
+        Button {
+            withAnimation(.easeOut(duration: 0.15)) { configuration.isOn.toggle() }
+        } label: {
+            configuration.label
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .foregroundStyle(configuration.isOn ? Color.white : Color.secondary)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(configuration.isOn ? accent : Color.primary.opacity(0.07))
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(configuration.isOn ? accent.opacity(0.9) : Color.primary.opacity(0.12),
+                                      lineWidth: 1)
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+private struct FindPillButtonStyle: ButtonStyle {
+    var prominent = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let accent = Color(nsColor: .controlAccentColor)
+        configuration.label
+            .padding(.horizontal, 11)
+            .padding(.vertical, 4)
+            .foregroundStyle(prominent ? Color.white : Color.primary.opacity(0.85))
+            .background(
+                Capsule(style: .continuous)
+                    .fill(prominent ? accent.opacity(configuration.isPressed ? 0.75 : 1)
+                                    : Color.primary.opacity(configuration.isPressed ? 0.16 : 0.07))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(Color.primary.opacity(prominent ? 0 : 0.12), lineWidth: 1)
+            )
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .opacity(isEnabled ? 1 : 0.4)
+    }
 }
 
 // MARK: - FindBarView
@@ -351,10 +446,12 @@ struct FindBarView: View {
                 .onSubmit { model.onNext?() }
 
                 if model.matchCount > 0 {
-                    Text("\(model.matchCount) match\(model.matchCount == 1 ? "" : "es")")
+                    Text(model.currentIndex.map { "\($0 + 1) of \(model.matchCount)" }
+                         ?? "\(model.matchCount) match\(model.matchCount == 1 ? "" : "es")")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                         .accessibilityLabel("\(model.matchCount) matches found")
                 }
 
@@ -378,7 +475,7 @@ struct FindBarView: View {
                 )) {
                     Text("Aa").font(.caption.bold())
                 }
-                .toggleStyle(.button).controlSize(.small)
+                .toggleStyle(FindPillToggleStyle())
                 .accessibilityLabel("Case Sensitive")
                 .help("Case Sensitive")
 
@@ -388,7 +485,7 @@ struct FindBarView: View {
                 )) {
                     Text("\\b").font(.caption.monospaced())
                 }
-                .toggleStyle(.button).controlSize(.small)
+                .toggleStyle(FindPillToggleStyle())
                 .accessibilityLabel("Whole Word")
                 .help("Whole Word")
 
@@ -398,7 +495,7 @@ struct FindBarView: View {
                 )) {
                     Text(".*").font(.caption.monospaced())
                 }
-                .toggleStyle(.button).controlSize(.small)
+                .toggleStyle(FindPillToggleStyle())
                 .accessibilityLabel("Regular Expression")
                 .help("Regular Expression")
 
@@ -408,7 +505,7 @@ struct FindBarView: View {
                 )) {
                     Image(systemName: "text.line.first.and.arrowtriangle.forward").imageScale(.small)
                 }
-                .toggleStyle(.button).controlSize(.small)
+                .toggleStyle(FindPillToggleStyle())
                 .accessibilityLabel("Find in Selection")
                 .help("Find in Selection")
 
@@ -437,30 +534,36 @@ struct FindBarView: View {
                 Toggle(isOn: $model.preserveCase) {
                     Text("Aa").font(.caption).italic()
                 }
-                .toggleStyle(.button).controlSize(.small)
+                .toggleStyle(FindPillToggleStyle())
                 .accessibilityLabel("Preserve Case")
                 .help("Preserve Case (foo→bar, Foo→Bar, FOO→BAR)")
 
-                Button("Replace") {
+                Button {
                     Task { @MainActor in await model.onReplace?() }
+                } label: {
+                    Text("Replace").font(.caption)
                 }
-                .controlSize(.small)
+                .buttonStyle(FindPillButtonStyle())
                 .disabled(model.query.isEmpty || model.matchCount == 0)
                 .accessibilityLabel("Replace Current Match")
                 .help("Replace")
 
-                Button("Replace & Find") {
+                Button {
                     Task { @MainActor in await model.onReplaceAndFind?() }
+                } label: {
+                    Text("Replace & Find").font(.caption)
                 }
-                .controlSize(.small)
+                .buttonStyle(FindPillButtonStyle())
                 .disabled(model.query.isEmpty || model.matchCount == 0)
                 .accessibilityLabel("Replace and Find Next")
                 .help("Replace & Find Next")
 
-                Button("All") {
+                Button {
                     Task { @MainActor in await model.onReplaceAll?() }
+                } label: {
+                    Text("All").font(.caption.weight(.medium))
                 }
-                .controlSize(.small)
+                .buttonStyle(FindPillButtonStyle(prominent: true))
                 .disabled(model.query.isEmpty || model.matchCount == 0)
                 .accessibilityLabel("Replace All Matches")
                 .help("Replace All")
