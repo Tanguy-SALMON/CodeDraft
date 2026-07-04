@@ -96,14 +96,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         wc.displayName = displayName
         w.delegate = wc
         w.setFrameAutosaveName("EditorWindow")
-        // Open at a comfortable fraction of the screen (60% wide × 70% tall), centred.
-        let vf = (w.screen ?? NSScreen.main)?.visibleFrame ?? w.frame
-        let size = NSSize(width: max(w.minSize.width, vf.width * 0.60),
-                          height: max(w.minSize.height, vf.height * 0.70))
-        w.setFrame(NSRect(x: vf.midX - size.width / 2,
-                          y: vf.midY - size.height / 2,
-                          width: size.width, height: size.height),
-                   display: false)
+        Self.sizeAndCenter(w)
         wc.setupToolbar(w)
         Task { @MainActor in await wc.loadContent(url: url) }
         return wc
@@ -118,6 +111,22 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         window?.title = title
         window?.representedURL = url
         Task { @MainActor in await loadContent(url: url) }
+    }
+
+    /// Open at a comfortable fraction of the screen (60% wide × 70% tall), centred. Must be
+    /// re-applied after `w.contentViewController = split` (the first-build branch in
+    /// `buildUI()`) — assigning a window's FIRST content view controller makes AppKit resize
+    /// the window to that view controller's fitting size, silently undoing this sizing right
+    /// after the window briefly showed the correct size (confirmed live 2026-07-04: window
+    /// flashed 60/70 sized, then snapped back narrow once buildUI ran).
+    private static func sizeAndCenter(_ w: NSWindow) {
+        let vf = (w.screen ?? NSScreen.main)?.visibleFrame ?? w.frame
+        let size = NSSize(width: max(w.minSize.width, vf.width * 0.60),
+                          height: max(w.minSize.height, vf.height * 0.70))
+        w.setFrame(NSRect(x: vf.midX - size.width / 2,
+                          y: vf.midY - size.height / 2,
+                          width: size.width, height: size.height),
+                   display: false)
     }
 
     private static func makeWindow(title: String) -> NSWindow {
@@ -425,6 +434,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             self.leftItem = li
             self.centerItem = ci
             w.contentViewController = split
+            // Assigning a window's FIRST content view controller makes AppKit resize the
+            // window to that view controller's fitting size — undoing the 60/70 sizing
+            // applied at window-creation time. Re-apply it now.
+            Self.sizeAndCenter(w)
 
             // Apply a folder root requested before the split existed (e.g. an opened archive).
             if let root = pendingNavigatorRoot {
