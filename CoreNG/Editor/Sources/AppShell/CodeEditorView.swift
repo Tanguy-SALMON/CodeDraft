@@ -440,6 +440,11 @@ final class CodeEditorView: NSView {
     func setCaretColor(_ color: NSColor) {
         (textView as? DropOpenTextView)?.desiredCaretColor = color
         textView.insertionPointColor = color
+        // Tint the selection to a translucent wash of the same accent, instead of the default
+        // system selection color (which reads as an ugly brown/tan over the dark themes). The
+        // foreground is left to the syntax colours so selected text stays legible.
+        let selBG = color.usingColorSpace(.deviceRGB)?.withAlphaComponent(0.30) ?? color.withAlphaComponent(0.30)
+        textView.selectedTextAttributes = [.backgroundColor: selBG]
         textView.needsDisplay = true
     }
 
