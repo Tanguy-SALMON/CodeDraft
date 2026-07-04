@@ -328,7 +328,17 @@ final class MinimapController {
             // don't set an explicit `background` — same as `EditorWindowController
             // .applyThemeBackground`'s fallback, resolve the real system color instead of a
             // hardcoded dark gray, or the minimap stayed dark even in Light appearance.
-            let sys = NSColor.textBackgroundColor.usingColorSpace(.deviceRGB)
+            //
+            // `.usingColorSpace(_:)` on a dynamic system color resolves against whatever
+            // "current drawing appearance" happens to be active — with no view/window drawing
+            // in progress here (this runs from a theme-change callback, not a draw pass), that
+            // context is ambiguous and resolved to the wrong appearance (confirmed live
+            // 2026-07-04: fixed Light, broke Dark). Force it against the app's actual current
+            // appearance instead of leaving it to chance.
+            var sys: NSColor?
+            NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
+                sys = NSColor.textBackgroundColor.usingColorSpace(.deviceRGB)
+            }
             model.bgR = Double(sys?.redComponent ?? 0.12)
             model.bgG = Double(sys?.greenComponent ?? 0.12)
             model.bgB = Double(sys?.blueComponent ?? 0.14)
