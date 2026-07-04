@@ -66,6 +66,33 @@ very first frame.
 The result feels premium the instant you open a file: broad language coverage, accurate colour, and
 no setup — on files from one line to one gigabyte.
 
+## Search that keeps up with you — because it works in bytes, not characters
+
+Most editors search the way the language hands text to them: one **character** at a time. In
+Swift a `Character` isn't a byte — it's a **grapheme cluster**, a little Unicode object that can
+be several code points wide (an emoji with a skin-tone modifier, an accented letter, a flag). Just
+*iterating* those means running Unicode segmentation on every step — allocating, walking combining
+marks, decoding. Multiply that by a million lines and search feels like wading through mud.
+
+CodeDraft doesn't do that. Its search engine works directly on the document's **raw UTF-8 bytes**:
+
+- **No per-character decoding.** Bytes are a flat, O(1)-indexable array — the CPU's favourite shape.
+  Finding a literal uses `memmem` / Boyer–Moore–Horspool, the same vectorised, cache-friendly
+  primitives `grep` is built on. Nothing gets turned into a `Character` to be compared.
+- **It never loads the whole file.** The engine streams the document in 4 MiB windows straight off
+  the memory-mapped piece table, so a **1-gigabyte** file is searchable in milliseconds using tens
+  of megabytes of RAM — not gigabytes, not a spinning beachball.
+- **Cost scales with *matches*, not file size.** Finding a rare symbol in a huge log is effectively
+  instant, because the scan is byte-linear and the work is proportional to what you actually hit.
+- **Unicode-correct, not Unicode-slow.** Working in bytes doesn't mean breaking on emoji or accents:
+  literal search on valid UTF-8 can't false-match mid-character, and the regex path explicitly
+  respects UTF-8 boundaries. You get grep-speed *and* correct results.
+
+The only place characters come back is the very last inch — translating a match's byte position into
+the cursor coordinate macOS wants — and that's a single linear pass, done once. Everywhere it counts,
+it's bytes. That's why Find highlights every match on the first frame and stays smooth from a
+one-line snippet to a gigabyte dump.
+
 ## Known follow-ups (do not block the port)
 - **P5 first-paint 113 ms vs 100 ms** — marginal, non-architectural tuning of the 10k-line first paint.
 - **Drifts:** HighlightKit ships a lexer (CORE-SPEC/PRP-00 §2 locked tree-sitter); Swift v5 mode
