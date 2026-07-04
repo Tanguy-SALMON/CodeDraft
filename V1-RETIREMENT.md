@@ -196,5 +196,9 @@ Status as of 2026-07-04 (see **Session log** below for detail):
   `git show <branch>:<path>` and hand-splicing the small shared-file additions (never a whole
   merge). Two of the five (Go to Line, Surround Selection) additionally needed seams that only
   existed on the not-yet-merged `feat/11-find-replace` — now resolved by the merge above.
-- **Integration in progress** onto `feat/2026-07-04-day` (single reconciliation pass, build-
-  gated) at the time of this entry — update this section once it lands.
+- **Integration landed** (`bc2897f` on `feat/2026-07-04-day`) — clean `swift build`, all 5
+  features live. One adaptation: Go to Line's menu-item wiring was dropped (the hidden Find
+  menu it targeted was retired by a concurrent NSTextFinder-removal refactor landing on the
+  same branch); the feature self-registers ⌥⌘L via `CommandKeyDispatcher` instead and works
+  end-to-end without it. No other collisions between the 5 features.
+- All 5 editing-convenience backlog items are now **done** — this backlog section is clear.
