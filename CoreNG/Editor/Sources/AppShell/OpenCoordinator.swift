@@ -26,9 +26,14 @@ final class OpenCoordinator {
                 case .openText(let u):
                     self.openDirectly(url: u)
                 case .openTransformed(let temp, let displayName, _):
-                    let wc = EditorWindowController.forFile(url: temp, displayName: displayName, coordinator: self)
-                    self.adopt(wc)
-                    self.present(wc)
+                    if let wc = self.controllers.first(where: { $0.isReusableEmpty }) {
+                        wc.reopen(url: temp, displayName: displayName)
+                        self.present(wc)
+                    } else {
+                        let wc = EditorWindowController.forFile(url: temp, displayName: displayName, coordinator: self)
+                        self.adopt(wc)
+                        self.present(wc)
+                    }
                 case .openFolder(let folderURL, let focus, let displayName):
                     self.openFolder(folderURL, focus: focus, displayName: displayName)
                 case .handled:
@@ -68,9 +73,14 @@ final class OpenCoordinator {
         if let ex = controllers.first(where: { $0.fileURL == url }) {
             present(ex); return
         }
-        let wc = EditorWindowController.forFile(url: url, coordinator: self)
-        adopt(wc)
-        present(wc)
+        if let wc = controllers.first(where: { $0.isReusableEmpty }) {
+            wc.reopen(url: url)
+            present(wc)
+        } else {
+            let wc = EditorWindowController.forFile(url: url, coordinator: self)
+            adopt(wc)
+            present(wc)
+        }
         recents.record(url)
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
     }

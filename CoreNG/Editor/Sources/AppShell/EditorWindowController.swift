@@ -20,6 +20,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     var displayName: String?
     var onClose: () -> Void = {}
     var isDirty: Bool { window?.isDocumentEdited ?? false }
+    /// An untitled, untouched, plain (no folder navigator) window — safe to repurpose for the
+    /// next file open instead of spawning a redundant blank window.
+    var isReusableEmpty: Bool { fileURL == nil && !isDirty && navigatorVC == nil }
     weak var coordinator: OpenCoordinator?
     private var openResult: OpenResult?
     // Kept for HostKit (RenderKit untouched)
@@ -94,6 +97,17 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         wc.setupToolbar(w)
         Task { @MainActor in await wc.loadContent(url: url) }
         return wc
+    }
+
+    /// Repurposes this (empty, untouched) window for a newly-opened file, instead of the
+    /// caller spawning a brand-new window. See `isReusableEmpty`.
+    func reopen(url: URL, displayName: String? = nil) {
+        fileURL = url
+        self.displayName = displayName
+        let title = displayName ?? url.lastPathComponent
+        window?.title = title
+        window?.representedURL = url
+        Task { @MainActor in await loadContent(url: url) }
     }
 
     private static func makeWindow(title: String) -> NSWindow {
