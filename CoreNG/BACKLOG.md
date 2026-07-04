@@ -75,23 +75,15 @@ If the window has content, fall back to the existing "open new window" behaviour
 
 ---
 
-## Grid: reduce color intensity + align rules to text baselines
+## Grid: reduce color intensity + align rules to text baselines — DONE
 
-Two separate sub-issues found after the P15 faithful port:
+`EditorGridFeature.swift:114-127` replaced the old `blended(1/16, .black)` approach with a
+luminance-based hairline at `alpha 0.055` (fainter than even the originally-requested `1/32`,
+and adapts to light/dark). Rules start at `metrics.topInset + vSpacing` (`:207`) — already
+offset by the text inset, not `y=0`. Only the top-of-file comment block (lines 10-18)
+describes the old approach and should be refreshed, but the actual behavior is fixed.
 
-**1. Color too strong** — `bg.blended(withFraction: 1/16, of: .black)` is still visually
-loud on light themes. Target: `1/32` (half the current intensity). This matches VS Code's
-barely-visible graph-paper feel — the grid should be a hint, not a feature.
-
-**2. Horizontal rules misaligned** — rules are drawn at uniform intervals starting from
-`y = 0`, but actual text line origins are offset by `textContainerInset` (typically 8 pt)
-plus the first line's baseline. Rules should start at the first text baseline and repeat
-every `lineHeight` from there, so each rule sits under its line of text.
-
-**Where to fix:**
-- `CoreNG/Editor/Sources/Features/Grid/EditorGridFeature.swift`
-- `GridOverlayView` or `GridNSView` — adjust `startY = textContainerInsetY + lineHeight`
-  and reduce blend fraction to `1/32`.
+**Difficulty (if picked up):** 1/5 — doc-comment cleanup only.
 
 ---
 
@@ -108,19 +100,30 @@ planned panes exist; one is still missing.
 | **Runner** | Terminal choice (Terminal / iTerm / Ghostty / Automatic) | ✅ Done (`RunnerPane` → `RunnerSettings.shared.terminalChoice`) |
 | **Editor** | Soft-wrap, indentation guides, scroll past end | ❌ Missing — no Editor pane/tab exists at all |
 
-**Still open:**
+**Still open (re-verified 2026-07-04, unchanged):**
 - Add an **Editor** pane/tab: soft-wrap toggle, indentation-guides toggle, scroll-past-end toggle.
 - Add **tab width** + **line height** controls to the General pane.
 - Add a **line-numbers** toggle to the Appearance pane.
 
+**Difficulty:** 3/5 — several new AppStorage-bound controls across a new pane + two existing
+panes, and each one needs to actually be read by the editor surfaces, not just cosmetic.
+
 ---
 
-## Default monospace font — bundle and load at startup
+## Default monospace font — bundle and load at startup — PREMISE STALE, LOW PRIORITY
 
-CoreNG currently falls back to the system default font (San Francisco or Helvetica), which
-is proportional. A code editor must default to **monospace**.
+Re-verified 2026-07-04: the underlying bug this was filed against doesn't exist — the
+default (`EditorFontStore.swift:6,17-23`, family `"SF Mono"`) already resolves to
+`NSFont.monospacedSystemFont`, never a proportional font. No bundled `.ttf`/`Resources/Fonts`
+folder exists, so the original "bundle JetBrains Mono specifically" plan is still undone —
+but now that `FontInstaller.swift` (added 2026-07-04) lets users download more monospace
+families on demand from inside the app, bundling one by default is a nice-to-have, not a
+correctness fix. Re-prioritize or drop at your call.
 
-**Plan:**
+**Difficulty (if picked up):** 2/5 — just font files + one `CTFontManagerRegisterFontsForURL`
+call, but touches build/bundle-resources config which can be fiddly to verify.
+
+**Original plan (kept for reference):**
 1. Bundle at least one monospace font in the `Resources/Fonts/` folder of the AppShell
    target — **JetBrains Mono** (OFL licence, well-hinted, wide language coverage) is the
    first choice. Add the `.ttf` files to the target's `Copy Bundle Resources` phase.
@@ -136,25 +139,15 @@ font), Settings pane.
 
 ---
 
-## App icon — set in title bar and dock
+## App icon — set in title bar and dock — DONE
 
-The CoreNG app ships without a proper icon: the title bar shows a generic document icon
-and the Dock shows a blank square.
+Re-verified 2026-07-04: `CoreNG/CodeDraft.app/Contents/Resources/CodeDraft.icns` (real icon,
+1.1 MB) and `CoreNG/Resources/app-icon.png` both exist; `Info.plist.in:16` sets
+`CFBundleIconFile = CodeDraft`. Title bar: `representedURL` is only set when a real file URL
+exists (`EditorWindowController.swift:92,115,935,988,1288`) — untitled windows naturally get
+no proxy icon, which is correct default AppKit behavior, not a bug.
 
-**Two things to fix:**
-
-1. **Window title-bar icon** (`NSWindow.representedURL` / `NSWindow.setTitleWithRepresentedFilename`):
-   already sets a file-proxy icon for saved documents. For unsaved/untitled windows, set
-   `window.representedURL = nil` and assign `window.windowTitlebarAppearsTransparent = false`;
-   optionally set a custom button image via `window.standardWindowButton(.documentIconButton)?.image`.
-
-2. **Dock + app icon** (`AppIcon.appiconset`):
-   The `CoreNG/Editor/Resources/Assets.xcassets/AppIcon.appiconset/` slot is empty (or
-   missing PNGs). Copy the canonical brand PNGs from the root `CodeDraft/Resources/AppIcon.icon/`
-   (or regenerate via `Tools/IconGen`) into the CoreNG asset catalog so the Dock, Finder,
-   and Mission Control all show the correct halo logo.
-
-   Required sizes: 16 16@2x 32 32@2x 128 128@2x 256 256@2x 512 512@2x.
+**Difficulty:** 1/5 — nothing left; at most a quick visual re-check after a fresh build.
 
 ---
 
@@ -188,7 +181,8 @@ calling it at the end of its operation, same one-liner as Reformat's.
   ~20 ops for the current document (op name, duration, timestamp). Would need a small ring
   buffer of recent `(label, duration, Date)` per window plus a popover view.
 
-**Still to wire (only the 3 unwired ops from the table above):**
+**Still to wire (only the 3 unwired ops from the table above; re-verified 2026-07-04 — still
+unwired, `reportTiming` calls exist only in `ReformatFeature.swift:153`):**
 - Paste feature — call `ctx.surfaces.reportTiming?("Pasted N chars", duration)` after a
   paste of > ~500 chars.
 - Find/replace-all — call it with the occurrence count in the label after replace-all completes.
@@ -197,33 +191,27 @@ calling it at the end of its operation, same one-liner as Reformat's.
   wiring are done — just add the call site in each of these three features, same as
   `ReformatFeature.swift:153`.)
 
+**Difficulty:** 2/5 — mechanical one-liner per feature, same pattern as Reformat; just 3
+separate call sites to locate the right "operation complete" point in each.
+
 ---
 
-## Menu-bar reorganization + "Merge All Windows" toolbar button
+## Menu-bar reorganization + "Merge All Windows" toolbar button — PARTIALLY DONE
 
 Personal-fit tidying of the main menu bar (`CoreNG/Editor/Sources/AppShell/MainMenuBuilder.swift`,
 `MainMenuBuilder.build` builds the top-level order) plus a window-merge affordance in the title bar.
 
-**Menu bar (left part) — reorganize:**
-- **Move Format → Font elsewhere.** The whole `Format` menu currently exists only to hold the
-  `Font` submenu (`formatMenu(_:)`: Bigger/Smaller/Default Size + the monospaced-family list). Fold
-  it into a better home — either the **View** menu (near Appearance/Theme) or the **Settings**
-  window (a "General → Font" pane, which the separate "Settings modal" backlog item already wants) —
-  and drop the top-level `Format` item so the bar is shorter.
-- **Drop the Find menu.** `findMenu()` (Find… / Find Next / Find Previous / Use Selection for Find /
-  Find and Replace…) is never used from the menu — the in-editor find UI covers it. Remove the
-  top-level `Find` item (keep the ⌘F etc. key equivalents working via the responder chain / the
-  editor's own find, so shortcuts don't regress).
-- General intent: a leaner left-hand menu set. Reassess whether every top-level menu earns its slot.
+- ✅ **Move Format → Font elsewhere** — done 2026-07-04 (`1fb377f`): no `formatMenu()` exists
+  anymore; `Font` is built by `fontMenu(_:)` and lives inside the **View** menu.
+- 🔲 **Drop the Find menu** — still open. `main.addItem(findMenu())` (`MainMenuBuilder.swift:10`)
+  and `findMenu()` (`:75-81`) both still exist, unchanged.
+- 🔲 **Merge All Windows toolbar button** — still open. `grep -rn "mergeAllWindows"` across all
+  of `Editor/Sources/` returns zero hits — no toolbar item, no wiring.
 
-**Title-bar button — Merge All Windows:**
-- macOS already provides "Merge All Windows" / "Move Tab to New Window" (window tabbing) and the
-  user likes it — surface a one-click **merge icon in the window toolbar** so it doesn't require the
-  Window menu. Wire a toolbar item (see `EditorWindowController.setupToolbar(_:)` and its
-  `tbItem`/`pinItem`/`peekItem` builders) with a `rectangle.stack`/`square.on.square`-style SF
-  Symbol whose action is `#selector(NSWindow.mergeAllWindows(_:)`) (the standard AppKit selector),
-  routed through the responder chain so it targets the key window. Optionally validate/hide it when
-  only one window is open.
+**Difficulty:** 3/5 for the two remaining sub-parts combined — dropping `findMenu()` is
+trivial (delete a function + its call site, verify ⌘F still routes via the responder chain),
+but the toolbar button needs real toolbar-API wiring + enable/hide-when-one-window logic +
+multi-window testing.
 
 ---
 
@@ -233,10 +221,12 @@ The menu-bar status-item dropdown shows **"About TextCore"** and **"Quit TextCor
 is the SwiftPM *executable product* name leaking into user-facing strings. The main menu bar
 already says the right thing ("About CodeDraft" / "Quit CodeDraft").
 
-**Fix (trivial, user-facing only):**
+**Fix (trivial, user-facing only; re-verified 2026-07-04, still unfixed):**
 - `CoreNG/Editor/Sources/AppShell/StatusItemController.swift:107` — `"About TextCore"` → `"About CodeDraft"`
 - `CoreNG/Editor/Sources/AppShell/StatusItemController.swift:109` — `"Quit TextCore"` → `"Quit CodeDraft"`
   (matches `MainMenuBuilder.swift`, which is already correct.)
+
+**Difficulty:** 1/5 — literal 2-string replacement, exactly as described above.
 
 **Do NOT touch** the other `TextCore` occurrences — they are internal identifiers, not display
 text, and renaming them breaks existing installs:
@@ -259,15 +249,16 @@ Two tweaks to the menu-bar (top-bar) status-item dropdown:
 
 2. **Favorites must sit above Recent Files (history)** in the menu order.
 
-**Where to wire:**
-- `CoreNG/Editor/Sources/AppShell/StatusItemController.swift` — `buildMenu()`. Note: Favorites is
-  *already* built before Recent Files here (favorites section, then recents section), so #2 may
-  already hold in this menu — verify against the running build; if the perceived order is wrong it
-  may be the main menu bar instead (`MainMenuBuilder.swift`), fix there too.
-- For #1: add an item near the top (before the Favorites list) that resolves the front window's
-  document URL (via the key `EditorWindowController` / its backing URL) and calls the favorites
-  store toggle used by `FavoritesFeature` (`FavoritesStore` — same path the ⌘B / favorites command
-  uses). Reuse that store so state stays consistent with the inline Favorites list already shown.
+**Where to wire — re-verified 2026-07-04:**
+- ✅ **#2 (ordering) already holds** — `StatusItemController.swift buildMenu()`: Favorites
+  section (`:46-61`) is built strictly before Recent Files (`:64-81`). Nothing to do here.
+- 🔲 **#1 (Add to Favorites action) still missing** — no such menu item exists anywhere in the
+  file. Add an item near the top that resolves the front window's document URL and calls the
+  shared `FavoritesStore` toggle (same path the ⌘B command uses), with a dynamic
+  "Add"/"Remove from Favorites" label.
+
+**Difficulty:** 2/5 — contained to one file, but needs cross-window state lookup (front
+`EditorWindowController`'s backing URL) plus dynamic label/state.
 
 ---
 
@@ -308,6 +299,13 @@ live connection file), bypassing LaunchServices' generic default-app resolution.
   on-disk `.sql` files), same "resolved, on-disk file" precondition `NGSmartRunner` already
   documents for its other cases?
 
+**Status:** still fully open (re-verified 2026-07-04) — `NGFileAction` has only `.run`/
+`.openExternally`/`.revealInFinder`; `NGScriptCatalog.swift` has zero database entries.
+
+**Difficulty:** 4/5 — new `NGFileAction` case, extension-classification table, bundle-ID
+resolution/fallback via `NSWorkspace`, plus confirming real Myd1/SQLAgent bundle IDs and
+testing the hand-off; genuinely new cross-cutting behavior, not additive.
+
 ---
 
 ## Move CodeEditorView syntax highlighting off the main thread
@@ -321,7 +319,12 @@ incremental, visible-range-only highlighting (used elsewhere). This was fine aft
 bundle (e.g. 2–5 MB minified JS) could still cause a main-thread hitch on every edit. 
 Recommend routing this rich-tier surface through the existing incremental engine instead.
 
-**Status:** not started, low priority follow-up.
+**Status:** not started, low priority follow-up (re-verified 2026-07-04 — `applyHighlight()`
+is still a plain synchronous full-document scan on @MainActor, unchanged).
+
+**Difficulty:** 4/5 — routing an existing rich-tier surface through a different incremental
+engine is a real architectural change (attribute-application semantics, cursor/selection
+interplay, debounce timing) needing careful before/after perf + correctness testing.
 
 ---
 
@@ -360,7 +363,12 @@ paste-to-draft capture path, not into the general file-open path
 Likely fix: when extension/shebang lookup returns nil, fall back to
 `DraftLanguageGuesser.guess(content:)` on the loaded text before building the rich surface.
 
-**Status:** not started, reported 2026-07-04.
+**Status:** not started, reported 2026-07-04 (re-verified same day — `loadContent(url:)` still
+only does filename/extension/shebang lookup, no content-sniff fallback).
+
+**Difficulty:** 2/5 — the guesser already exists and works (used by paste-to-draft); this is
+one more `if lang == nil { lang = DraftLanguageGuesser.guess(content: text) }` at the same
+spot the shebang fallback already sits, reusing tested code.
 
 ---
 
