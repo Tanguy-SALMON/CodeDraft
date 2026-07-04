@@ -249,16 +249,16 @@ Two tweaks to the menu-bar (top-bar) status-item dropdown:
 
 2. **Favorites must sit above Recent Files (history)** in the menu order.
 
-**Where to wire — re-verified 2026-07-04:**
-- ✅ **#2 (ordering) already holds** — `StatusItemController.swift buildMenu()`: Favorites
-  section (`:46-61`) is built strictly before Recent Files (`:64-81`). Nothing to do here.
-- 🔲 **#1 (Add to Favorites action) still missing** — no such menu item exists anywhere in the
-  file. Add an item near the top that resolves the front window's document URL and calls the
-  shared `FavoritesStore` toggle (same path the ⌘B command uses), with a dynamic
-  "Add"/"Remove from Favorites" label.
+**Status: DONE (2026-07-04).**
+- ✅ **#2 (ordering)** — `StatusItemController.swift buildMenu()`: Favorites section is built
+  strictly before Recent Files. Already held, no change needed.
+- ✅ **#1 (Add to Favorites action)** — added a toggle item at the top of the Favorites block,
+  resolving `NSApp.keyWindow?.representedURL` and calling `FavoritesStore.shared.toggle(url:)`
+  (same store/path the main-menu ⌘B command uses), with a dynamic "Add"/"Remove from
+  Favorites" label and disabled when the front window has no URL (untitled scratch).
 
-**Difficulty:** 2/5 — contained to one file, but needs cross-window state lookup (front
-`EditorWindowController`'s backing URL) plus dynamic label/state.
+**Difficulty:** 2/5 — contained to one file, cross-window state lookup + dynamic label/state,
+same pattern already proven in `AppDelegate.rebuildFavoritesMenu`.
 
 ---
 

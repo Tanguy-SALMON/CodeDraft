@@ -6,6 +6,21 @@ Completed items moved out of `BACKLOG.md` once verified (build + live check). Ne
 
 ## 2026-07-04 session
 
+**Summary — purpose of each fix, one line:**
+- **Window sizing on open (60/70 centred)** — new windows should open at a sane, glanceable
+  size instead of AppKit's tiny default.
+- **Native picture viewing (images)** — opening a PNG/JPEG should show the picture, not a wall
+  of hex bytes.
+- **Status island: corners + scrollbar overlap** — the floating status bar's rounded corners
+  and the horizontal scrollbar were visually clashing/overlapping; keep the island crisp and
+  the scrollbar usable underneath it.
+- **Minimap gutter-shift on click** — clicking the minimap shouldn't visibly shove the whole
+  text view sideways.
+- **Minimap doesn't extend to window bottom** — the minimap's background should match the
+  editor's full-height look, not leave a gap above the status island.
+- **Menu-bar reorg (Format→Font)** — `Font` doesn't deserve its own top-level menu; tuck it
+  under `View` for a leaner menu bar.
+
 - **Editor pane horizontal shift on minimap click** — gutter width (`ruleThickness`) was being
   recomputed from whichever line number happened to be scrolled into view, not the document's
   total line count; a minimap click's large scroll jump landed on a different digit-count
@@ -43,6 +58,11 @@ Completed items moved out of `BACKLOG.md` once verified (build + live check). Ne
   grid resyncs live on font family/size change via `"CodeDraft.editorFontChanged"`.
 - **Widen syntax coverage to 79 languages + per-language keyword sets** (`8078056`).
 - **Resolve language through backup/swap suffixes** (`a4d1738`) — e.g. `file.py~`, `file.js.bak`.
+- **Status-item menu: "Add to Favorites" action** — added a toggle item (dynamic "Add"/"Remove
+  from Favorites" label) to the top-bar status-item dropdown, resolving the front window's
+  `representedURL` and calling `FavoritesStore.shared.toggle(url:)` — same store/pattern as the
+  main-menu ⌘B command's `AppDelegate.rebuildFavoritesMenu`. Ordering (Favorites above Recent
+  Files) was already correct.
 
 ## 2026-07-03 session
 
