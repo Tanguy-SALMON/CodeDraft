@@ -549,11 +549,13 @@ final class CodeEditorView: NSView {
     }
 
     func clearSearchHighlights() {
-        guard let lm = textView.layoutManager else { searchHighlightRanges = []; return }
-        for r in searchHighlightRanges {
-            lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: r)
-        }
         searchHighlightRanges = []
+        guard let lm = textView.layoutManager, let storage = textView.textStorage else { return }
+        // Remove across the WHOLE document, not just the tracked ranges: edits between paint and
+        // clear shift offsets, so removing the stale ranges leaves orphan tinted spans behind.
+        // Search highlighting is the only temporary-background user, so a full sweep is safe.
+        lm.removeTemporaryAttribute(.backgroundColor,
+                                    forCharacterRange: NSRange(location: 0, length: storage.length))
     }
 
     /// Byte range of the current selection (nil if empty) — for the find bar's in-selection scope.
@@ -593,7 +595,68 @@ final class CodeEditorView: NSView {
         guard nr.location >= 0, nr.upperBound <= storage.length else { return }
         textView.setSelectedRange(nr)
         textView.scrollRangeToVisible(nr)
-        textView.showFindIndicator(for: nr)
+        // NOT showFindIndicator(for:) — that draws the system-YELLOW lozenge, which reads as an
+        // ugly brown blob on every dark theme. Bounce a theme-accent ring instead.
+        bounceFindIndicator(over: nr)
+    }
+
+    // MARK: — Themed find-indicator bounce
+
+    private var bounceView: NSView?
+
+    /// v1-style "found it" bounce, in the THEME's accent instead of the system yellow: a rounded
+    /// accent ring pops over the match (spring-scale 1.3 → 1.0) and fades away. Pure overlay —
+    /// never touches text storage or attributes. Respects Reduce Motion (no scale, quick fade).
+    private func bounceFindIndicator(over nr: NSRange) {
+        guard nr.length > 0, let lm = textView.layoutManager, let tc = textView.textContainer else { return }
+        bounceView?.removeFromSuperview()
+
+        let glyphRange = lm.glyphRange(forCharacterRange: nr, actualCharacterRange: nil)
+        var rect = lm.boundingRect(forGlyphRange: glyphRange, in: tc)
+        rect.origin.x += textView.textContainerOrigin.x
+        rect.origin.y += textView.textContainerOrigin.y
+        rect = rect.insetBy(dx: -3, dy: -1.5)
+        guard rect.width > 0, rect.height > 0 else { return }
+
+        let acc = theme.accent ?? theme.caretColor
+        let accent = NSColor(calibratedRed: acc.r, green: acc.g, blue: acc.b, alpha: 1)
+
+        let v = NSView(frame: rect)
+        v.wantsLayer = true
+        guard let layer = v.layer else { return }
+        layer.backgroundColor = accent.withAlphaComponent(0.22).cgColor
+        layer.borderColor = accent.withAlphaComponent(0.95).cgColor
+        layer.borderWidth = 1.5
+        layer.cornerRadius = min(5, rect.height / 2)
+        // Centre the anchor so the scale bounce grows from the middle, not the corner.
+        layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        layer.position = CGPoint(x: rect.midX, y: rect.midY)
+        textView.addSubview(v)
+        bounceView = v
+
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if !reduceMotion {
+            let bounce = CAKeyframeAnimation(keyPath: "transform.scale")
+            bounce.values = [1.35, 0.94, 1.05, 1.0]
+            bounce.keyTimes = [0, 0.5, 0.78, 1]
+            bounce.duration = 0.30
+            bounce.timingFunctions = [CAMediaTimingFunction(name: .easeOut),
+                                      CAMediaTimingFunction(name: .easeInEaseOut),
+                                      CAMediaTimingFunction(name: .easeInEaseOut)]
+            layer.add(bounce, forKey: "findBounce")
+        }
+        // Hold briefly, then fade out and remove.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.25 : 0.45)) { [weak self, weak v] in
+            guard let v, v.superview != nil else { return }
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.30
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                v.animator().alphaValue = 0
+            }, completionHandler: { [weak self, weak v] in
+                v?.removeFromSuperview()
+                if let self, self.bounceView === v { self.bounceView = nil }
+            })
+        }
     }
 }
 

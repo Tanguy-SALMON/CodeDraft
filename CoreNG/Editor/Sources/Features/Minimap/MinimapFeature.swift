@@ -95,6 +95,10 @@ final class MinimapController {
     private static let udKey = "minimap.isVisible"
 
     private var rebuildTask: Task<Void, Never>?
+    private var markerTask: Task<Void, Never>?
+
+    /// Above this many matches the minimap draws no markers (they'd tile the whole strip).
+    private static let markerCap = 500
 
     init(ctx: DocumentContext, info: @escaping () -> FeatureDocumentInfo, themeProvider: ThemeProvider?) {
         self.ctx           = ctx
@@ -110,6 +114,18 @@ final class MinimapController {
         ctx.surfaces.onScrollChange = { [weak self] scroll, visible in
             self?.model.scrollFraction = scroll
             self?.model.visibleFraction = visible
+        }
+
+        // Find-match markers (P11): the find bar publishes byte ranges; convert to 0-based line
+        // indices (buffer actor hop) and draw them as strips. Skip beyond the cap — a 200k-match
+        // search would drown both the conversion and the map itself.
+        ctx.surfaces.setSearchMarkers = { [weak self] ranges, current in
+            self?.updateSearchMarkers(ranges, current: current)
+        }
+        ctx.surfaces.clearSearchMarkers = { [weak self] in
+            self?.markerTask?.cancel()
+            self?.model.searchMarkerLines = []
+            self?.model.currentMarkerLine = nil
         }
 
         Task { [weak self] in
@@ -205,6 +221,35 @@ final class MinimapController {
         guard let m = ctx.surfaces.editorViewportMetrics?() else { return }
         model.scrollFraction  = m.scroll
         model.visibleFraction = m.visible
+    }
+
+    // MARK: - Find-Match Markers (P11)
+
+    /// Convert match byte offsets → 0-based line indices on the buffer actor, then publish.
+    /// `current` is the index into `ranges` of the emphasised match (nil = none).
+    private func updateSearchMarkers(_ ranges: [Range<Int>], current: Int?) {
+        markerTask?.cancel()
+        guard !ranges.isEmpty, ranges.count <= Self.markerCap else {
+            model.searchMarkerLines = []
+            model.currentMarkerLine = nil
+            return
+        }
+        markerTask = Task { [weak self] in
+            guard let self else { return }
+            var lines: [Int] = []
+            lines.reserveCapacity(ranges.count)
+            for r in ranges {
+                if Task.isCancelled { return }
+                let lc = await ctx.buffer.lineColumn(atByteOffset: r.lowerBound)
+                lines.append(lc.line - 1)   // LineColumn.line is 1-based
+            }
+            let currentLine: Int? = current.flatMap { $0 < lines.count ? lines[$0] : nil }
+            await MainActor.run { [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                self.model.searchMarkerLines = lines
+                self.model.currentMarkerLine = currentLine
+            }
+        }
     }
 
     // MARK: - Debounced Rebuild
@@ -358,6 +403,9 @@ final class MinimapModel: ObservableObject {
     @Published var lineLengths: [CGFloat] = []
     @Published var indentRatios: [CGFloat] = []
     @Published var outlineItems: [MinimapOutlineItem] = []
+    // Find-match marker strips (0-based line indices) + the emphasised current-match line.
+    @Published var searchMarkerLines: [Int] = []
+    @Published var currentMarkerLine: Int?
 
     @Published var accentR: Double = 0.4
     @Published var accentG: Double = 0.7
@@ -486,6 +534,8 @@ final class MinimapNSView: NSView {
             cgCtx.fill(CGRect(x: indentX, y: y, width: clampedW, height: blockH))
         }
 
+        drawSearchMarkers(cgCtx: cgCtx, accent: accent, mapW: mapW, rowH: rowH, mapH: mapH)
+
         drawViewportIndicator(cgCtx: cgCtx, accent: accent, mapW: mapW, contentH: contentH)
 
         if let hy = hoveredY {
@@ -545,6 +595,30 @@ final class MinimapNSView: NSView {
             }
         }
         return String(title.prefix(1))
+    }
+
+    /// Find-match strips (VS Code style): a bright full-width tick per matching line, drawn in
+    /// the accent lifted toward white so it stands out against the accent-tinted line blocks.
+    /// The current match gets a taller, fully opaque tick.
+    private func drawSearchMarkers(cgCtx: CGContext, accent: NSColor,
+                                   mapW: CGFloat, rowH: CGFloat, mapH: CGFloat) {
+        guard !model.searchMarkerLines.isEmpty else { return }
+        let bright = accent.blended(withFraction: 0.55, of: .white) ?? accent
+        let tickH = max(rowH, 2.0)
+
+        cgCtx.setFillColor(bright.withAlphaComponent(0.55).cgColor)
+        for line in model.searchMarkerLines where line != model.currentMarkerLine {
+            let y = CGFloat(line) * rowH
+            guard y < mapH else { continue }
+            cgCtx.fill(CGRect(x: 0, y: y, width: mapW, height: tickH))
+        }
+        if let cur = model.currentMarkerLine {
+            let y = CGFloat(cur) * rowH
+            if y < mapH {
+                cgCtx.setFillColor(bright.withAlphaComponent(1.0).cgColor)
+                cgCtx.fill(CGRect(x: 0, y: y - 0.5, width: mapW, height: tickH + 1))
+            }
+        }
     }
 
     private func drawViewportIndicator(cgCtx: CGContext, accent: NSColor,

@@ -201,6 +201,7 @@ final class FindBarController {
         let ranges = await ctx.search.allMatchRanges()
         await MainActor.run { [weak self] in
             self?.ctx.surfaces.setSearchHighlights?(ranges, current)
+            self?.ctx.surfaces.setSearchMarkers?(ranges, current)
         }
     }
 
@@ -216,6 +217,7 @@ final class FindBarController {
 
     private func clearMatchDecorations() {
         ctx.surfaces.clearSearchHighlights?()
+        ctx.surfaces.clearSearchMarkers?()
         activeMatchIDs = []
     }
 
@@ -233,6 +235,7 @@ final class FindBarController {
                 guard let self else { return }
                 self.ctx.surfaces.scrollToByteRange?(sel.range)
                 self.ctx.surfaces.setSearchHighlights?(ranges, idx)
+                self.ctx.surfaces.setSearchMarkers?(ranges, idx)
             }
         }
     }

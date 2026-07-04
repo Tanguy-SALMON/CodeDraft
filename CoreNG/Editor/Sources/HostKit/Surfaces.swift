@@ -74,6 +74,11 @@ public final class WindowSurfaces {
     public var editorSelectedText: (() -> String?)?
     // Byte range of the current selection — used for the find bar's in-selection scope.
     public var editorSelectedByteRange: (() -> Range<Int>?)?
+    // Find matches on the minimap (P11): the Find feature publishes every match's byte range +
+    // the current-match index; the Minimap feature (when wired) converts them to line strips.
+    // Feature-to-feature seam — the minimap fills it in, the find bar calls it.
+    public var setSearchMarkers: ((_ byteRanges: [Range<Int>], _ current: Int?) -> Void)?
+    public var clearSearchMarkers: (() -> Void)?
 
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.
