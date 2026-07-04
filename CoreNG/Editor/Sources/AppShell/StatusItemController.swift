@@ -139,71 +139,50 @@ final class StatusItemController: NSObject {
 
 private extension StatusItemController {
 
-    /// Draws the CodeDraft logo mark — chunky C + 7-dot matrix — as a monochrome
-    /// template NSImage. isTemplate=true lets macOS invert it automatically on dark/light
-    /// menu bars. Coordinates match `PRP/assets/StatusBarLogo.svg` (viewBox 160 235 975 680).
+    /// Draws the CodeDraft logo mark — the "{…}" dot matrix (braces + three dots), the same
+    /// glyph as the app icon minus the isolated echo dot — as a monochrome template NSImage.
+    /// isTemplate=true lets macOS invert it automatically on dark/light menu bars. The pattern
+    /// is vertically and horizontally symmetric, so no coordinate flip is needed.
     static func makeMenuBarIcon() -> NSImage {
         let pt: CGFloat = 18
         let image = NSImage(size: NSSize(width: pt, height: pt))
         image.lockFocus()
         defer { image.unlockFocus() }
 
-        // --- coordinate transform: SVG → NSView ---
-        // SVG viewBox: origin (160, 235), size 975 × 680, y-axis points DOWN.
-        // NSView: y-axis points UP. We scale to fit with 1.5 pt padding each side.
-        let srcX: CGFloat = 160, srcY: CGFloat = 235
-        let srcW: CGFloat = 975, srcH: CGFloat = 680
-        let pad: CGFloat = 1.5
-        let avail = pt - 2 * pad
-        let scale = min(avail / srcW, avail / srcH)
-        let rendW = srcW * scale, rendH = srcH * scale
-        let offX = pad + (avail - rendW) / 2
-        let offY = pad + (avail - rendH) / 2
-
-        // Convert an SVG point to its NSView equivalent.
-        func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
-            NSPoint(x: (x - srcX) * scale + offX,
-                    y: pt - (y - srcY) * scale - offY)
-        }
-
         NSColor.black.setFill()
-        NSColor.black.setStroke()
 
-        // --- C shape ---
-        // Stroked open path: two horizontal arms joined by a vertical segment,
-        // each inner corner rounded with radius 135 (in SVG units).
-        let cPath = NSBezierPath()
-        cPath.lineWidth    = 195 * scale
-        cPath.lineCapStyle = .round
-        cPath.lineJoinStyle = .round
-
-        cPath.move(to: p(477.5, 347.5))
-        cPath.line(to: p(407.5, 347.5))
-        // Top-left inner corner: tangent from the horizontal arm to the vertical arm.
-        cPath.appendArc(from: p(272.5, 347.5), to: p(272.5, 482.5), radius: 135 * scale)
-        cPath.line(to: p(272.5, 667.5))
-        // Bottom-left inner corner: tangent from the vertical arm to the bottom arm.
-        cPath.appendArc(from: p(272.5, 802.5), to: p(407.5, 802.5), radius: 135 * scale)
-        cPath.line(to: p(477.5, 802.5))
-
-        cPath.stroke()
-
-        // --- dot matrix (7 rounded rectangles) ---
-        // SVG tuples: (x, y, w, h, cornerRadius) — y increases downward in SVG.
-        let dots: [(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat)] = [
-            (625, 258, 130, 130, 40),   // top-left
-            (815, 258, 130, 130, 40),   // top-right
-            (625, 505, 130, 130, 40),   // mid-left
-            (815, 505, 130, 130, 40),   // mid-right
-            (1010, 515, 110, 110, 34),  // mid-trailing (smaller)
-            (625, 752, 130, 130, 40),   // bottom-left
-            (815, 752, 130, 130, 40),   // bottom-right
+        // 9×7 rounded-square dot matrix. '#' = brace, '*' = middle dot — both filled
+        // (menu-bar icons are monochrome). '.'/' ' = empty.
+        let glyph = [
+            ".##...##.",
+            ".#.....#.",
+            ".#.....#.",
+            "#..***..#",
+            ".#.....#.",
+            ".#.....#.",
+            ".##...##.",
         ]
-        for (x, y, w, h, rx) in dots {
-            // NSRect origin is bottom-left; SVG rect top-left (x,y) → NSView bottom-left = p(x, y+h)
-            let origin = p(x, y + h)
-            let rect = NSRect(origin: origin, size: NSSize(width: w * scale, height: h * scale))
-            NSBezierPath(roundedRect: rect, xRadius: rx * scale, yRadius: rx * scale).fill()
+        let cols = 9, rows = glyph.count
+        let pad: CGFloat = 1.0
+        let gapRatio: CGFloat = 0.5   // gap = half a dot, matching the app icon's proportions
+        let avail = pt - 2 * pad
+        // width = cols·d + (cols-1)·gap, with gap = gapRatio·d  →  solve for d, then fit.
+        let d = avail / (CGFloat(cols) + CGFloat(cols - 1) * gapRatio)
+        let gap = d * gapRatio
+        let gw = CGFloat(cols) * d + CGFloat(cols - 1) * gap
+        let gh = CGFloat(rows) * d + CGFloat(rows - 1) * gap
+        let x0 = (pt - gw) / 2
+        let y0 = (pt - gh) / 2
+        for (r, line) in glyph.enumerated() {
+            let chars = Array(line)
+            for c in 0..<cols {
+                let ch = c < chars.count ? chars[c] : " "
+                guard ch == "#" || ch == "*" else { continue }
+                let x = x0 + CGFloat(c) * (d + gap)
+                let y = y0 + CGFloat(r) * (d + gap)
+                let rect = NSRect(x: x, y: y, width: d, height: d)
+                NSBezierPath(roundedRect: rect, xRadius: d * 0.32, yRadius: d * 0.32).fill()
+            }
         }
 
         image.isTemplate = true

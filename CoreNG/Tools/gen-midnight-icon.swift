@@ -64,9 +64,12 @@ let gloss = CGGradient(colorsSpace: cs,
 ctx.drawLinearGradient(gloss, start: CGPoint(x: 100, y: 0), end: CGPoint(x: 100, y: 96), options: [])
 ctx.restoreGState()
 
-// ---- glyph: "{…}" — white matrix-dot braces + three cyan dots between them ----
-// (Concept #4 "Ellipsis" from logo-suggestions-v6.html: braces say "code", the three
-// cyan dots are a draft in progress. Every dot is a rounded square, matching the brand.)
+// ---- glyph -----------------------------------------------------------------
+// Two designs live here; pick with the 2nd CLI arg (default "cmatrix"):
+//   ellipsis : "{…}" braces + three cyan dots top-left, plus a bottom-right echo dot
+//   cmatrix  : the classic open white "C" + a 2×3 cyan dot matrix, tucked top-left,
+//              no dangling/trailing dot
+let design = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "cmatrix"
 let white = col(1, 1, 1)
 let cyan  = col(0.102, 0.980, 0.851)   // #1afad9
 
@@ -77,31 +80,77 @@ func dot(_ x: CGFloat, _ y: CGFloat, _ side: CGFloat, _ color: CGColor) {
     ctx.fillPath()
 }
 
-// 9×7 dot pattern:  '#' = white brace   '*' = cyan content dot   '.'/' ' = empty
-let glyph = [
-    ".##...##.",
-    ".#.....#.",
-    ".#.....#.",
-    "#..***..#",
-    ".#.....#.",
-    ".#.....#.",
-    ".##...##.",
-]
-let dotSize: CGFloat = 11, gap: CGFloat = 6
-let cols = 9, rows = glyph.count
-let gw = CGFloat(cols) * dotSize + CGFloat(cols - 1) * gap
-let gh = CGFloat(rows) * dotSize + CGFloat(rows - 1) * gap
-let gx0 = 100 - gw / 2 + dotSize / 2   // centre the grid in the 200×200 field
-let gy0 = 100 - gh / 2 + dotSize / 2
-for r in 0..<rows {
-    let line = Array(glyph[r])
-    for c in 0..<cols {
-        let ch = c < line.count ? line[c] : " "
-        guard ch == "#" || ch == "*" else { continue }
-        let x = gx0 + CGFloat(c) * (dotSize + gap)
-        let y = gy0 + CGFloat(r) * (dotSize + gap)
-        dot(x, y, dotSize, ch == "*" ? cyan : white)
+// "{…} Corner Echo" — braces top-left + one cyan echo dot bottom-right (v7 concept).
+func drawEllipsis() {
+    let glyph = [
+        ".##...##.",
+        ".#.....#.",
+        ".#.....#.",
+        "#..***..#",
+        ".#.....#.",
+        ".#.....#.",
+        ".##...##.",
+    ]
+    let dotSize: CGFloat = 7, gap: CGFloat = 3.5
+    let cols = 9, rows = glyph.count
+    let leftMargin: CGFloat = 28, topMargin: CGFloat = 36
+    let gx0 = leftMargin + dotSize / 2
+    let gy0 = topMargin + dotSize / 2
+    for r in 0..<rows {
+        let line = Array(glyph[r])
+        for c in 0..<cols {
+            let ch = c < line.count ? line[c] : " "
+            guard ch == "#" || ch == "*" else { continue }
+            let x = gx0 + CGFloat(c) * (dotSize + gap)
+            let y = gy0 + CGFloat(r) * (dotSize + gap)
+            dot(x, y, dotSize, ch == "*" ? cyan : white)
+        }
     }
+    dot(150, 150, 13, cyan)   // the bottom-right echo dot
+}
+
+// The classic open white "C" + a 2×3 cyan dot matrix, scaled from the original
+// StatusBarLogo (SVG viewBox origin 160,235) and placed in the top-left quarter.
+// The trailing 7th ("dangling") dot is dropped. SVG y-down maps onto the icon's y-down field.
+func drawCMatrix() {
+    let svgMinX: CGFloat = 175, svgMinY: CGFloat = 250   // visual bbox top-left (incl. stroke)
+    let svgW: CGFloat = 945                                // full width incl. the trailing dot
+    let targetX: CGFloat = 28, targetY: CGFloat = 34, targetW: CGFloat = 95
+    let k = targetW / svgW
+    func m(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        CGPoint(x: targetX + (x - svgMinX) * k, y: targetY + (y - svgMinY) * k)
+    }
+    // open "C" (opens to the right, toward the dots)
+    ctx.saveGState()
+    ctx.setStrokeColor(white)
+    ctx.setLineWidth(195 * k)
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    ctx.move(to: m(477.5, 347.5))
+    ctx.addLine(to: m(407.5, 347.5))
+    ctx.addArc(tangent1End: m(272.5, 347.5), tangent2End: m(272.5, 482.5), radius: 135 * k)
+    ctx.addLine(to: m(272.5, 667.5))
+    ctx.addArc(tangent1End: m(272.5, 802.5), tangent2End: m(407.5, 802.5), radius: 135 * k)
+    ctx.addLine(to: m(477.5, 802.5))
+    ctx.strokePath()
+    ctx.restoreGState()
+    // cyan dot matrix — 2×3 grid plus the trailing dot. SVG rect top-left (x,y); dot() takes a centre.
+    let dots: [(CGFloat, CGFloat, CGFloat)] = [
+        (625, 258, 130), (815, 258, 130),
+        (625, 505, 130), (815, 505, 130), (1010, 515, 110),   // trailing dot restored
+        (625, 752, 130), (815, 752, 130),
+    ]
+    for (x, y, s) in dots {
+        let c = m(x + s / 2, y + s / 2)
+        dot(c.x, c.y, s * k, cyan)
+    }
+    // the echo — a single cyan dot answering from the bottom-right corner
+    dot(150, 150, 14, cyan)
+}
+
+switch design {
+case "ellipsis": drawEllipsis()
+default:         drawCMatrix()
 }
 
 // ---- export PNG ----
