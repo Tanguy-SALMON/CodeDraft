@@ -1154,7 +1154,6 @@ extension EditorWindowController: NSToolbarDelegate {
     private static let tbOpen = NSToolbarItem.Identifier("open")
     private static let tbSave = NSToolbarItem.Identifier("save")
     private static let tbRun = NSToolbarItem.Identifier("run")
-    private static let tbFind = NSToolbarItem.Identifier("find")
     private static let tbAppearance = NSToolbarItem.Identifier("appearance")
     private static let tbPalette = NSToolbarItem.Identifier("palette")
     private static let tbLeft = NSToolbarItem.Identifier("toggleLeft")
@@ -1163,7 +1162,7 @@ extension EditorWindowController: NSToolbarDelegate {
     private static let tbMerge = NSToolbarItem.Identifier("mergeAllWindows")
 
     func setupToolbar(_ w: NSWindow) {
-        let tb = NSToolbar(identifier: "EditorToolbarV5")  // bumped to drop the decorative logo item
+        let tb = NSToolbar(identifier: "EditorToolbarV6")  // bumped to drop the redundant Find item (find is ⌘F/⌘R only)
         tb.delegate = self
         tb.displayMode = .iconOnly
         tb.allowsUserCustomization = true
@@ -1173,11 +1172,11 @@ extension EditorWindowController: NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, .flexibleSpace, Self.tbFind, Self.tbMerge, Self.tbPin, Self.tbAppearance, Self.tbPalette]
+        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, .flexibleSpace, Self.tbMerge, Self.tbPin, Self.tbAppearance, Self.tbPalette]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, Self.tbFind, Self.tbPeek, Self.tbRead, Self.tbMerge, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
+        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, Self.tbPeek, Self.tbRead, Self.tbMerge, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -1190,7 +1189,6 @@ extension EditorWindowController: NSToolbarDelegate {
         case Self.tbOpen:       return tbItem(id, "Open", "folder", app, #selector(AppDelegate.openDocument(_:)))
         case Self.tbSave:       return tbItem(id, "Save", "square.and.arrow.down", self, #selector(saveCurrentDocument))
         case Self.tbRun:        return tbItem(id, "Run", "play.fill", app, #selector(AppDelegate.runCurrentDocument(_:)))
-        case Self.tbFind:       return tbItem(id, "Find", "magnifyingglass", self, #selector(showFindBar(_:)))
         case Self.tbPeek:       return peekItem(id)
         case Self.tbRead:       return readItem(id)
         case Self.tbMerge:      return tbItem(id, "Merge All Windows", "square.on.square", self, #selector(mergeAllWindowsAction(_:)))
@@ -1239,11 +1237,6 @@ extension EditorWindowController: NSToolbarDelegate {
         return item
     }
 
-    @objc func showFindBar(_ sender: Any?) {
-        // Toolbar magnifyingglass → the new SwiftUI find bar (same surface as ⌘F), not the
-        // legacy NSTextFinder bar it used to open.
-        AppDelegate.shared?.appContext.commands.command(id: "find.show")?.run()
-    }
 
     /// One-click "Merge All Windows" — folds every open document window into a single
     /// tabbed window, mirroring the standard Window-menu item / native window tabbing.
