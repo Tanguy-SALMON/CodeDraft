@@ -253,6 +253,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         EditorFontStore.setSize(13); applyEditorFontToAll()
     }
 
+    private var isDownloadingFonts = false
+
+    /// Fetches the curated font catalog straight from each project's GitHub release into
+    /// `~/Library/Fonts` (see `FontInstaller`) — no bundling, no Homebrew. Reuses the status
+    /// strip's timing display for progress since every open window already shows it.
+    @objc func downloadMoreFonts(_ sender: Any?) {
+        guard !isDownloadingFonts else { return }
+        isDownloadingFonts = true
+        let windows = openCoordinator.controllers
+        Task { @MainActor in
+            await FontInstaller.installAll { event in
+                switch event {
+                case .starting(let name):
+                    windows.forEach { $0.showStatusTiming(label: "Downloading \(name)", duration: 0.006) }
+                case .failed(let name, let reason):
+                    windows.forEach { $0.showStatusTiming(label: "\(name) failed: \(reason)", duration: 0.006) }
+                case .done(let count):
+                    windows.forEach { $0.showStatusTiming(label: "Installed \(count) font file(s)", duration: 0.006) }
+                }
+            }
+            self.isDownloadingFonts = false
+            NSApp.mainMenu = MainMenuBuilder.build(delegate: self)   // refresh the Font family list
+        }
+    }
+
     private func applyEditorFontToAll() {
         let f = EditorFontStore.current()
         for wc in openCoordinator.controllers { wc.applyEditorFont(f) }  // rich + viewport tiers

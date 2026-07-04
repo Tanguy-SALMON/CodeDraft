@@ -228,6 +228,11 @@ enum MainMenuBuilder {
                 attributes: [.font: EditorFontStore.font(family: fam, size: 13), .foregroundColor: NSColor.labelColor])
             fontSub.addItem(it)
         }
+
+        fontSub.addItem(.separator())
+        let download = NSMenuItem(title: "Download More Fonts…", action: #selector(AppDelegate.downloadMoreFonts(_:)), keyEquivalent: "")
+        download.target = del
+        fontSub.addItem(download)
         return fontSub
     }
 

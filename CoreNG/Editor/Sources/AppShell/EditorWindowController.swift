@@ -636,6 +636,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     /// (white in Light, near-black in Dark) instead of keeping a stale colour from whatever
     /// theme was active before.
     @MainActor
+    /// Surfaces the status strip's timing display for callers outside this controller
+    /// (e.g. `AppDelegate.downloadMoreFonts`, which has no other per-window UI to report to).
+    func showStatusTiming(label: String, duration: TimeInterval) {
+        statusStrip?.showTiming(label: label, duration: duration)
+    }
+
     /// Apply an editor font to whichever surface this window is showing (rich NSTextView tier
     /// via `codeEditor`, or the huge-file viewport tier). Called from `applyEditorFontToAll`.
     func applyEditorFont(_ font: NSFont) {
