@@ -140,16 +140,18 @@ final class FindBarController {
         let token = ctx.surfaces.mount(view, in: .overlay(anchor: "top"))
         mountToken = token
 
-        if let effectView = ctx.surfaces.mountedView(for: token),
-           let window = hostWindow ?? NSApp.keyWindow ?? NSApp.mainWindow,
-           let contentView = window.contentView {
+        // Pin to the EDITOR PANE, not the window content view — a window-wide bar overflows the
+        // folder-navigator column on the left. The pane seam covers just the text/hex area.
+        let pane = ctx.surfaces.editorPaneOverlay?()
+        let host: NSView? = pane ?? (hostWindow ?? NSApp.keyWindow ?? NSApp.mainWindow)?.contentView
+        if let effectView = ctx.surfaces.mountedView(for: token), let host {
             effectView.translatesAutoresizingMaskIntoConstraints = false
             if effectView.superview == nil {
-                contentView.addSubview(effectView)
+                host.addSubview(effectView)
                 NSLayoutConstraint.activate([
-                    effectView.topAnchor.constraint(equalTo: contentView.safeAreaLayoutGuide.topAnchor),
-                    effectView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-                    effectView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+                    effectView.topAnchor.constraint(equalTo: host.safeAreaLayoutGuide.topAnchor),
+                    effectView.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                    effectView.trailingAnchor.constraint(equalTo: host.trailingAnchor),
                 ])
             }
         }
