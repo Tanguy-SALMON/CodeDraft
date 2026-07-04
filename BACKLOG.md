@@ -92,6 +92,12 @@ PRP #26's ranking is a **weighted ensemble**: a handful of magic numbers decide 
 
 Goal: turn weight tuning from a rebuild-guess-rebuild chore into a 30-second live session, then bake the winning numbers in as constants. (Also the natural home for tuning PRP #28's semantic blend weight later.)
 
+## Editor grid — align rows to the line height and underline the text
+The graph-paper background grid (PRP #3, `showsEditorGrid` / `editorGridEveryColumns`) currently draws on a fixed pitch that ignores the document's typography. Make the grid's **row spacing equal the editor's line height** so every horizontal rule lands on a text baseline — and, if achievable, position each rule so it sits **right under the glyphs** (as if underlining each line), not floating between lines. The vertical lines should track the character advance where it makes sense. Net effect: the grid becomes ruled-paper that the text actually writes *on*, instead of a decorative overlay that drifts out of phase with the lines.
+
+## Status bar — show selection counts while text is selected
+The bottom status bar (the "ilot") always shows the **whole-document** character and word counts. When the user has a **selection**, switch those figures to the **selection's** character and word counts instead (like Xcode / VS Code), so you can measure a highlighted passage at a glance. Revert to the document totals when the selection collapses back to a caret. Ideally label it subtly (e.g. "12 chars, 3 words selected") so it's clear the numbers refer to the selection.
+
 ## Link detection — make fully async + off by default + optimize
 `URLDetector` (`CodeDraft/Sources/Scanners/URLDetector.swift`) scans the whole document with `NSDataDetector` to make URLs clickable. It's partly deferred (1.5 s after first key window, 0.5 s debounce on edits) but still runs the detector on the **main actor** over the full text, which is costly on large files.
 1. **Off by default** — add a `UserDefaults` key (e.g. `enableLinkDetection`, default **false**) with a toggle in **General/Edit settings**. When off, never instantiate `URLDetector` (gate its creation at the call site in `EditorTextView`).
