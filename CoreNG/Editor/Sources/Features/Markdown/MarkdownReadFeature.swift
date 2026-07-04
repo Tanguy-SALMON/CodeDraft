@@ -89,6 +89,7 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
     private var renderTask: Task<Void, Never>?
     private var changeTask: Task<Void, Never>?
     private var themeTask: Task<Void, Never>?
+    private var appearanceObservation: NSKeyValueObservation?
     private var pendingScrollY: Double = 0
 
     private static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mdx"]
@@ -137,6 +138,18 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
                 }
             }
         }
+        // Follow the app-appearance toggle (circle.lefthalf.filled): dark ⇄ daylight paper page.
+        appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.reading else { return }
+                self.scheduleRender()
+            }
+        }
+    }
+
+    /// Daylight = the app's effective appearance is light (driven by the appearance toolbar toggle).
+    private var isDaylight: Bool {
+        NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua
     }
 
     // MARK: Toggle
@@ -182,7 +195,7 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
         guard !Task.isCancelled, let wv = webView else { return }
 
         let theme = themeProvider?.current ?? .defaultLight
-        let palette = MarkdownHTML.palette(from: theme)
+        let palette = MarkdownHTML.palette(from: theme, daylight: isDaylight)
         let title = info().displayName ?? info().url?.lastPathComponent ?? "Markdown"
         let html = MarkdownHTML.page(markdown: markdown, palette: palette, title: title)
 
@@ -228,6 +241,7 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
 
     func teardown() {
         renderTask?.cancel(); changeTask?.cancel(); themeTask?.cancel()
+        appearanceObservation?.invalidate(); appearanceObservation = nil
         ctx.surfaces.setReadModeToggle?(false, false)
         webView?.removeFromSuperview()
         webView = nil

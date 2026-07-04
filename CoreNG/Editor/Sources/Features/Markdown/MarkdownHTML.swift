@@ -24,11 +24,10 @@ enum MarkdownHTML {
         let isDark: Bool
     }
 
-    static func palette(from theme: Theme) -> Palette {
-        let bg = theme.background ?? ThemeColor(r: 0.11, g: 0.11, b: 0.12, a: 1)
-        let isDark = (bg.r + bg.g + bg.b) / 3 < 0.5
-        let accent = theme.accent ?? theme.caretColor
-
+    /// `daylight` follows the app-appearance toggle (the circle.lefthalf.filled toolbar button):
+    /// dark appearance → page derived from the editor theme; light appearance → warm paper page
+    /// that keeps the theme's accent (darkened a touch for contrast on white).
+    static func palette(from theme: Theme, daylight: Bool) -> Palette {
         func hex(_ c: ThemeColor) -> String {
             String(format: "#%02X%02X%02X",
                    Int((max(0, min(1, c.r))) * 255),
@@ -41,6 +40,23 @@ enum MarkdownHTML {
                        b: max(0, min(1, c.b + d)), a: 1)
         }
 
+        let accent = theme.accent ?? theme.caretColor
+
+        if daylight {
+            let paper = ThemeColor(r: 0.98, g: 0.975, b: 0.96, a: 1)   // warm paper white
+            return Palette(
+                bg: hex(paper),
+                fg: "#1D1D1F",
+                faint: "#6E6E73",
+                accent: hex(shift(accent, by: -0.18)),   // neon accents need darkening on paper
+                codeBG: hex(shift(paper, by: -0.045)),
+                border: "rgba(0,0,0,0.10)",
+                isDark: false
+            )
+        }
+
+        let bg = theme.background ?? ThemeColor(r: 0.11, g: 0.11, b: 0.12, a: 1)
+        let isDark = (bg.r + bg.g + bg.b) / 3 < 0.5
         return Palette(
             bg: hex(bg),
             fg: isDark ? "#E9E9EC" : "#1D1D1F",
