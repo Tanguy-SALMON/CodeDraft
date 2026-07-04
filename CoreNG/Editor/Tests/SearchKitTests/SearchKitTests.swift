@@ -285,6 +285,15 @@ final class SearchSessionTests: XCTestCase {
         XCTAssertEqual(counts.last, 3)
     }
 
+    func testAllMatchRanges() async throws {
+        let buf = await makeBuffer("ab_ab_ab")
+        let ss = SearchSession(buffer: buf)
+        let q = SearchQuery("ab", options: SearchOptions())
+        for await _ in await ss.find(q, caret: 0) {}  // drain the scan
+        let ranges = await ss.allMatchRanges()
+        XCTAssertEqual(ranges, [0 ..< 2, 3 ..< 5, 6 ..< 8])
+    }
+
     func testNavigation() async throws {
         let buf = await makeBuffer("ab_ab_ab")
         let ss = SearchSession(buffer: buf)

@@ -80,6 +80,13 @@ public actor SearchSession: MatchProvider {
         return Selection(anchor: m.range.lowerBound, head: m.range.upperBound)
     }
 
+    /// All match byte-ranges from the most recent `find(_:caret:)` scan, in document order.
+    /// Lets the UI highlight every match without re-running the search (`find` streams counts,
+    /// not positions). Call once the update stream settles.
+    public func allMatchRanges() async -> [Range<Int>] {
+        await cursor.allMatches().map(\.range)
+    }
+
     public func currentMatch() async -> Match? {
         let idx = await cursor.currentIndex
         let all = await cursor.allMatches()
