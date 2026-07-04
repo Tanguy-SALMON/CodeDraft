@@ -38,6 +38,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     private var statusStrip: StatusStripView?
     private weak var pinToolbarItem: NSToolbarItem?
     private weak var peekToolbarItem: NSToolbarItem?
+    private weak var readToolbarItem: NSToolbarItem?
     private var inlineBanner: InlineBannerView?
     private var policy: Policy?
 
@@ -648,6 +649,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             }
             setImageToggleAvailable(false, showingImage: false)
 
+            // Contextual read-mode toggle seam (P30): same lifecycle as the image switcher —
+            // reset on wire, the Markdown feature re-adds it when this document is Markdown.
+            ctx.surfaces.setReadModeToggle = { [weak self] available, reading in
+                self?.setReadModeToggleAvailable(available, reading: reading)
+            }
+            setReadModeToggleAvailable(false, reading: false)
+
             // Wire scroll seam so features (Minimap, etc.) can track and drive scrolling.
             // ctx is a struct; capture ctx.surfaces (WindowSurfaces class) weakly instead.
             //
@@ -1143,6 +1151,7 @@ extension EditorWindowController: NSToolbarDelegate {
     private static let tbPalette = NSToolbarItem.Identifier("palette")
     private static let tbLeft = NSToolbarItem.Identifier("toggleLeft")
     private static let tbPeek = NSToolbarItem.Identifier("peek")
+    private static let tbRead = NSToolbarItem.Identifier("readMode")
     private static let tbMerge = NSToolbarItem.Identifier("mergeAllWindows")
 
     func setupToolbar(_ w: NSWindow) {
@@ -1160,7 +1169,7 @@ extension EditorWindowController: NSToolbarDelegate {
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, Self.tbFind, Self.tbPeek, Self.tbMerge, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
+        [Self.tbLeft, Self.tbNew, Self.tbOpen, Self.tbSave, Self.tbRun, Self.tbFind, Self.tbPeek, Self.tbRead, Self.tbMerge, Self.tbPin, Self.tbAppearance, Self.tbPalette, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -1175,6 +1184,7 @@ extension EditorWindowController: NSToolbarDelegate {
         case Self.tbRun:        return tbItem(id, "Run", "play.fill", app, #selector(AppDelegate.runCurrentDocument(_:)))
         case Self.tbFind:       return tbItem(id, "Find", "magnifyingglass", self, #selector(showFindBar(_:)))
         case Self.tbPeek:       return peekItem(id)
+        case Self.tbRead:       return readItem(id)
         case Self.tbMerge:      return tbItem(id, "Merge All Windows", "square.on.square", self, #selector(mergeAllWindowsAction(_:)))
         case Self.tbAppearance: return tbItem(id, "Toggle Appearance", "circle.lefthalf.filled", app, #selector(AppDelegate.toggleDarkMode(_:)))
         case Self.tbPalette:    return tbItem(id, "Command Palette", "command", app, #selector(AppDelegate.togglePalette(_:)))
@@ -1284,6 +1294,53 @@ extension EditorWindowController: NSToolbarDelegate {
         peekToolbarItem?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)
         peekToolbarItem?.toolTip = tip
         peekToolbarItem?.label = tip
+    }
+
+    // MARK: - Contextual read-mode switcher (P30)
+
+    /// The Read Mode switcher — a stateful toolbar button that only exists while a Markdown
+    /// document is open. Its glyph reflects the current mode; clicking runs `markdown.readMode.toggle`.
+    private func readItem(_ id: NSToolbarItem.Identifier) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = "Read Mode"
+        item.paletteLabel = "Read Mode"
+        item.toolTip = "Read Mode (⇧⌘M)"
+        item.image = NSImage(systemSymbolName: "book", accessibilityDescription: "Read Mode")
+        item.target = self
+        item.action = #selector(toggleReadMode(_:))
+        item.isBordered = true
+        readToolbarItem = item
+        return item
+    }
+
+    @objc func toggleReadMode(_ sender: Any?) {
+        AppDelegate.shared?.appContext.commands.command(id: "markdown.readMode.toggle")?.run()
+    }
+
+    /// Show/hide the contextual switcher and set its glyph. Called via the `setReadModeToggle`
+    /// seam by the Markdown feature: `available` gates presence, `reading` picks the glyph.
+    func setReadModeToggleAvailable(_ available: Bool, reading: Bool) {
+        guard let tb = window?.toolbar else { return }
+        let present = tb.items.contains { $0.itemIdentifier == Self.tbRead }
+        if available {
+            if !present {
+                let idx = tb.items.firstIndex { $0.itemIdentifier == Self.tbPin }
+                    ?? tb.items.firstIndex { $0.itemIdentifier == Self.tbAppearance }
+                    ?? tb.items.count
+                tb.insertItem(withItemIdentifier: Self.tbRead, at: idx)
+            }
+            updateReadGlyph(reading: reading)
+        } else if present, let idx = tb.items.firstIndex(where: { $0.itemIdentifier == Self.tbRead }) {
+            tb.removeItem(at: idx)
+        }
+    }
+
+    private func updateReadGlyph(reading: Bool) {
+        let symbol = reading ? "chevron.left.forwardslash.chevron.right" : "book"
+        let tip = reading ? "Show Source (⇧⌘M)" : "Read Mode (⇧⌘M)"
+        readToolbarItem?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)
+        readToolbarItem?.toolTip = tip
+        readToolbarItem?.label = reading ? "Show Source" : "Read Mode"
     }
 }
 

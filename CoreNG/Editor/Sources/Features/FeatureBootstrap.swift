@@ -81,6 +81,7 @@ public extension AppFeature {
             MinimapFeature(),
             EditorGridFeature(),
             HexImageFeature(),
+            MarkdownReadFeature(),
         ]
     }
 

@@ -62,6 +62,11 @@ public final class WindowSurfaces {
     // it. The switcher runs the `hexImage.toggle` command; showingImage picks the glyph/tooltip.
     public var setImageToggle: ((_ available: Bool, _ showingImage: Bool) -> Void)?
 
+    // Contextual read-mode toggle (P30): the Markdown feature calls this to show/hide a toolbar
+    // switcher for the current Markdown document. (available, reading) — available=false removes
+    // it. The switcher runs the `markdown.readMode.toggle` command; `reading` picks glyph/tooltip.
+    public var setReadModeToggle: ((_ available: Bool, _ reading: Bool) -> Void)?
+
     // Find-bar match highlighting (P11): the Find feature calls this with every match's byte
     // range (ascending) + the current-match index, and AppShell paints them on the rich editor
     // (NSTextView temporary attributes). `clearSearchHighlights` removes them.
