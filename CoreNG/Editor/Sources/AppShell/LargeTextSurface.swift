@@ -54,7 +54,6 @@ import RenderKit
     /// Read-only: the buffer is the unmodified source of truth.
     func saveSnapshot() async -> SaveSource { .buffer(buffer) }
 
-    func performFind() {}
     func undo() {}
     func redo() {}
 

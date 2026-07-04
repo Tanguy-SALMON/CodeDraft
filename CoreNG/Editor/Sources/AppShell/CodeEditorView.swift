@@ -478,8 +478,6 @@ final class CodeEditorView: NSView {
         tv.isAutomaticSpellingCorrectionEnabled = false
         tv.isGrammarCheckingEnabled = false
         tv.allowsUndo = true
-        tv.usesFindBar = true
-        tv.isIncrementalSearchingEnabled = true
         tv.drawsBackground = false  // transparent over the frosted glass backdrop
         tv.textColor = .textColor
         tv.backgroundColor = .clear

@@ -1232,7 +1232,9 @@ extension EditorWindowController: NSToolbarDelegate {
     }
 
     @objc func showFindBar(_ sender: Any?) {
-        surface?.performFind()
+        // Toolbar magnifyingglass → the new SwiftUI find bar (same surface as ⌘F), not the
+        // legacy NSTextFinder bar it used to open.
+        AppDelegate.shared?.appContext.commands.command(id: "find.show")?.run()
     }
 
     /// One-click "Merge All Windows" — folds every open document window into a single

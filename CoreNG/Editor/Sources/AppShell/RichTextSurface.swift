@@ -30,12 +30,6 @@ final class RichTextSurface: EditingSurface {
 
     func saveSnapshot() async -> SaveSource { .string(editor.string) }
 
-    func performFind() {
-        let probe = NSMenuItem()
-        probe.tag = NSTextFinder.Action.showFindInterface.rawValue
-        editor.textView.performTextFinderAction(probe)
-    }
-
     func undo() { editor.textView.undoManager?.undo() }
     func redo() { editor.textView.undoManager?.redo() }
     func focus() { editor.focusEditor() }

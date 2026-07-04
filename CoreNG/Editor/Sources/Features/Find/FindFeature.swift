@@ -27,6 +27,7 @@ public final class FindFeature: AppFeature {
     private var controllers: [(key: ObjectIdentifier, ctrl: FindBarController)] = []
     private var shortcutMonitor: Any?
 
+
     public init() {}
 
     public func registerApp(_ app: AppContext, services: FeatureServices) {
@@ -78,21 +79,39 @@ public final class FindFeature: AppFeature {
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            guard flags == [.command] else { return event }
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "f": self.showFindBar(replace: false); return nil
-            case "r": self.showFindBar(replace: true); return nil
-            default: return event
+            let char = event.charactersIgnoringModifiers?.lowercased()
+            if flags == [.command] {
+                switch char {
+                case "f": self.showFindBar(replace: false); return nil
+                case "r": self.showFindBar(replace: true); return nil
+                // ⌘G — next match; only consumed when the bar is up with results.
+                case "g": return self.stepFront(forward: true) ? nil : event
+                default: return event
+                }
             }
+            // ⇧⌘G — previous match.
+            if flags == [.command, .shift], char == "g" {
+                return self.stepFront(forward: false) ? nil : event
+            }
+            return event
         }
     }
 
-    private func showFindBar(replace: Bool) {
-        // Newest controller attached to the key window; fall back to the newest overall.
+    /// The newest controller on the key window (fall back to the newest overall).
+    private func frontController() -> FindBarController? {
         let keyWin = NSApp.keyWindow ?? NSApp.mainWindow
-        let ctrl = controllers.last(where: { $0.ctrl.hostWindow != nil && $0.ctrl.hostWindow === keyWin })?.ctrl
+        return controllers.last(where: { $0.ctrl.hostWindow != nil && $0.ctrl.hostWindow === keyWin })?.ctrl
             ?? controllers.last?.ctrl
-        ctrl?.show(replace: replace)
+    }
+
+    private func showFindBar(replace: Bool) {
+        frontController()?.show(replace: replace)
+    }
+
+    /// ⌘G / ⇧⌘G: step the front bar if it's showing with matches. Returns whether it acted, so
+    /// the monitor only swallows the key when it did something (otherwise the event passes through).
+    private func stepFront(forward: Bool) -> Bool {
+        frontController()?.stepIfActive(forward: forward) ?? false
     }
 }
 
@@ -123,6 +142,14 @@ final class FindBarController {
         self.model.onPrev = { [weak self] in self?.step(forward: false) }
         self.model.onReplace = { [weak self] in await self?.replaceCurrent(thenFindNext: false) }
         self.model.onReplaceAndFind = { [weak self] in await self?.replaceCurrent(thenFindNext: true) }
+    }
+
+    /// ⌘G / ⇧⌘G entry point: advance to the next/previous match, but only while the bar is up
+    /// with matches. Returns whether it acted so the shortcut monitor can pass unhandled keys on.
+    func stepIfActive(forward: Bool) -> Bool {
+        guard mountToken != nil, model.matchCount > 0 else { return false }
+        step(forward: forward)
+        return true
     }
 
     /// `replace: true` (⌘R) opens with the Replace row expanded; `false` (⌘F) collapses it.

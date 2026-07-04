@@ -7,7 +7,6 @@ enum MainMenuBuilder {
         main.addItem(appMenu(delegate))
         main.addItem(fileMenu(delegate))
         main.addItem(editMenu())
-        main.addItem(findMenu())
         main.addItem(viewMenu(delegate))
         main.addItem(favoritesMenu(delegate))
         main.addItem(windowMenu(delegate))
@@ -72,24 +71,6 @@ enum MainMenuBuilder {
         m.addItem(mi("Delete", #selector(NSText.delete(_:)), "", []))
         m.addItem(mi("Select All", #selector(NSResponder.selectAll(_:)), "a"))
         return wrap("Edit", m)
-    }
-
-    /// The in-editor find UI covers everything this menu used to expose, so it no longer earns
-    /// a visible top-level slot — but ⌘F/⌘G/⇧⌘G/⌘E/⌥⌘F must keep working. `isHidden` +
-
-    /// `allowsKeyEquivalentWhenHidden` (macOS 14+) keeps every key equivalent live without
-    /// showing the menu, instead of re-registering each shortcut through a separate mechanism.
-    private static func findMenu() -> NSMenuItem {
-        let m = NSMenu(title: "Find")
-        m.addItem(mi("Find…", Selector(("performFindPanelAction:")), "f"))
-        m.addItem(mi("Find Next", Selector(("findNext:")), "g"))
-        m.addItem(mi("Find Previous", Selector(("findPrevious:")), "g", [.command, .shift]))
-        m.addItem(mi("Use Selection for Find", Selector(("useSelectionForFind:")), "e"))
-        m.addItem(mi("Find and Replace…", Selector(("performFindPanelAction:")), "f", [.command, .option]))
-        let item = wrap("Find", m)
-        item.isHidden = true
-        item.allowsKeyEquivalentWhenHidden = true
-        return item
     }
 
     private static func viewMenu(_ del: AppDelegate) -> NSMenuItem {

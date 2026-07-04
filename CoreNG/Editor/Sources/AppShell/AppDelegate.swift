@@ -531,12 +531,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     run: {
                         (NSApp.keyWindow?.delegate as? EditorWindowController)?.saveCurrentDocument()
                     }),
-            Command(id: "edit.find", title: "Find", subtitle: "Find text in current document",
-                    symbolName: "magnifyingglass",
-                    shortcut: KeyShortcut(key: "f"),
-                    run: {
-                        NSApp.sendAction(Selector(("performFindPanelAction:")), to: nil, from: nil)
-                    }),
             Command(id: "view.wrap", title: "Toggle Soft Wrap", subtitle: "Toggle line wrapping",
                     symbolName: "text.alignleft",
                     run: {

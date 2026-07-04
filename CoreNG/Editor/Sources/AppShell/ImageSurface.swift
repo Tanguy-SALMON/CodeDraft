@@ -68,7 +68,6 @@ import ProfileKit
     /// Read-only: hands the original bytes straight back, never re-encodes the picture.
     func saveSnapshot() async -> SaveSource { .rawBytes(originalBytes) }
 
-    func performFind() {}
     func undo() {}
     func redo() {}
 

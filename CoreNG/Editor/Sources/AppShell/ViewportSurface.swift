@@ -100,7 +100,6 @@ final class ViewportSurface: EditingSurface {
 
     func saveSnapshot() async -> SaveSource { .buffer(buf) }
 
-    func performFind() {}
     func undo() { (render.scrollView.documentView as? DocumentView)?.undo(nil) }
     func redo() { (render.scrollView.documentView as? DocumentView)?.redo(nil) }
     func focus() { render.focusEditor() }

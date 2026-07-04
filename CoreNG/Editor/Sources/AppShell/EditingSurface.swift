@@ -17,7 +17,6 @@ import ProfileKit
     /// source of truth the Text-Model Bridge mirrors into the HostKit `buffer` seam (P00).
     var liveText: String? { get }
     func saveSnapshot() async -> SaveSource
-    func performFind()
     func undo()
     func redo()
     func focus()
