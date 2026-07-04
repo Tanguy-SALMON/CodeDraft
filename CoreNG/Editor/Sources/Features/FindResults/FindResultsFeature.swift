@@ -46,7 +46,7 @@ public final class FindResultsFeature: AppFeature {
             for await event in ctx.lifecycle.events {
                 if case .willClose = event {
                     await MainActor.run { [weak self] in
-                        self?.controllers.removeValue(forKey: key)
+                        _ = self?.controllers.removeValue(forKey: key)
                     }
                 }
             }

@@ -75,7 +75,7 @@ private struct GeneralPane: View {
                 Picker("Family", selection: $family) {
                     ForEach(families, id: \.self) { Text($0).tag($0) }
                 }
-                .onChange(of: family) { _ in fontChanged() }
+                .onChange(of: family) { _, _ in fontChanged() }
 
                 HStack {
                     Text("Size")
@@ -85,7 +85,7 @@ private struct GeneralPane: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 46, alignment: .trailing)
                 }
-                .onChange(of: size) { _ in fontChanged() }
+                .onChange(of: size) { _, _ in fontChanged() }
             }
             Section {
                 Text("The editor uses a monospaced font by default (SF Mono). Choose any installed fixed-pitch family above.")
@@ -120,7 +120,7 @@ private struct AppearancePane: View {
                     Text("Dark").tag("dark")
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: mode) { applyAppearance($0) }
+                .onChange(of: mode) { _, newValue in applyAppearance(newValue) }
             }
             Section("Editor Defaults") {
                 Toggle("Show grid in new windows", isOn: $grid)
@@ -162,7 +162,7 @@ private struct RunnerPane: View {
                 Picker("Terminal", selection: $choice) {
                     ForEach(TerminalChoice.allCases, id: \.self) { Text($0.displayName).tag($0) }
                 }
-                .onChange(of: choice) { RunnerSettings.shared.terminalChoice = $0 }
+                .onChange(of: choice) { _, newValue in RunnerSettings.shared.terminalChoice = newValue }
                 Text("Where the play button runs scripts. Automatic prefers Ghostty, then iTerm, then Terminal.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

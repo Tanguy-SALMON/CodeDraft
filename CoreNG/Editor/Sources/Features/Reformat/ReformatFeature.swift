@@ -68,7 +68,7 @@ public final class ReformatFeature: AppFeature {
             for await event in ctx.lifecycle.events {
                 if case .willClose = event {
                     await MainActor.run { [weak self] in
-                        self?.bindings.removeValue(forKey: key)
+                        _ = self?.bindings.removeValue(forKey: key)
                     }
                 }
             }

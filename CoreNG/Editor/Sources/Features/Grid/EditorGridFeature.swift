@@ -52,7 +52,7 @@ public final class EditorGridFeature: AppFeature {
             for await event in ctx.lifecycle.events {
                 if case .willClose = event {
                     await MainActor.run { [weak self] in
-                        self?.gridStates.removeValue(forKey: key)
+                        _ = self?.gridStates.removeValue(forKey: key)
                     }
                 }
             }

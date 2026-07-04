@@ -68,13 +68,15 @@ final class FileTreeViewController: NSViewController {
 
         // Outline view.
         let ov = NSOutlineView()
+        ov.style = .sourceList                  // set first: its setter touches row height/
+                                                 // spacing defaults, which the explicit tuning
+                                                 // below must win over, not the other way round
         ov.headerView = nil
         ov.backgroundColor = .clear
         ov.rowSizeStyle = .custom
         ov.rowHeight = 20                       // compact rows
         ov.intercellSpacing = NSSize(width: 0, height: 0)
         ov.indentationPerLevel = 12
-        ov.selectionHighlightStyle = .sourceList
         ov.usesAutomaticRowHeights = false
         ov.allowsEmptySelection = true
         ov.allowsMultipleSelection = false
