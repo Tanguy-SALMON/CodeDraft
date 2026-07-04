@@ -170,8 +170,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             strip.updateCounts(chars: nil, words: nil)
             return
         }
-        let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
-        strip.updateCounts(chars: text.count, words: words)
+        func wordCount(_ s: String) -> Int { s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count }
+        let selected = (sf as? RichTextSurface)?.selectedText
+        strip.updateCounts(
+            chars: text.count, words: wordCount(text),
+            selectedChars: selected?.count, selectedWords: selected.map(wordCount)
+        )
     }
 
     private func loadContent(url: URL?) async {
@@ -532,6 +536,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 w?.isDocumentEdited = true
                 self?.scheduleBufferMirror(ctx)
                 self?.scheduleIdleAutosave()
+                if let self, let strip = self.statusStrip {
+                    Self.pushCounts(from: sf, to: strip)
+                }
+            }
+            // Selection changes (no text edit) still affect the "(N selected)" status count —
+            // moving the caret/selection alone must refresh it too, not just typing.
+            sf.onSelectionChange = { [weak self] _, _ in
                 if let self, let strip = self.statusStrip {
                     Self.pushCounts(from: sf, to: strip)
                 }

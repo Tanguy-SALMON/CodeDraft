@@ -151,13 +151,20 @@ final class StatusStripView: NSView {
     /// Character + word counts for the document. `nil` means "not available" (the streaming
     /// huge-file viewport surface never holds its full text in memory — computing this would
     /// mean reading a multi-GB buffer whole, which the architecture forbids — see `liveText`).
-    func updateCounts(chars: Int?, words: Int?) {
+    /// `selectedChars`/`selectedWords`: non-nil (and > 0) when there's an active, non-empty
+    /// selection — shown as a "(N selected)" suffix on each count, same shape as v1's
+    /// `EditorCounter` display.
+    func updateCounts(chars: Int?, words: Int?, selectedChars: Int? = nil, selectedWords: Int? = nil) {
         guard let chars, let words else {
             posLabel.stringValue = "— chars, — words"
             posLabel.toolTip = "Not available for large files"
             return
         }
-        posLabel.stringValue = "\(Self.formatCount(chars)) chars, \(Self.formatCount(words)) words"
+        var charsPart = Self.formatCount(chars)
+        if let sc = selectedChars, sc > 0 { charsPart += " (\(Self.formatCount(sc)) selected)" }
+        var wordsPart = Self.formatCount(words)
+        if let sw = selectedWords, sw > 0 { wordsPart += " (\(Self.formatCount(sw)) selected)" }
+        posLabel.stringValue = "\(charsPart) chars, \(wordsPart) words"
         posLabel.toolTip = nil
     }
 
