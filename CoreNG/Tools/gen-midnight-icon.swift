@@ -64,33 +64,44 @@ let gloss = CGGradient(colorsSpace: cs,
 ctx.drawLinearGradient(gloss, start: CGPoint(x: 100, y: 0), end: CGPoint(x: 100, y: 96), options: [])
 ctx.restoreGState()
 
-// ---- glyph: "Echo" — white open "C" + three cyan dots mirroring its curve ----
-// (Concept "Echo" from logo-suggestions-v3.html: the dots answer the C with a reverse arc.)
+// ---- glyph: "{…}" — white matrix-dot braces + three cyan dots between them ----
+// (Concept #4 "Ellipsis" from logo-suggestions-v6.html: braces say "code", the three
+// cyan dots are a draft in progress. Every dot is a rounded square, matching the brand.)
 let white = col(1, 1, 1)
 let cyan  = col(0.102, 0.980, 0.851)   // #1afad9
 
-// open "C" (opens to the right, toward the dots). Vertical half-gap h at radius r sets the
-// opening half-angle = asin(h/r); the arc sweeps the long way round, leaving the right open.
-let cx: CGFloat = 78, cy: CGFloat = 100, r: CGFloat = 34, h: CGFloat = 26
-let theta = asin(h / r) * 180 / .pi
-ctx.saveGState()
-ctx.setStrokeColor(white)
-ctx.setLineWidth(17)
-ctx.setLineCap(.round)
-ctx.addArc(center: CGPoint(x: cx, y: cy), radius: r,
-           startAngle: rad(theta), endAngle: rad(360 - theta), clockwise: false)
-ctx.strokePath()
-ctx.restoreGState()
-
-// three cyan rounded-square dots forming a small reverse-arc that echoes the C
 func dot(_ x: CGFloat, _ y: CGFloat, _ side: CGFloat, _ color: CGColor) {
     let rect = CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
     ctx.addPath(CGPath(roundedRect: rect, cornerWidth: side * 0.32, cornerHeight: side * 0.32, transform: nil))
     ctx.setFillColor(color)
     ctx.fillPath()
 }
-for (x, y) in [(140, 82), (156, 100), (140, 118)] {
-    dot(CGFloat(x), CGFloat(y), 13, cyan)
+
+// 9×7 dot pattern:  '#' = white brace   '*' = cyan content dot   '.'/' ' = empty
+let glyph = [
+    ".##...##.",
+    ".#.....#.",
+    ".#.....#.",
+    "#..***..#",
+    ".#.....#.",
+    ".#.....#.",
+    ".##...##.",
+]
+let dotSize: CGFloat = 11, gap: CGFloat = 6
+let cols = 9, rows = glyph.count
+let gw = CGFloat(cols) * dotSize + CGFloat(cols - 1) * gap
+let gh = CGFloat(rows) * dotSize + CGFloat(rows - 1) * gap
+let gx0 = 100 - gw / 2 + dotSize / 2   // centre the grid in the 200×200 field
+let gy0 = 100 - gh / 2 + dotSize / 2
+for r in 0..<rows {
+    let line = Array(glyph[r])
+    for c in 0..<cols {
+        let ch = c < line.count ? line[c] : " "
+        guard ch == "#" || ch == "*" else { continue }
+        let x = gx0 + CGFloat(c) * (dotSize + gap)
+        let y = gy0 + CGFloat(r) * (dotSize + gap)
+        dot(x, y, dotSize, ch == "*" ? cyan : white)
+    }
 }
 
 // ---- export PNG ----

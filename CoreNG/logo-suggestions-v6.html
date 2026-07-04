@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeDraft — Logo v6: {·} in Matrix Dots</title>
+<style>
+  :root{ --bg:#f5f5f7; --fg:#1d1d1f; --muted:#86868b; --line:#e3e3e6; --card:#fff; }
+  [data-theme="dark"]{ --bg:#0a0a0c; --fg:#f5f5f7; --muted:#8d8d93; --line:#262629; --card:#161618; }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--bg);color:var(--fg);
+    font:400 15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;padding:56px 28px 96px;transition:background .3s,color .3s}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  h1{font:600 34px/1.1 -apple-system,"SF Pro Display",sans-serif;letter-spacing:-.02em;margin:0}
+  .sub{color:var(--muted);margin:10px 0 0;max-width:700px}
+  .pill{display:inline-block;margin-top:14px;font-size:12.5px;color:var(--fg);
+    background:var(--card);border:1px solid var(--line);border-radius:980px;padding:6px 13px}
+  .toggle{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:980px;
+    padding:9px 16px;font-size:13px;cursor:pointer;transition:.2s}
+  .toggle:hover{transform:translateY(-1px)}
+  .sectlabel{margin:56px 0 -14px;font:600 13px/1 -apple-system,sans-serif;letter-spacing:.06em;
+    text-transform:uppercase;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(216px,1fr));gap:30px 26px;margin-top:34px}
+  .card{display:flex;flex-direction:column;align-items:center;text-align:center}
+  .iconwrap{width:188px;height:188px;
+    filter:drop-shadow(0 22px 34px rgba(20,40,90,.26)) drop-shadow(0 3px 8px rgba(0,0,0,.18));
+    transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+  .card:hover .iconwrap{transform:translateY(-6px) scale(1.015)}
+  .tile{position:relative;width:188px;height:188px;overflow:hidden}
+  .tile .layer{position:absolute;inset:0}
+  .tile svg.glyph{position:absolute;inset:0;width:100%;height:100%}
+  .gloss{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0) 42%);pointer-events:none}
+  .meta{margin-top:18px}
+  .num{font-size:12px;color:var(--muted);letter-spacing:.04em}
+  .name{font:600 16px/1.25 -apple-system,sans-serif;letter-spacing:-.01em;margin:3px 0 4px}
+  .tag{display:inline-block;margin-left:7px;font-size:10px;font-weight:600;color:var(--muted);
+    border:1px solid var(--line);border-radius:5px;padding:1px 6px;vertical-align:middle;letter-spacing:.02em}
+  .desc{font-size:12.5px;color:var(--muted);max-width:200px;margin:0 auto}
+  .dockwrap{margin-top:84px;text-align:center}
+  .dockwrap h2{font:600 19px/1 -apple-system,sans-serif;margin:0 0 20px}
+  .dock{display:inline-flex;gap:14px;align-items:flex-end;padding:14px 20px;
+    background:rgba(150,150,160,.16);border:1px solid var(--line);border-radius:26px;backdrop-filter:blur(20px)}
+  .dock .iconwrap{width:62px;height:62px;filter:drop-shadow(0 8px 12px rgba(0,0,0,.22))}
+  .dock .tile{width:62px;height:62px}
+  .dock .d{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+  .dock .d:hover{transform:translateY(-10px) scale(1.18)}
+  footer{margin-top:80px;color:var(--muted);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:26px}
+  code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12px;background:var(--card);padding:2px 6px;border-radius:6px;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>{·} — in Matrix Dots</h1>
+      <p class="sub">Your pick: <b>{·}</b> — braces say “code,” the dot in the middle is the thing you’re
+      writing (and it’s literally one of the cyan <b>#1afad9</b> matrix dots). Braces render in white dots,
+      the content dot in cyan. Below: centered treatments, the <b>corner-anchored</b> layout you liked
+      (glyph in the first quarter), and the <b>ghost field</b> version.</p>
+      <div class="pill">💡 { } = code · the cyan dot = your draft, alive inside it.</div>
+    </div>
+    <button class="toggle" id="themeBtn">◐ Page appearance</button>
+  </header>
+
+  <div class="sectlabel">Centered</div>
+  <div class="grid" id="grid-center"></div>
+
+  <div class="sectlabel">Corner-anchored — glyph in the first quarter</div>
+  <div class="grid" id="grid-corner"></div>
+
+  <div class="sectlabel">Ghost field — dim grid, bright {·}</div>
+  <div class="grid" id="grid-ghost"></div>
+
+  <div class="dockwrap"><h2>In the Dock</h2><div class="dock" id="dock"></div></div>
+  <footer>Live SVG. Pick one → it maps to <code>CoreNG/Tools/gen-midnight-icon.swift</code>.</footer>
+</div>
+<script>
+function squircle(size,n=5,steps=88){const c=size/2,p=[];for(let i=0;i<=steps;i++){const t=2*Math.PI*i/steps,ct=Math.cos(t),st=Math.sin(t);
+  const x=c+c*Math.sign(ct)*Math.pow(Math.abs(ct),2/n),y=c+c*Math.sign(st)*Math.pow(Math.abs(st),2/n);p.push((i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2));}return p.join(' ')+' Z';}
+const SQ188=squircle(188),SQ62=squircle(62);
+const W='#ffffff',CY='#1afad9',BL='#1742d1';
+const GHOST='rgba(255,255,255,0.11)';
+
+const defs=`<defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${CY}"/><stop offset="1" stop-color="${BL}"/></linearGradient></defs>`;
+
+// Grid of rounded-square dots. Chars → colours via `map`.
+//   '#' brace (white)   '*' content dot (cyan)   '.' ghost (only if ghost:true)   ' ' empty
+function matrix(rows,{map={'#':W,'*':CY,'.':GHOST},ghost=false,size=13,gap=8,cx=100,cy=100,rx=0.32}={}){
+  const R=rows.length, Cn=Math.max(...rows.map(r=>r.length));
+  const Wd=Cn*size+(Cn-1)*gap, Hd=R*size+(R-1)*gap;
+  const x0=cx-Wd/2+size/2, y0=cy-Hd/2+size/2;
+  let out='';
+  for(let r=0;r<R;r++){const row=rows[r]||'';
+    for(let c=0;c<Cn;c++){const ch=row[c]||' ';
+      if(ch===' ')continue; if(ch==='.'&&!ghost)continue;
+      const x=x0+c*(size+gap), y=y0+r*(size+gap);
+      const col= map[ch] || W;
+      out+=`<rect x="${(x-size/2).toFixed(1)}" y="${(y-size/2).toFixed(1)}" width="${size}" height="${size}" rx="${(size*rx).toFixed(1)}" fill="${col}"/>`;
+    }
+  }
+  return out;
+}
+
+// ---- patterns ---------------------------------------------------------
+// {·}  — 7×7 : white braces, one cyan dot in the middle
+const BRACE=[
+ ".##.##.",
+ ".#...#.",
+ ".#...#.",
+ "#..*..#",
+ ".#...#.",
+ ".#...#.",
+ ".##.##.",
+];
+// {…} — 9×7 : three cyan dots between the braces
+const ELLIPSIS=[
+ ".##...##.",
+ ".#.....#.",
+ ".#.....#.",
+ "#..***..#",
+ ".#.....#.",
+ ".#.....#.",
+ ".##...##.",
+];
+// {|} — 7×7 : a vertical cyan caret between the braces
+const CARET=[
+ ".##.##.",
+ ".#...#.",
+ ".#.*.#.",
+ "#..*..#",
+ ".#.*.#.",
+ ".#...#.",
+ ".##.##.",
+];
+// 11×11 ghost field with {·} lit in the top-left quarter
+const FIELD_CORNER=[
+ ".##.##.....",
+ ".#...#.....",
+ ".#...#.....",
+ "#..*..#....",
+ ".#...#.....",
+ ".#...#.....",
+ ".##.##.....",
+ "...........",
+ "...........",
+ "...........",
+ "...........",
+];
+// 11×11 ghost field with {·} lit in the centre
+const FIELD_CENTER=[
+ "...........",
+ "...........",
+ "...##.##...",
+ "...#...#...",
+ "...#...#...",
+ "..#..*..#..",
+ "...#...#...",
+ "...#...#...",
+ "...##.##...",
+ "...........",
+ "...........",
+];
+
+const CENTER=[
+ {name:'Braces', tag:'{·}', desc:'The mark. White braces, one cyan dot inside — “code, with your draft alive in it.”',
+  g:()=>matrix(BRACE)},
+ {name:'Gradient Dot', tag:'{·}', desc:'Same braces; the centre dot shades cyan → blue for a touch of depth.',
+  g:()=>matrix(BRACE,{map:{'#':W,'*':'url(#cg)'}})},
+ {name:'Bold', tag:'{·}', desc:'Larger dots — reads stronger and rounder at tiny Dock sizes.',
+  g:()=>matrix(BRACE,{size:16,gap:8})},
+ {name:'Ellipsis', tag:'{…}', desc:'Three cyan dots between the braces — “a draft in progress,” more literal.',
+  g:()=>matrix(ELLIPSIS,{size:12,gap:7})},
+ {name:'Caret', tag:'{|}', desc:'A vertical cyan caret between the braces — the cursor, waiting for you to write.',
+  g:()=>matrix(CARET)},
+ {name:'Cyan Braces', tag:'{·}', desc:'Inverted: cyan → blue gradient braces, a clean white content dot.',
+  g:()=>matrix(BRACE,{map:{'#':'url(#cg)','*':W}})},
+];
+
+const CORNER=[
+ {name:'Corner', tag:'{·}', desc:'{·} tucked in the first quarter, the rest of the tile left as open canvas.',
+  g:()=>matrix(BRACE,{size:8,gap:4,cx:57,cy:57})},
+ {name:'Corner Bold', tag:'{·}', desc:'Same corner placement, chunkier dots for legibility in the Dock.',
+  g:()=>matrix(BRACE,{size:10,gap:4,cx:60,cy:60})},
+ {name:'Corner Echo', tag:'{·}', desc:'Corner {·} answered by a single cyan dot bottom-right — a balanced diagonal.',
+  g:()=>matrix(BRACE,{size:8,gap:4,cx:57,cy:57})+matrix([["*"]],{size:13,cx:150,cy:150})},
+ {name:'Corner Gradient', tag:'{·}', desc:'Corner {·} with a cyan → blue content dot.',
+  g:()=>matrix(BRACE,{size:9,gap:4,cx:58,cy:58,map:{'#':W,'*':'url(#cg)'}})},
+];
+
+const GHOSTS=[
+ {name:'Ghost Corner', tag:'field', desc:'A faint dot grid fills the tile; {·} lights up in the corner — the app’s whole story.',
+  g:()=>matrix(FIELD_CORNER,{ghost:true,size:11,gap:6})},
+ {name:'Ghost Centre', tag:'field', desc:'Same dim field, {·} lit dead-centre — calmer, more classic.',
+  g:()=>matrix(FIELD_CENTER,{ghost:true,size:11,gap:6})},
+ {name:'Ghost Gradient', tag:'field', desc:'Ghost field with a cyan → blue centre dot — the signal glowing out of the noise.',
+  g:()=>matrix(FIELD_CENTER,{ghost:true,size:11,gap:6,map:{'#':W,'*':'url(#cg)','.':GHOST}})},
+];
+
+function bgDark(){return `<div class="layer" style="background:radial-gradient(120% 100% at 50% 0%,#26262e,#0f0f13 72%)"></div>`;}
+function tile(g,sqPath){return `<div class="iconwrap"><div class="tile" style="clip-path:path('${sqPath}')">
+  ${bgDark()}<svg class="glyph" viewBox="0 0 200 200">${defs}${g()}</svg><div class="gloss"></div></div></div>`;}
+
+function render(id,list,start){document.getElementById(id).innerHTML=list.map((c,i)=>`<div class="card">${tile(c.g,SQ188)}
+  <div class="meta"><div class="num">${String(start+i).padStart(2,'0')}</div>
+  <div class="name">${c.name}<span class="tag">${c.tag}</span></div>
+  <div class="desc">${c.desc}</div></div></div>`).join('');}
+
+render('grid-center',CENTER,1);
+render('grid-corner',CORNER,CENTER.length+1);
+render('grid-ghost',GHOSTS,CENTER.length+CORNER.length+1);
+
+const ALL=[...CENTER,...CORNER,...GHOSTS];
+document.getElementById('dock').innerHTML=ALL.map(c=>`<div class="d">${tile(c.g,SQ62)}</div>`).join('');
+document.getElementById('themeBtn').onclick=()=>{const c=document.documentElement.getAttribute('data-theme');
+  document.documentElement.setAttribute('data-theme',c==='dark'?'light':'dark');};
+</script>
+</body>
+</html>
