@@ -96,6 +96,8 @@ final class FindBarController {
         self.model.onDismiss = { [weak self] in self?.hide() }
         self.model.onNext = { [weak self] in self?.step(forward: true) }
         self.model.onPrev = { [weak self] in self?.step(forward: false) }
+        self.model.onReplace = { [weak self] in await self?.replaceCurrent(thenFindNext: false) }
+        self.model.onReplaceAndFind = { [weak self] in await self?.replaceCurrent(thenFindNext: true) }
     }
 
     func show() {
@@ -137,25 +139,28 @@ final class FindBarController {
             return
         }
 
-        let query = buildQuery()
-        let model = self.model
+        searchTask = Task { [weak self] in await self?.runSearch(current: nil) }
+    }
 
-        searchTask = Task { [weak self] in
-            guard let self else { return }
-            let matchStream = await ctx.search.find(query, caret: 0)
-            var count = 0
-            for await update in matchStream {
-                if Task.isCancelled { break }
-                count = update.count
-                await MainActor.run { model.matchCount = count }
-            }
-            if Task.isCancelled { return }
-            // `find` ran on ctx.search — its match ranges are now available directly (no re-scan).
-            // Paint them on the rich editor via the AppShell seam.
-            let ranges = await ctx.search.allMatchRanges()
-            await MainActor.run { [weak self] in
-                self?.ctx.surfaces.setSearchHighlights?(ranges, nil)
-            }
+    /// Run the query on ctx.search, publish the count, and paint all matches (emphasising
+    /// `current` if given). Shared by live search and post-replace re-search.
+    private func runSearch(current: Int?) async {
+        guard !model.query.isEmpty else {
+            await MainActor.run { model.matchCount = 0 }
+            return
+        }
+        let query = buildQuery()
+        let matchStream = await ctx.search.find(query, caret: 0)
+        var count = 0
+        for await update in matchStream {
+            if Task.isCancelled { break }
+            count = update.count
+            await MainActor.run { [weak self] in self?.model.matchCount = count }
+        }
+        if Task.isCancelled { return }
+        let ranges = await ctx.search.allMatchRanges()
+        await MainActor.run { [weak self] in
+            self?.ctx.surfaces.setSearchHighlights?(ranges, current)
         }
     }
 
@@ -224,6 +229,33 @@ final class FindBarController {
         }
         hide()
     }
+
+    /// Replace the current match (the one from the last next/prev), then re-search so the editor
+    /// reflects the shifted offsets. With `thenFindNext`, advance to the following match.
+    private func replaceCurrent(thenFindNext: Bool) async {
+        guard !model.query.isEmpty else { return }
+        // No current match yet → treat Replace as "find the first match".
+        guard let match = await ctx.search.currentMatch() else {
+            await runSearch(current: nil)
+            step(forward: true)
+            return
+        }
+        let q = buildQuery()
+        let rep = await ctx.search.replacementBytes(for: match, template: model.replacement,
+                                                    isRegex: q.options.isRegex, buffer: ctx.buffer)
+        let removed = (try? await ctx.buffer.read(byteRange: match.range)) ?? []
+        let cmd = EditCommand(range: match.range, removedBytes: removed,
+                              insertedBytes: rep, timestamp: ContinuousClock.now)
+        do {
+            try await ctx.editor.applyEdit([cmd],
+                                           provenance: .programmatic(tag: "find.replace"),
+                                           undoName: "Replace",
+                                           emittingTo: ctx.changes)
+        } catch { return }
+        // Buffer offsets shifted — re-scan, then optionally advance.
+        await runSearch(current: nil)
+        if thenFindNext { step(forward: true) }
+    }
 }
 
 // MARK: - FindBarModel
@@ -239,6 +271,8 @@ final class FindBarModel: ObservableObject {
 
     var onQueryChanged: (() -> Void)?
     var onReplaceAll: (() async -> Void)?
+    var onReplace: (() async -> Void)?
+    var onReplaceAndFind: (() async -> Void)?
     var onDismiss: (() -> Void)?
     var onNext: (() -> Void)?
     var onPrev: (() -> Void)?
@@ -342,12 +376,29 @@ struct FindBarView: View {
                     .font(.system(size: 13))
                     .accessibilityLabel("Replace With")
 
-                Button("Replace All") {
+                Button("Replace") {
+                    Task { @MainActor in await model.onReplace?() }
+                }
+                .controlSize(.small)
+                .disabled(model.query.isEmpty || model.matchCount == 0)
+                .accessibilityLabel("Replace Current Match")
+                .help("Replace")
+
+                Button("Replace & Find") {
+                    Task { @MainActor in await model.onReplaceAndFind?() }
+                }
+                .controlSize(.small)
+                .disabled(model.query.isEmpty || model.matchCount == 0)
+                .accessibilityLabel("Replace and Find Next")
+                .help("Replace & Find Next")
+
+                Button("All") {
                     Task { @MainActor in await model.onReplaceAll?() }
                 }
                 .controlSize(.small)
                 .disabled(model.query.isEmpty || model.matchCount == 0)
                 .accessibilityLabel("Replace All Matches")
+                .help("Replace All")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -374,6 +425,8 @@ final class FindBarModel: ObservableObject {
     @Published var matchCount: Int = 0
     var onQueryChanged: (() -> Void)?
     var onReplaceAll: (() async -> Void)?
+    var onReplace: (() async -> Void)?
+    var onReplaceAndFind: (() async -> Void)?
     var onDismiss: (() -> Void)?
     var onNext: (() -> Void)?
     var onPrev: (() -> Void)?

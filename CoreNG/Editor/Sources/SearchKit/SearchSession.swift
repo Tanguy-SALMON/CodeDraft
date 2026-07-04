@@ -151,6 +151,18 @@ public actor SearchSession: MatchProvider {
         await cursor.reset()
     }
 
+    /// Expand a replacement `template` for a single `match`, reading any regex capture groups
+    /// from `buffer` (so `$1` etc. resolve). Returns the replacement bytes; the caller applies
+    /// the edit through its own edit path (e.g. to emit change events for write-back).
+    public func replacementBytes(for match: Match, template: String, isRegex: Bool, buffer: DocumentBuffer) async -> [UInt8] {
+        var groupBytes: [[UInt8]] = []
+        for gr in match.groups {
+            if let gr { groupBytes.append((try? await buffer.read(byteRange: gr)) ?? []) }
+            else { groupBytes.append([]) }
+        }
+        return Replacer.expand(template: template, isRegex: isRegex, groupBytes: groupBytes)
+    }
+
     public func replaceOne(match: Match, template: String, isRegex: Bool, session: EditSession) async throws {
         let groupBytes = fetchGroupBytes(match)
         let rep = Replacer.expand(template: template, isRegex: isRegex, groupBytes: groupBytes)
