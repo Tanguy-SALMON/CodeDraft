@@ -77,6 +77,15 @@ struct PaletteRowView: View {
                 }
             }
             Spacer()
+
+            if let shortcut = item.shortcutDisplay {
+                Text(shortcut)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.quaternary, in: .capsule)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

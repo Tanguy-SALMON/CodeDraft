@@ -7,6 +7,7 @@ struct PaletteCommand: Identifiable {
     let title: String
     var subtitle: String? = nil
     var keywords: [String] = []
+    var shortcutDisplay: String? = nil
     let action: @MainActor () -> Void
 }
 
@@ -16,6 +17,7 @@ extension PaletteCommand {
         title = cmd.title
         subtitle = cmd.subtitle
         keywords = []
+        shortcutDisplay = cmd.shortcut?.displayString
         action = cmd.run
     }
 }

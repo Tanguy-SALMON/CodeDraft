@@ -35,6 +35,15 @@ enum PaletteItem: Identifiable, Sendable {
         }
     }
 
+    /// Menu-bar-style shortcut glyph (e.g. "⇧⌘M") shown at the trailing edge of a palette row —
+    /// nil for commands with no bound shortcut, and always nil for file results.
+    var shortcutDisplay: String? {
+        switch self {
+        case .command(let c, _): return c.shortcutDisplay
+        case .file: return nil
+        }
+    }
+
     var matchedIndices: [Int] {
         switch self {
         case .command(_, let m): return m.matchedIndices

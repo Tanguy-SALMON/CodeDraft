@@ -4,6 +4,24 @@ public struct KeyShortcut: Sendable, Equatable {
     public let key: String
     public let modifiers: Int // NSEvent.ModifierFlags raw value
     public init(key: String, modifiers: Int = 0) { self.key = key; self.modifiers = modifiers }
+
+    // NSEvent.ModifierFlags raw values (avoids an AppKit import in this cross-platform module).
+    private static let controlMask = 1 << 18
+    private static let optionMask  = 1 << 19
+    private static let shiftMask   = 1 << 17
+    private static let commandMask = 1 << 20
+
+    /// Menu-bar-style glyph string, e.g. "⇧⌘M" — the fixed Control/Option/Shift/Command order
+    /// every macOS shortcut hint uses, so palette rows read exactly like the app's own menus.
+    public var displayString: String {
+        var s = ""
+        if modifiers & Self.controlMask != 0 { s += "⌃" }
+        if modifiers & Self.optionMask  != 0 { s += "⌥" }
+        if modifiers & Self.shiftMask   != 0 { s += "⇧" }
+        if modifiers & Self.commandMask != 0 { s += "⌘" }
+        s += key.uppercased()
+        return s
+    }
 }
 
 public struct Command: Identifiable, @unchecked Sendable {
