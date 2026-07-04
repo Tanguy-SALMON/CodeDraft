@@ -106,8 +106,6 @@ final class FindBarController {
     private var topConstraint: NSLayoutConstraint?   // drives the slide-down/up entrance/exit
     private var frameObserver: NSObjectProtocol?     // bar height → editor top inset, live
     private var searchTask: Task<Void, Never>?
-    // Use a separate list to track decoration IDs so we can remove them cleanly
-    private var activeMatchIDs: [String] = []
     // Byte range captured when "in selection" is enabled; scopes the search.
     private var inSelectionScope: Range<Int>?
 
@@ -253,8 +251,12 @@ final class FindBarController {
     /// `current` if given). Shared by live search and post-replace re-search.
     private func runSearch(current: Int?) async {
         guard !model.query.isEmpty else {
-            await MainActor.run { model.matchCount = 0; model.currentIndex = nil }
-            await MainActor.run { [weak self] in self?.ctx.surfaces.setSearchStatus?(nil) }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.model.matchCount = 0
+                self.model.currentIndex = nil
+                self.ctx.surfaces.setSearchStatus?(nil)
+            }
             return
         }
         let query = buildQuery()
@@ -317,7 +319,6 @@ final class FindBarController {
     private func clearMatchDecorations() {
         ctx.surfaces.clearSearchHighlights?()
         ctx.surfaces.clearSearchMarkers?()
-        activeMatchIDs = []
     }
 
     /// Move to the next/previous match: advance the shared cursor, then select+scroll to it and

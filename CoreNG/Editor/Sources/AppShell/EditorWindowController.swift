@@ -1270,21 +1270,32 @@ extension EditorWindowController: NSToolbarDelegate {
         AppDelegate.shared?.appContext.commands.command(id: "hexImage.toggle")?.run()
     }
 
-    /// Show/hide the contextual switcher and set its glyph. Called via the `setImageToggle` seam
-    /// by the image feature: `available` gates presence, `showingImage` picks hex-vs-picture glyph.
-    func setImageToggleAvailable(_ available: Bool, showingImage: Bool) {
+    /// Show/hide a contextual toolbar switcher (Peek, Read Mode, …): when `available`, insert
+    /// `id` just before Pin/Appearance if missing and refresh its glyph via `updateGlyph`; when
+    /// not, remove it. Shared by every contextual toggle so the insert/remove/fallback-index
+    /// logic lives in one place.
+    private func setContextualToggle(_ id: NSToolbarItem.Identifier, available: Bool,
+                                     updateGlyph: () -> Void) {
         guard let tb = window?.toolbar else { return }
-        let present = tb.items.contains { $0.itemIdentifier == Self.tbPeek }
+        let present = tb.items.contains { $0.itemIdentifier == id }
         if available {
             if !present {
                 let idx = tb.items.firstIndex { $0.itemIdentifier == Self.tbPin }
                     ?? tb.items.firstIndex { $0.itemIdentifier == Self.tbAppearance }
                     ?? tb.items.count
-                tb.insertItem(withItemIdentifier: Self.tbPeek, at: idx)
+                tb.insertItem(withItemIdentifier: id, at: idx)
             }
-            updatePeekGlyph(showingImage: showingImage)
-        } else if present, let idx = tb.items.firstIndex(where: { $0.itemIdentifier == Self.tbPeek }) {
+            updateGlyph()
+        } else if present, let idx = tb.items.firstIndex(where: { $0.itemIdentifier == id }) {
             tb.removeItem(at: idx)
+        }
+    }
+
+    /// Show/hide the contextual switcher and set its glyph. Called via the `setImageToggle` seam
+    /// by the image feature: `available` gates presence, `showingImage` picks hex-vs-picture glyph.
+    func setImageToggleAvailable(_ available: Bool, showingImage: Bool) {
+        setContextualToggle(Self.tbPeek, available: available) {
+            self.updatePeekGlyph(showingImage: showingImage)
         }
     }
 
@@ -1320,18 +1331,8 @@ extension EditorWindowController: NSToolbarDelegate {
     /// Show/hide the contextual switcher and set its glyph. Called via the `setReadModeToggle`
     /// seam by the Markdown feature: `available` gates presence, `reading` picks the glyph.
     func setReadModeToggleAvailable(_ available: Bool, reading: Bool) {
-        guard let tb = window?.toolbar else { return }
-        let present = tb.items.contains { $0.itemIdentifier == Self.tbRead }
-        if available {
-            if !present {
-                let idx = tb.items.firstIndex { $0.itemIdentifier == Self.tbPin }
-                    ?? tb.items.firstIndex { $0.itemIdentifier == Self.tbAppearance }
-                    ?? tb.items.count
-                tb.insertItem(withItemIdentifier: Self.tbRead, at: idx)
-            }
-            updateReadGlyph(reading: reading)
-        } else if present, let idx = tb.items.firstIndex(where: { $0.itemIdentifier == Self.tbRead }) {
-            tb.removeItem(at: idx)
+        setContextualToggle(Self.tbRead, available: available) {
+            self.updateReadGlyph(reading: reading)
         }
     }
 

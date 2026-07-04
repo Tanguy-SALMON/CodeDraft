@@ -202,20 +202,8 @@ public actor SearchSession: MatchProvider {
         var sample: [(Range<Int>, String)] = []
         let matchStream = await engine.start(q)
         for await m in matchStream {
-            var groupBytes: [[UInt8]] = []
-            for gr in m.groups {
-                if let gr = gr {
-                    let bytes = (try? await buffer.read(byteRange: gr)) ?? []
-                    groupBytes.append(bytes)
-                } else {
-                    groupBytes.append([])
-                }
-            }
-            var rep = Replacer.expand(template: template, isRegex: q.options.isRegex, groupBytes: groupBytes)
-            if q.options.preserveCase {
-                let original = (try? await buffer.read(byteRange: m.range)) ?? []
-                rep = Replacer.casePreserved(rep, like: original)
-            }
+            let rep = await replacementBytes(for: m, template: template, isRegex: q.options.isRegex,
+                                             preserveCase: q.options.preserveCase, buffer: buffer)
             edits.append((range: m.range, replacement: rep))
             if sample.count < 5 {
                 sample.append((m.range, String(decoding: rep, as: UTF8.self)))

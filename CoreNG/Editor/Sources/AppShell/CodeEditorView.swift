@@ -756,6 +756,38 @@ final class CodeEditorView: NSView {
 
     // MARK: — Search match highlighting (find bar)
 
+    /// Monotonic forward cursor mapping between byte offsets and UTF-16 offsets over a string, via
+    /// a single `unicodeScalars` walk. Targets must be requested in ascending order (each call
+    /// resumes where the last left off) — matching how search maps ascending match ranges in one
+    /// pass. Replaces three hand-rolled copies of this walk (highlight / selection / scroll).
+    private struct ScalarOffsetCursor {
+        private var iterator: String.UnicodeScalarView.Iterator
+        private var current: Unicode.Scalar?
+        private var byteCursor = 0
+        private var utf16Cursor = 0
+
+        init(_ string: String) {
+            iterator = string.unicodeScalars.makeIterator()
+            current = iterator.next()
+        }
+
+        /// UTF-16 offset at the given byte offset.
+        mutating func utf16(forByte target: Int) -> Int {
+            while byteCursor < target, let s = current {
+                byteCursor += UTF8.width(s); utf16Cursor += UTF16.width(s); current = iterator.next()
+            }
+            return utf16Cursor
+        }
+
+        /// Byte offset at the given UTF-16 offset.
+        mutating func byte(forUTF16 target: Int) -> Int {
+            while utf16Cursor < target, let s = current {
+                byteCursor += UTF8.width(s); utf16Cursor += UTF16.width(s); current = iterator.next()
+            }
+            return byteCursor
+        }
+    }
+
     private var searchHighlightRanges: [NSRange] = []
 
     /// Paint a translucent theme-accent block behind every search match (and a stronger block on
@@ -769,16 +801,7 @@ final class CodeEditorView: NSView {
 
         let str = textView.string
         let storageLen = storage.length
-        var scalars = str.unicodeScalars.makeIterator()
-        var currentScalar = scalars.next()
-        var byteCursor = 0
-        var utf16Cursor = 0
-        func u16(_ target: Int) -> Int {
-            while byteCursor < target, let s = currentScalar {
-                byteCursor += UTF8.width(s); utf16Cursor += UTF16.width(s); currentScalar = scalars.next()
-            }
-            return utf16Cursor
-        }
+        var cursor = ScalarOffsetCursor(str)
 
         let tc = theme.accent ?? theme.caretColor
         let base = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: 0.28)
@@ -787,7 +810,7 @@ final class CodeEditorView: NSView {
         var painted: [NSRange] = []
         painted.reserveCapacity(byteRanges.count)
         for (i, r) in byteRanges.enumerated() {
-            let lo = u16(r.lowerBound), hi = u16(r.upperBound)
+            let lo = cursor.utf16(forByte: r.lowerBound), hi = cursor.utf16(forByte: r.upperBound)
             let nr = NSRange(location: lo, length: hi - lo)
             guard nr.location >= 0, nr.length > 0, nr.upperBound <= storageLen else { continue }
             lm.addTemporaryAttribute(.backgroundColor, value: (i == current ? strong : base), forCharacterRange: nr)
@@ -811,17 +834,9 @@ final class CodeEditorView: NSView {
         let r = textView.selectedRange()
         guard r.length > 0 else { return nil }
         let str = textView.string
-        var scalars = str.unicodeScalars.makeIterator()
-        var currentScalar = scalars.next()
-        var byteCursor = 0, utf16Cursor = 0
-        func byteAt(_ targetU16: Int) -> Int {
-            while utf16Cursor < targetU16, let s = currentScalar {
-                byteCursor += UTF8.width(s); utf16Cursor += UTF16.width(s); currentScalar = scalars.next()
-            }
-            return byteCursor
-        }
-        let lo = byteAt(r.location)
-        let hi = byteAt(r.location + r.length)
+        var cursor = ScalarOffsetCursor(str)
+        let lo = cursor.byte(forUTF16: r.location)
+        let hi = cursor.byte(forUTF16: r.location + r.length)
         return lo < hi ? lo..<hi : nil
     }
 
@@ -829,16 +844,8 @@ final class CodeEditorView: NSView {
     func selectAndScroll(toByteRange byteRange: Range<Int>) {
         guard let storage = textView.textStorage else { return }
         let str = textView.string
-        var scalars = str.unicodeScalars.makeIterator()
-        var currentScalar = scalars.next()
-        var byteCursor = 0, utf16Cursor = 0
-        func u16(_ target: Int) -> Int {
-            while byteCursor < target, let s = currentScalar {
-                byteCursor += UTF8.width(s); utf16Cursor += UTF16.width(s); currentScalar = scalars.next()
-            }
-            return utf16Cursor
-        }
-        let lo = u16(byteRange.lowerBound), hi = u16(byteRange.upperBound)
+        var cursor = ScalarOffsetCursor(str)
+        let lo = cursor.utf16(forByte: byteRange.lowerBound), hi = cursor.utf16(forByte: byteRange.upperBound)
         let nr = NSRange(location: lo, length: hi - lo)
         guard nr.location >= 0, nr.upperBound <= storage.length else { return }
         textView.setSelectedRange(nr)
