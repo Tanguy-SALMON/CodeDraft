@@ -43,6 +43,10 @@ final class RichTextSurface: EditingSurface {
     var textView: NSTextView { editor.textView }
     var string: String { editor.string }
 
+    /// Exposes the underlying editor view so AppShell can wire real (not guessed) line-height
+    /// metrics into the surfaces seam (`WindowSurfaces.currentLineMetrics`) for the grid overlay.
+    var codeEditorView: CodeEditorView { editor }
+
     /// Rich tier keeps the whole document in the NSTextView — hand it to the bridge verbatim.
     var liveText: String? { editor.string }
 

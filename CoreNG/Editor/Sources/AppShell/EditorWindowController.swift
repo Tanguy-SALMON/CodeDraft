@@ -654,6 +654,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     surfaces.currentFontSize = { [weak tv] in tv?.font?.pointSize ?? 13 }
                     surfaces.setScrollerVisible = { [weak sv] visible in sv?.hasVerticalScroller = visible }
                 }
+                surfaces.currentLineMetrics = { [weak rich] in
+                    guard let editor = rich?.codeEditorView else { return (round(13 * 1.30), 10) }
+                    return (editor.effectiveLineHeight, editor.effectiveTopInset)
+                }
             }
 
             // Wire ported features to this document's per-window seams (lifecycle, buffer,

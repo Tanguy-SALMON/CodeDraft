@@ -363,6 +363,24 @@ final class CodeEditorView: NSView {
         scheduleHighlight()
     }
 
+    /// Real (not guessed) line height for the live font, as NSLayoutManager/NSParagraphStyle
+    /// actually render it: `lineHeightMultiple` (1.3, set in `configure(_:)`) multiplies the
+    /// font's own *natural* line height — `NSLayoutManager.defaultLineHeight(for:)`, which is
+    /// `ceil(ascender - descender + leading)` — NOT the point size directly. This varies per
+    /// font family/vendor (JetBrains Mono, SF Mono, Menlo, Monaco, Fira Code all differ), so a
+    /// `fontSize * 1.30` guess (the old `GridMetrics` formula) only coincidentally matches for
+    /// whichever font it was tuned against. Consumers (the grid overlay) should call this
+    /// instead of re-deriving line height from point size.
+    var effectiveLineHeight: CGFloat {
+        let font = textView.font ?? EditorFontStore.current()
+        let lm = textView.layoutManager ?? NSLayoutManager()
+        return lm.defaultLineHeight(for: font) * 1.3
+    }
+
+    /// Real vertical text inset (matches the value set in `configure(_:)`); exposed alongside
+    /// `effectiveLineHeight` so grid-style overlays don't have to guess this either.
+    var effectiveTopInset: CGFloat { textView.textContainerInset.height }
+
     func setSyntax(language: Language?, theme: Theme) {
         self.language = language
         self.theme = theme

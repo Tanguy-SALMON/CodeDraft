@@ -79,11 +79,12 @@ final class GridState {
     // Legacy DefaultKey raw value: "showsEditorGrid"
     private static let udKey = "showsEditorGrid"
 
+    private var fontChangeObserver: NSObjectProtocol?
+
     init(ctx: DocumentContext, themeProvider: ThemeProvider?) {
         self.ctx = ctx
         self.themeProvider = themeProvider
-        let fontSize = ctx.surfaces.currentFontSize?() ?? 13
-        self.metrics = GridMetrics(fontSize: fontSize, square: true)
+        self.metrics = GridState.liveMetrics(ctx: ctx)
         self.gridColor = GridState.computeGridColor(theme: themeProvider?.current)
 
         // Subscribe to theme changes to update grid color live
@@ -100,10 +101,48 @@ final class GridState {
             }
         }
 
+        // Re-sync grid spacing whenever the editor font (family OR size) changes — ⌘+/⌘-,
+        // the font picker, or the Settings font-family menu all post this. Without this the
+        // grid keeps stale spacing from whichever font was live at document-open time.
+        // Features (this target) sits BELOW AppShell in the dependency graph, so it can't
+        // import AppShell to reference `Notification.Name.editorFontChanged` directly — match
+        // by the same raw name instead (defined in AppShell/SettingsWindowController.swift;
+        // keep both in sync if it's ever renamed).
+        fontChangeObserver = NotificationCenter.default.addObserver(
+            forName: Notification.Name("CodeDraft.editorFontChanged"), object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.metrics = GridState.liveMetrics(ctx: self.ctx)
+                if self.isEnabled { self.refreshOverlayMetrics() }
+            }
+        }
+
         // Restore persisted toggle state
         if UserDefaults.standard.bool(forKey: Self.udKey) {
             Task { @MainActor [weak self] in self?.enableGrid() }
         }
+    }
+
+    deinit {
+        if let obs = fontChangeObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
+
+    /// Real (not guessed) grid metrics from the live surfaces seam, falling back to the
+    /// point-size approximation (`GridMetrics(fontSize:square:)`) when no NSTextView-backed
+    /// metrics are available yet (e.g. huge-file viewport tier, or before the surface mounts).
+    private static func liveMetrics(ctx: DocumentContext) -> GridMetrics {
+        if let real = ctx.surfaces.currentLineMetrics?() {
+            return GridMetrics(
+                horizontalSpacing: real.lineHeight,
+                verticalSpacing: real.lineHeight,
+                topInset: real.topInset
+            )
+        }
+        let fontSize = ctx.surfaces.currentFontSize?() ?? 13
+        return GridMetrics(fontSize: fontSize, square: true)
     }
 
     // Subtle graph-paper lines. The legacy app blended the background *toward black*,
@@ -177,6 +216,13 @@ final class GridState {
 
     /// Update the root view of the existing hosting view in-place (avoids full remount).
     private func refreshOverlayColor() {
+        guard let hv = hostingView else { return }
+        hv.rootView = GridOverlayView(metrics: metrics, gridColor: Color(gridColor))
+    }
+
+    /// Same in-place update as `refreshOverlayColor`, invoked after `metrics` changes (font
+    /// family/size change) rather than after `gridColor` changes.
+    private func refreshOverlayMetrics() {
         guard let hv = hostingView else { return }
         hv.rootView = GridOverlayView(metrics: metrics, gridColor: Color(gridColor))
     }

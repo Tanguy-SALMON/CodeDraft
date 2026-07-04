@@ -36,6 +36,12 @@ public final class WindowSurfaces {
 
     // Font seam: AppShell fills in, features consume
     public var currentFontSize: (() -> CGFloat)?  // returns editor's live font size (pt)
+    // Real line-metrics seam: AppShell fills in with the ACTUAL rendered line height (not a
+    // guess from point size — see `CodeEditorView.effectiveLineHeight`) plus the real vertical
+    // text-container inset. Consumers (e.g. the editor grid overlay) should prefer this over
+    // deriving line height from `currentFontSize`. `nil` on tiers that have no NSTextView
+    // (e.g. the huge-file viewport) — callers should fall back to the point-size approximation.
+    public var currentLineMetrics: (() -> (lineHeight: CGFloat, topInset: CGFloat))?
 
     // Overlay seam: AppShell fills in (window contentView); features add plain overlay
     // subviews directly (no visual-effect wrapping) for background decorations like the grid.
