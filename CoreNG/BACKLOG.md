@@ -789,3 +789,44 @@ they're exposed (menu item vs. a small toolbar button vs. both).
 **Difficulty:** 1/5 — ~20–30 lines total (3 menu commands, each a couple of lines calling a
 stock AppKit API). The cost isn't implementation, it's deciding if it's worth the menu-bar
 clutter for features already reachable another way (proxy-icon drag, manual Finder/Terminal).
+
+---
+
+## Inline color picker for CSS (and other color-literal) files
+
+Requested 2026-07-05: "I need a total color control center — I use that many time."
+
+**What it is:** every editor with real CSS/design support (VS Code, Xcode) shows a small color
+swatch right next to a color value in the source (`#ff6600`, `rgb(255, 102, 0)`, `hsl(24, 100%,
+50%)`) — click the swatch, macOS's native color panel opens, pick a new color, the source text
+updates in place (`#ff6600` → `#3399ff`) as one undo. Not just CSS: the same literal-detection
+approach applies to any language with color literals worth swatching (Swift `UIColor`/`NSColor`
+calls, JSON design-token files, etc.) — CSS is the clear starting case since hex/rgb/hsl values
+are unambiguous and common there.
+
+**Why it's useful:** turns "read the hex code, mentally picture the color, maybe get it wrong"
+into "see the actual color at a glance, click to change it" — genuinely saves round-trips for
+anyone doing real CSS/theme work, which matches the "I use that many time" ask directly.
+
+**Shape of the feature (3 parts):**
+1. **Detection** — scan the visible text for color-literal patterns (`#[0-9a-f]{3,8}`,
+   `rgb\(...\)`, `rgba\(...\)`, `hsl\(...\)`) per line, same kind of byte-range span work
+   `HighlightKit`'s tokenizer already does — could plausibly piggyback on the existing
+   tokenizer pass rather than a fully separate scan.
+2. **Swatch rendering** — a small colored square drawn inline next to (or in place of) the
+   matched text, via `NSLayoutManager` temporary attributes or an `NSTextAttachment` — same
+   general mechanism `CodeEditorView.setSearchHighlights` already uses for painting overlays
+   without touching the text storage/undo stack.
+3. **Click → edit** — clicking a swatch opens `NSColorPanel` (the free system picker, matches
+   the "total color control" framing directly), and on color change, replaces just that literal
+   span with the new value in the matching format (hex stays hex, rgb stays rgb), as one
+   `shouldChangeText`/`didChangeText` pair (same idiom already used for programmatic edits
+   elsewhere in `CodeEditorView.swift`, e.g. `applyProgrammaticFullText`).
+
+**Status:** not started.
+
+**Difficulty:** 3/5 — each of the 3 parts individually is small/mechanical and reuses existing
+patterns in the codebase (tokenizer-style scanning, temporary-attribute overlays, programmatic
+text replacement), but wiring them together (detect → draw → click-hit-test → panel → write
+back in the original format) is a real multi-step feature, not a one-line addition. Rough
+estimate ~150–200 lines.
