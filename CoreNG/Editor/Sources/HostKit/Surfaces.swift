@@ -101,6 +101,15 @@ public final class WindowSurfaces {
     public var addNextCaretMatch: (() -> Void)?
     public var selectAllCaretMatches: (() -> Void)?
 
+    // Surround-selection seam (ported from the legacy app's `EditorTextView+SurroundSelection`):
+    // a feature calls this with a begin/end delimiter pair; AppShell wraps EVERY active
+    // selection (or bare caret) in the rich editor's `NSTextView.selectedRanges` with them, as
+    // one multi-range edit and one undo step. Same "text view is the source of truth" model as
+    // the multi-caret seam above — a bare caret still gets wrapped, landing between the two
+    // inserted delimiters (e.g. an empty selection surrounded with `'`/`'` becomes `''` with
+    // the caret in the middle).
+    public var surroundSelections: ((_ begin: String, _ end: String) -> Void)?
+
     // HUD seam: AppShell fills in via EditorWindowController.buildUI; features call to show
     // a transient frosted RunnerHUD toast anchored bottom-centre of the document window.
     // Parameters: (sfSymbolName, message). Error tinting is not exposed here — features

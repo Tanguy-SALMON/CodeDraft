@@ -82,6 +82,7 @@ public extension AppFeature {
             EditorGridFeature(),
             HexImageFeature(),
             MarkdownReadFeature(),
+            SurroundSelectionFeature(),
         ]
     }
 
