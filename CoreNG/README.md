@@ -37,6 +37,35 @@ The headline: a **1 GB file opens in 62 ms using ~20 MB resident** (the viewport
 mmap'd piece table; it does **not** load the document into NSTextStorage). This is the dramatic
 big-file win the rewrite existed to deliver — a legacy NSTextView core eats multiple GB and freezes.
 
+## Syntax highlighting — 79 languages, zero downloads, instant colour
+
+Open a file. It's already coloured — no grammar packages to install, no language server to spin
+up, no first-run indexing, no network. CodeDraft ships a **hand-written, byte-level highlighting
+engine** that recognises **79 languages across 306 file extensions** and starts painting on the
+very first frame.
+
+- **It just knows your files.** From `.swift`, `.ts`, `.go`, `.rs` and `.py` to `.sol`, `.zig`,
+  `.prisma`, `.tf`, `.glsl`, `.nix` and `.jsonnet` — 306 extensions map to the right language
+  instantly. No extension? CodeDraft reads the **shebang** (`#!/usr/bin/env deno` → TypeScript)
+  and recognises **special filenames** (`Dockerfile`, `CMakeLists.txt`, `Jenkinsfile`,
+  `.prettierrc`, `Cargo.lock`) the way an experienced developer would.
+- **Real per-language colour, not a lowest common denominator.** Twelve **dedicated lexers**
+  (Swift, Python, JSON, C/C++/Obj-C, Shell, CSS, SQL, YAML, Markdown, XML/HTML, config) give
+  first-class token models, and **15 curated keyword sets** mean Go colours `func`, Rust colours
+  `fn`, TypeScript colours `interface`, PHP colours `echo` — each language its own vocabulary,
+  never borrowed from C.
+- **Fast because it's simple.** The lexers scan **raw UTF-8 bytes** — no regex engine, no AST, no
+  background process. That's why highlighting keeps up with typing at a million lines and rides the
+  same visible-region pass that lets huge files open in milliseconds. Colour that scales with the
+  document, not against it.
+- **Private and offline by design.** Every language is compiled into the app. Nothing is fetched,
+  nothing phones home, and your code never leaves the machine to get coloured.
+- **Effortlessly extensible.** Adding a language is a one-line table entry; deepening its colouring
+  is a keyword set — so the list only grows.
+
+The result feels premium the instant you open a file: broad language coverage, accurate colour, and
+no setup — on files from one line to one gigabyte.
+
 ## Known follow-ups (do not block the port)
 - **P5 first-paint 113 ms vs 100 ms** — marginal, non-architectural tuning of the 10k-line first paint.
 - **Drifts:** HighlightKit ships a lexer (CORE-SPEC/PRP-00 §2 locked tree-sitter); Swift v5 mode

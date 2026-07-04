@@ -489,7 +489,17 @@ public struct CLexer: Highlighter {
         "@try", "@catch", "@finally", "@throw",
     ]
 
-    public init() {}
+    /// The keyword set this instance recognises. Defaults to C/C++/Objective-C; the
+    /// factory injects a language-specific set for the other curly-brace languages
+    /// (JavaScript, TypeScript, Go, Rust, Java, Kotlin, C#, PHP, Scala, Dart) so each
+    /// colours its own keywords instead of borrowing C's.
+    let keywords: Set<String>
+
+    public init() { self.keywords = CLexer.cKeywords }
+    /// Same fast C-family scanner (strings, `//` and `/* */` comments, char literals,
+    /// numbers, TitleCase→type / `name(`→function heuristics) but with a caller-supplied
+    /// keyword set — how the brace-family languages get accurate keyword colouring.
+    init(keywords: Set<String>) { self.keywords = keywords }
 
     public func tokenize(_ bytes: [UInt8]) -> [HighlightSpan] {
         lex(bytes, range: 0 ..< bytes.count)
@@ -609,7 +619,7 @@ public struct CLexer: Highlighter {
                 let start = i
                 while i < end && isAlphaNum(bytes[i]) { i &+= 1 }
                 let word = String(bytes: bytes[start ..< i], encoding: .utf8) ?? ""
-                if CLexer.cKeywords.contains(word) {
+                if keywords.contains(word) {
                     spans.append(HighlightSpan(range: start ..< i, token: .keyword))
                 } else if isUpper(b) {
                     spans.append(HighlightSpan(range: start ..< i, token: .type))
@@ -872,6 +882,129 @@ public struct GenericLexer: Highlighter {
     }
 }
 
+// MARK: — Brace-family keyword sets
+
+/// Language-specific keyword sets for the curly-brace family. These all share the fast
+/// `CLexer` scanner (identical string/comment/number/heuristic rules) but each colours its
+/// own keywords. Keyed by `Language.name` so `makeHighlighter` can select without new
+/// `LanguageID` cases. Languages not listed here fall back to C's keyword set — still a
+/// reasonable result for any `//`-comment, curly-brace language.
+let braceKeywords: [String: Set<String>] = [
+    "JavaScript": [
+        "async", "await", "break", "case", "catch", "class", "const", "continue", "debugger",
+        "default", "delete", "do", "else", "export", "extends", "finally", "for", "function",
+        "if", "import", "in", "instanceof", "let", "new", "of", "return", "static", "super",
+        "switch", "this", "throw", "try", "typeof", "var", "void", "while", "with", "yield",
+        "null", "true", "false", "undefined", "NaN", "Infinity",
+    ],
+    "TypeScript": [
+        "async", "await", "break", "case", "catch", "class", "const", "continue", "debugger",
+        "default", "delete", "do", "else", "export", "extends", "finally", "for", "function",
+        "if", "import", "in", "instanceof", "let", "new", "of", "return", "static", "super",
+        "switch", "this", "throw", "try", "typeof", "var", "void", "while", "with", "yield",
+        "null", "true", "false", "undefined",
+        "interface", "type", "enum", "namespace", "declare", "abstract", "implements",
+        "private", "public", "protected", "readonly", "as", "is", "keyof", "infer",
+        "satisfies", "override", "any", "unknown", "never", "string", "number", "boolean",
+    ],
+    "Go": [
+        "break", "case", "chan", "const", "continue", "default", "defer", "else",
+        "fallthrough", "for", "func", "go", "goto", "if", "import", "interface", "map",
+        "package", "range", "return", "select", "struct", "switch", "type", "var",
+        "nil", "true", "false", "iota", "make", "new", "len", "cap", "append", "panic", "recover",
+    ],
+    "Rust": [
+        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+        "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod",
+        "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super",
+        "trait", "true", "type", "unsafe", "use", "where", "while", "union", "unsafe",
+    ],
+    "Java": [
+        "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class",
+        "const", "continue", "default", "do", "double", "else", "enum", "extends", "final",
+        "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int",
+        "interface", "long", "native", "new", "package", "private", "protected", "public",
+        "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
+        "throw", "throws", "transient", "try", "void", "volatile", "while", "var", "record",
+        "sealed", "yield", "true", "false", "null",
+    ],
+    "Kotlin": [
+        "as", "break", "by", "catch", "class", "continue", "do", "else", "false", "for", "fun",
+        "if", "import", "in", "interface", "is", "null", "object", "package", "return", "super",
+        "this", "throw", "true", "try", "typealias", "val", "var", "when", "while", "get", "set",
+        "companion", "data", "sealed", "override", "open", "internal", "lateinit", "suspend",
+        "private", "protected", "public", "abstract", "enum", "inline", "vararg", "const",
+    ],
+    "C#": [
+        "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked",
+        "class", "const", "continue", "decimal", "default", "delegate", "do", "double", "else",
+        "enum", "event", "explicit", "extern", "false", "finally", "fixed", "float", "for",
+        "foreach", "goto", "if", "implicit", "in", "int", "interface", "internal", "is", "lock",
+        "long", "namespace", "new", "null", "object", "operator", "out", "override", "params",
+        "private", "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
+        "short", "sizeof", "static", "string", "struct", "switch", "this", "throw", "true",
+        "try", "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort", "using", "virtual",
+        "void", "volatile", "while", "var", "async", "await", "record", "yield", "nameof",
+    ],
+    "PHP": [
+        "abstract", "and", "array", "as", "break", "callable", "case", "catch", "class",
+        "clone", "const", "continue", "declare", "default", "do", "echo", "else", "elseif",
+        "empty", "enddeclare", "endfor", "endforeach", "endif", "endswitch", "endwhile", "enum",
+        "extends", "final", "finally", "fn", "for", "foreach", "function", "global", "goto",
+        "if", "implements", "include", "include_once", "instanceof", "insteadof", "interface",
+        "isset", "list", "match", "namespace", "new", "or", "print", "private", "protected",
+        "public", "readonly", "require", "require_once", "return", "static", "switch", "throw",
+        "trait", "try", "unset", "use", "var", "while", "xor", "yield", "true", "false", "null",
+    ],
+    "Scala": [
+        "abstract", "case", "catch", "class", "def", "do", "else", "extends", "false", "final",
+        "finally", "for", "forSome", "if", "implicit", "import", "lazy", "match", "new", "null",
+        "object", "override", "package", "private", "protected", "return", "sealed", "super",
+        "this", "throw", "trait", "try", "true", "type", "val", "var", "while", "with", "yield",
+        "given", "using", "enum", "export", "then",
+    ],
+    "Dart": [
+        "abstract", "as", "assert", "async", "await", "break", "case", "catch", "class", "const",
+        "continue", "covariant", "default", "deferred", "do", "dynamic", "else", "enum", "export",
+        "extends", "extension", "external", "factory", "false", "final", "finally", "for", "get",
+        "if", "implements", "import", "in", "interface", "is", "late", "library", "mixin", "new",
+        "null", "on", "operator", "part", "required", "rethrow", "return", "set", "static", "super",
+        "switch", "sync", "this", "throw", "true", "try", "typedef", "var", "void", "while", "with", "yield",
+    ],
+    // Additional `//`-comment brace languages that ride the C scanner with their own keywords.
+    "Solidity": [
+        "abstract", "address", "bool", "break", "bytes", "calldata", "constant", "constructor",
+        "continue", "contract", "do", "else", "emit", "enum", "event", "external", "false", "for",
+        "function", "if", "import", "indexed", "interface", "internal", "is", "library", "mapping",
+        "memory", "modifier", "new", "override", "payable", "pragma", "private", "public", "pure",
+        "require", "return", "returns", "revert", "storage", "string", "struct", "true", "uint",
+        "uint256", "using", "view", "virtual", "while",
+    ],
+    "GLSL": [
+        "attribute", "break", "bool", "const", "continue", "discard", "do", "else", "false",
+        "float", "for", "if", "in", "inout", "int", "layout", "mat2", "mat3", "mat4", "out",
+        "precision", "return", "sampler2D", "samplerCube", "struct", "true", "uniform", "varying",
+        "vec2", "vec3", "vec4", "void", "while",
+    ],
+    "Proto": [
+        "syntax", "package", "import", "option", "message", "enum", "service", "rpc", "returns",
+        "repeated", "optional", "required", "reserved", "map", "oneof", "extend", "extensions",
+        "true", "false", "int32", "int64", "uint32", "uint64", "bool", "string", "bytes", "double", "float",
+    ],
+    "Groovy": [
+        "as", "assert", "break", "case", "catch", "class", "const", "continue", "def", "default",
+        "do", "else", "enum", "extends", "false", "finally", "for", "goto", "if", "implements",
+        "import", "in", "instanceof", "interface", "new", "null", "package", "return", "super",
+        "switch", "this", "throw", "throws", "trait", "true", "try", "while", "void",
+    ],
+    "Zig": [
+        "align", "and", "asm", "break", "catch", "comptime", "const", "continue", "defer", "else",
+        "enum", "error", "export", "extern", "false", "fn", "for", "if", "inline", "null", "or",
+        "orelse", "packed", "pub", "return", "struct", "switch", "test", "true", "try", "undefined",
+        "union", "unreachable", "usingnamespace", "var", "void", "while",
+    ],
+]
+
 // MARK: — Highlighter factory
 
 /// Return the appropriate Highlighter for the given language.
@@ -880,7 +1013,9 @@ public func makeHighlighter(for language: Language) -> any Highlighter {
     case .swift:          return SwiftLexer()
     case .json:           return JsonLexer()
     case .python:         return PythonLexer()
-    case .c, .cpp, .objc: return CLexer()
+    case .c, .cpp, .objc:
+        if let kw = braceKeywords[language.name] { return CLexer(keywords: kw) }
+        return CLexer()
     case .markdown:       return MarkdownLexer()
     case .shell:          return ShellLexer()
     case .config:         return ConfigLexer()
