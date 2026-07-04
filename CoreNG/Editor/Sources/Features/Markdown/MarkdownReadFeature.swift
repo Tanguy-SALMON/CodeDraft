@@ -105,7 +105,7 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
 
     private var isMarkdown = false
     private var reading = false
-    private var webView: WKWebView?
+    private var webView: ReadWebView?
     private var renderTask: Task<Void, Never>?
     private var changeTask: Task<Void, Never>?
     private var themeTask: Task<Void, Never>?
@@ -114,6 +114,9 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
 
     private static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd", "mdx"]
     private static let fontSetupKey = "MarkdownReadFontSetup"
+    private static let zoomKey = "MarkdownReadZoom"
+    private static let zoomRange: ClosedRange<CGFloat> = 0.6...3.0
+    private static let zoomStep: CGFloat = 0.1
     /// Render cap — past this a document isn't "reading material" anyway.
     private static let readCap = 8 * 1_024 * 1_024
 
@@ -184,6 +187,33 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.fontSetupKey) }
     }
 
+    /// Persisted reading zoom (⌘+scroll / pinch), shared across documents.
+    private var zoom: CGFloat {
+        get {
+            let v = UserDefaults.standard.object(forKey: Self.zoomKey) as? Double
+            return v.map { CGFloat($0) } ?? 1.0
+        }
+        set {
+            let clamped = min(max(newValue, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
+            UserDefaults.standard.set(Double(clamped), forKey: Self.zoomKey)
+        }
+    }
+
+    /// ⌘+scroll: nudge the reading zoom by `direction` steps and apply it live with a HUD toast.
+    /// `direction` > 0 = scroll up = zoom in (bigger text), matching Safari's ⌘+/⌘−.
+    private func adjustZoom(by direction: CGFloat) {
+        let old = zoom
+        zoom = old + direction * Self.zoomStep
+        guard zoom != old else { return }   // already at a clamp bound
+        webView?.pageZoom = zoom
+        flashZoomHUD()
+    }
+
+    private func flashZoomHUD() {
+        // The zoom % lives on the status island's timing slot; label it as a reading metric.
+        ctx.surfaces.showHUD?("textformat.size", "\(Int((zoom * 100).rounded()))%")
+    }
+
     /// Secret ⇧⌘F: cycle the reading typography, restyle in place, toast the new setup.
     func cycleFont() {
         guard isMarkdown, reading else { return }
@@ -250,12 +280,16 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
     private func mountOverlay() {
         guard let pane = ctx.surfaces.editorPaneOverlay?(), webView == nil else { return }
         let config = WKWebViewConfiguration()
-        let wv = WKWebView(frame: .zero, configuration: config)
+        let wv = ReadWebView(frame: .zero, configuration: config)
         wv.navigationDelegate = self
         wv.translatesAutoresizingMaskIntoConstraints = false
         wv.isHidden = true
         wv.alphaValue = 0
         wv.allowsMagnification = true   // pinch-zoom the page like Safari Reader
+        // ⌘+scroll = change reading text size (Safari-style), consumed before the page scrolls.
+        wv.onCommandScroll = { [weak self] deltaY in
+            self?.adjustZoom(by: deltaY > 0 ? 1 : -1)
+        }
         pane.addSubview(wv)
         NSLayoutConstraint.activate([
             wv.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
@@ -303,6 +337,8 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // Re-apply the persisted reading zoom (loadHTMLString resets pageZoom to 1).
+        webView.pageZoom = zoom
         // Restore the reading position after a live re-render.
         if pendingScrollY > 0 {
             webView.evaluateJavaScript("window.scrollTo(0, \(pendingScrollY))")
@@ -317,6 +353,40 @@ final class MarkdownReadController: NSObject, WKNavigationDelegate {
         return NSColor(srgbRed: CGFloat((v >> 16) & 0xFF) / 255,
                        green: CGFloat((v >> 8) & 0xFF) / 255,
                        blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+    }
+}
+
+// MARK: - Web view (⌘+scroll to zoom)
+
+/// A WKWebView that steals ⌘+scroll to change the reading text size instead of scrolling the
+/// page — Safari's ⌘+/⌘− gesture on the trackpad/mouse wheel. All other scrolls pass through.
+///
+/// Trackpad scrolls arrive as a stream of small precise deltas, so we accumulate them and only
+/// emit a discrete zoom step once the running total crosses a threshold — otherwise one flick
+/// would zoom a dozen steps. Coarse mouse-wheel notches (large deltas) cross it immediately.
+final class ReadWebView: WKWebView {
+    /// Called with a discrete zoom step; +1 = zoom in (scroll up), −1 = zoom out.
+    var onCommandScroll: ((CGFloat) -> Void)?
+
+    private var accumulated: CGFloat = 0
+    /// Points of ⌘+scroll travel per one zoom step.
+    private static let stepThreshold: CGFloat = 12
+
+    override func scrollWheel(with event: NSEvent) {
+        guard event.modifierFlags.contains(.command) else {
+            super.scrollWheel(with: event)   // normal scrolling
+            return
+        }
+        // Reset the accumulator at the start of each gesture so a new flick starts clean.
+        if event.phase == .began { accumulated = 0 }
+
+        let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.deltaY * Self.stepThreshold
+        accumulated += dy
+        while abs(accumulated) >= Self.stepThreshold {
+            onCommandScroll?(accumulated > 0 ? 1 : -1)
+            accumulated -= (accumulated > 0 ? 1 : -1) * Self.stepThreshold
+        }
+        // consume — don't let the page scroll while zooming
     }
 }
 
