@@ -735,9 +735,18 @@ final class CodeEditorView: NSView {
 
         // Link text color: the normal text color blended 20% toward the theme's accent hue —
         // a subtle tint, not the underline/background (which stay untouched by this feature).
+        // `.textColor.usingColorSpace(_:)` resolves a dynamic system color against whatever
+        // "current drawing appearance" happens to be active; called from here (a debounced
+        // Task, not an actual draw pass) that's ambiguous and can resolve against the wrong
+        // appearance — same bug as the minimap's dark/light fix (see APPKIT-GOTCHAS.md). Force
+        // it against the app's real current appearance instead of leaving it to chance.
         let tc = theme.accent ?? theme.caretColor
         let accent = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: 1.0)
-        let base = (NSColor.textColor.usingColorSpace(.deviceRGB) ?? NSColor.textColor)
+        var resolvedText: NSColor?
+        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
+            resolvedText = NSColor.textColor.usingColorSpace(.deviceRGB)
+        }
+        let base = resolvedText ?? NSColor.textColor
         let mix = NSColor(
             calibratedRed: base.redComponent * 0.8 + accent.redComponent * 0.2,
             green: base.greenComponent * 0.8 + accent.greenComponent * 0.2,
@@ -1197,4 +1206,3 @@ extension CodeEditorView: NSTextStorageDelegate {
         onEdit?(change.range.lowerBound, change.range.count, change.insertedLength)
     }
 }
-
