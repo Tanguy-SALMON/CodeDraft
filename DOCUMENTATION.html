@@ -99,6 +99,27 @@
     .callout { background: rgba(26,230,161,0.10); border: 1px solid rgba(26,230,161,0.35); border-radius: 12px; padding: 14px 18px; font-size: 0.92rem; color: var(--ink-soft); margin-top: 18px; }
     .callout strong { color: var(--ink); }
 
+    /* Under-the-hood: stats + module cards */
+    h3.subhead { font-size: 1.12rem; font-weight: 700; margin: 30px 0 10px; letter-spacing: -0.01em; }
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 6px 0 26px; }
+    .stat-card { background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.75); border-radius: 14px; padding: 16px 12px; text-align: center; }
+    .stat-card .num { display: block; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; background: var(--brand-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+    .stat-card .lbl { display: block; font-size: 0.76rem; color: var(--ink-soft); margin-top: 4px; }
+    .module-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 4px 0 24px; }
+    .module-card { background: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,255,0.7); border-radius: 12px; padding: 13px 15px; }
+    .module-card b { display: block; font-size: 0.88rem; margin-bottom: 3px; }
+    .module-card span { font-size: 0.82rem; color: var(--ink-soft); }
+
+    /* Shortcuts reference — Apple-style key caps */
+    .shortcuts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 6px; }
+    .shortcut-group { background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.75); border-radius: 16px; padding: 18px 20px; }
+    .shortcut-group h4 { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.07em; color: #9a9aa5; margin-bottom: 10px; }
+    .shortcut-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 6.5px 0; border-bottom: 1px solid rgba(0,0,0,0.05); font-size: 0.9rem; }
+    .shortcut-row:last-child { border-bottom: none; }
+    .kbd-combo { display: inline-flex; gap: 3px; flex: none; }
+    kbd { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 0.75rem; font-weight: 600; color: #3a3a44; background: linear-gradient(180deg, #ffffff, #eef0f3); border: 1px solid rgba(0,0,0,0.12); border-bottom: 2px solid rgba(0,0,0,0.16); border-radius: 6px; padding: 2.5px 6px; min-width: 20px; text-align: center; box-shadow: 0 1px 0 rgba(255,255,255,0.7) inset; }
+    .shortcut-note { font-size: 0.88rem; color: var(--ink-soft); margin-top: 4px; }
+
     footer { text-align: center; padding: 40px 20px; color: #9a9aa5; font-size: 0.88rem; }
     footer a { color: var(--grad-bottom); text-decoration: none; }
 
@@ -120,6 +141,11 @@
     [data-theme="dark"] .feat:hover { box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
     [data-theme="dark"] .toc a { color: #8a8a95; }
     [data-theme="dark"] .callout { background: rgba(26,230,161,0.08); border-color: rgba(26,230,161,0.25); }
+    [data-theme="dark"] .stat-card { background: rgba(28,28,36,0.7); border-color: rgba(255,255,255,0.08); }
+    [data-theme="dark"] .module-card { background: rgba(28,28,36,0.6); border-color: rgba(255,255,255,0.07); }
+    [data-theme="dark"] .shortcut-group { background: rgba(28,28,36,0.7); border-color: rgba(255,255,255,0.08); }
+    [data-theme="dark"] .shortcut-row { border-bottom-color: rgba(255,255,255,0.07); }
+    [data-theme="dark"] kbd { color: #f0f0f5; background: linear-gradient(180deg,#3c3c48,#2a2a34); border-color: rgba(255,255,255,0.14); border-bottom-color: rgba(0,0,0,0.4); box-shadow: none; }
 
     @media (max-width: 880px) {
         .doc-wrap { grid-template-columns: 1fr; gap: 20px; }
@@ -171,6 +197,8 @@
             <a href="#ai">AI assistant</a>
             <a href="#open">Open, run &amp; convert</a>
             <a href="#workspace">Workspace &amp; looks</a>
+            <a href="#internals">Under the hood</a>
+            <a href="#shortcuts">Shortcuts</a>
         </aside>
 
         <main class="doc-main">
@@ -268,10 +296,110 @@
                     <div class="feat"><h3><i class="fa-solid fa-moon"></i> Twelve dark themes</h3><p>Twelve calm dark looks, and the whole window tints to the color of the theme you pick.</p></div>
                     <div class="feat"><h3><i class="fa-solid fa-thumbtack"></i> Pin on top</h3><p>Float a small editor above any other app — handy to paste a command, copy a value, or fix small things in a loop.</p></div>
                     <div class="feat"><h3><i class="fa-solid fa-star"></i> Menu-bar favorites</h3><p>A menu-bar icon opens files fast — drop one onto it to open, pin your favorites, and browse recent files.</p></div>
-                    <div class="feat"><h3><i class="fa-solid fa-gauge-high"></i> Stays fluid on huge files</h3><p>Even a 1 GB file loads right away and scrolls smoothly, with search and replace built for that much text.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-gauge-high"></i> Stays fluid on huge files</h3><p>A 1 GB file opens in about 62 ms using roughly 20 MB of RAM — the file is never fully loaded, just memory-mapped, so opening, scrolling, and searching all stay fast no matter the size. <a href="#internals">How it works ↓</a></p></div>
                     <div class="feat"><h3><i class="fa-solid fa-arrows-left-right-to-line"></i> Jump back &amp; forward</h3><p>Ctrl+Cmd+Left and Ctrl+Cmd+Right retrace your steps through the file — every jump from Find, Find Results, or Go to Line is remembered, just like a browser's back button.</p></div>
                     <div class="feat"><h3><i class="fa-solid fa-lock"></i> Lock a file</h3><p>Toggle a file to read-only right from the app — it locks in Finder too, so it stays protected everywhere, not just here.</p></div>
                 </div>
+            </section>
+
+            <!-- UNDER THE HOOD -->
+            <section class="block" id="internals">
+                <h2><span class="ic"><i class="fa-solid fa-microchip"></i></span> Under the hood</h2>
+                <p class="intro">CodeDraft's editor is built on <strong>CoreNG</strong>, a clean-room text engine written from scratch to replace the old CotEditor-derived core (TextKit + NSDocument). You're technical, so here's the honest, no-marketing version of why it exists and how it actually works.</p>
+
+                <h3 class="subhead">Why we rewrote the core</h3>
+                <p style="color:var(--ink-soft);max-width:72ch;margin-bottom:14px;">The old core loaded a file into memory as one Swift <code>String</code> and handed it straight to <code>NSTextStorage</code> — no streaming, no viewport, no large-file mode. Above roughly 100 MB it simply froze: syntax highlighting stalled, layout blocked the main thread, and there was no way out short of force-quitting. Rather than patch TextKit, CoreNG is a ground-up rewrite with a written behavioral contract and a numbered set of hard performance gates (P1–P12) that every build must clear before it ships — measured end-to-end on a 1 GB test file, through the real viewport, not synthetic micro-benchmarks.</p>
+                <div class="stats-grid">
+                    <div class="stat-card"><span class="num">62 ms</span><span class="lbl">open a 1 GB file</span></div>
+                    <div class="stat-card"><span class="num">~20 MB</span><span class="lbl">RAM to hold it open</span></div>
+                    <div class="stat-card"><span class="num">1.19 ms</span><span class="lbl">keystroke latency @ 1M lines</span></div>
+                    <div class="stat-card"><span class="num">159.6 ms</span><span class="lbl">cold launch to interactive</span></div>
+                </div>
+
+                <h3 class="subhead">Nine modules, one job each</h3>
+                <div class="module-grid">
+                    <div class="module-card"><b>BufferKit</b><span>Text storage — a piece table over a memory-mapped file, so the buffer never holds the whole document in RAM.</span></div>
+                    <div class="module-card"><b>EditKit</b><span>The edit-operation seam between the buffer and the UI.</span></div>
+                    <div class="module-card"><b>RenderKit</b><span>Turns buffer state into drawn glyphs, viewport by viewport.</span></div>
+                    <div class="module-card"><b>SearchKit</b><span>Chunked, cancellable, byte-level search over the buffer.</span></div>
+                    <div class="module-card"><b>ProfileKit</b><span>Classifies each opened file (code, log, CSV, JSON, binary…) and routes it to the right render tier.</span></div>
+                    <div class="module-card"><b>HighlightKit</b><span>Zero-dependency, byte-level syntax highlighter — 79 languages, 306 extensions.</span></div>
+                    <div class="module-card"><b>HostKit</b><span>The seam layer feature modules register against — the only door into the core.</span></div>
+                    <div class="module-card"><b>Features</b><span>Everything built on top: search, favorites, runners — sandboxed behind read-only state snapshots.</span></div>
+                    <div class="module-card"><b>AppShell</b><span>Top-level wiring — the editing-surface protocol, surface router, window plumbing.</span></div>
+                </div>
+
+                <h3 class="subhead">How a huge file stays fast</h3>
+                <p style="color:var(--ink-soft);max-width:72ch;margin-bottom:8px;">Opening a file just memory-maps it — nothing is read up front. The hard part of any editor is line lookup: "line 4,000,000" has no fixed byte offset. CoreNG solves it with a <strong>sparse checkpoint index</strong> — every 2,048 lines, it records the byte offset where that line starts, keeping the whole index under 1 MB even for a 100 GB file. Finding a line means jumping to the nearest checkpoint, then a bounded scan of at most 2,048 lines using <code>memchr</code> directly on the mapped memory — the same libc primitive that gives <code>grep</code> its speed, no copying, no full-file rescans. Edits go through the same piece table, so inserting or deleting text never moves the rest of the file.</p>
+                <p style="color:var(--ink-soft);max-width:72ch;">A background actor indexes the file in 4 MB chunks, yielding between chunks so the UI never blocks, and seeds the index from the file's head first so scrolling feels instant while the rest indexes behind the scenes. Files are also routed by size into render tiers — full experience under 50 MB, a lighter viewport-only mode up to 1 GB, and a budget-rendering mode above that — so behavior degrades gracefully instead of falling off a cliff.</p>
+
+                <h3 class="subhead">How search works</h3>
+                <p style="color:var(--ink-soft);max-width:72ch;margin-bottom:8px;">In-buffer find operates on raw UTF-8 bytes, not Swift's grapheme clusters, avoiding Unicode segmentation overhead entirely. Literal search streams the memory-mapped buffer in 4 MiB windows, so cost scales with the number of matches, not file size.</p>
+                <p style="color:var(--ink-soft);max-width:72ch;">Draft Search (⌘K) is a different problem — matching a half-remembered file name or a typo — so it uses an <strong>ensemble</strong> instead of one algorithm: exact match, prefix match, contains, token-prefix, subsequence compactness, preview-contains, and trigram similarity are each scored and summed, so a strong signal in one dimension wins even when the others are weak. The whole thing is <strong>model-free and fully on-device</strong> — plain Swift string/byte comparison, zero network calls, no LLM. A planned fourth signal layers on-device embeddings on top, gated so semantic recall only kicks in once the lexical signal already indicates relevance.</p>
+            </section>
+
+            <!-- SHORTCUTS -->
+            <section class="block" id="shortcuts">
+                <h2><span class="ic"><i class="fa-solid fa-keyboard"></i></span> Keyboard shortcuts</h2>
+                <p class="intro">Every built-in shortcut, grouped by what it does. All of these also live in the Command Palette (⌘P) if you'd rather search than memorize.</p>
+                <div class="shortcuts-grid">
+                    <div class="shortcut-group">
+                        <h4>Essentials</h4>
+                        <div class="shortcut-row"><span>New Document</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>N</kbd></span></div>
+                        <div class="shortcut-row"><span>Open File</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>O</kbd></span></div>
+                        <div class="shortcut-row"><span>Save</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>S</kbd></span></div>
+                        <div class="shortcut-row"><span>Save As…</span><span class="kbd-combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd></span></div>
+                        <div class="shortcut-row"><span>Close</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>W</kbd></span></div>
+                        <div class="shortcut-row"><span>Undo</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>Z</kbd></span></div>
+                        <div class="shortcut-row"><span>Redo</span><span class="kbd-combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></span></div>
+                        <div class="shortcut-row"><span>Select All</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>A</kbd></span></div>
+                    </div>
+                    <div class="shortcut-group">
+                        <h4>Find &amp; Multi-cursor</h4>
+                        <div class="shortcut-row"><span>Find</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>F</kbd></span></div>
+                        <div class="shortcut-row"><span>Find &amp; Replace</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>R</kbd></span></div>
+                        <div class="shortcut-row"><span>Find Next / Previous</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>G</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>G</kbd></span></div>
+                        <div class="shortcut-row"><span>Add Next Match</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>D</kbd></span></div>
+                        <div class="shortcut-row"><span>Select All Occurrences</span><span class="kbd-combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd></span></div>
+                        <div class="shortcut-row"><span>Go to Line…</span><span class="kbd-combo"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>L</kbd></span></div>
+                        <div class="shortcut-row"><span>Search Drafts…</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>K</kbd></span></div>
+                    </div>
+                    <div class="shortcut-group">
+                        <h4>Lines &amp; Code</h4>
+                        <div class="shortcut-row"><span>Toggle Comment</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>/</kbd></span></div>
+                        <div class="shortcut-row"><span>Reformat Document</span><span class="kbd-combo"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>F</kbd></span></div>
+                        <div class="shortcut-row"><span>Move Line Up / Down</span><span class="kbd-combo"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>↑</kbd> / <kbd>↓</kbd></span></div>
+                        <div class="shortcut-row"><span>Duplicate Line</span><span class="kbd-combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>D</kbd></span></div>
+                        <div class="shortcut-row"><span>Delete Line</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>⌃</kbd><kbd>⇧</kbd><kbd>K</kbd></span></div>
+                        <div class="shortcut-row"><span>Join Lines</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>J</kbd></span></div>
+                    </div>
+                    <div class="shortcut-group">
+                        <h4>Navigation</h4>
+                        <div class="shortcut-row"><span>Command Palette</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>P</kbd></span></div>
+                        <div class="shortcut-row"><span>Navigate Back</span><span class="kbd-combo"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>←</kbd></span></div>
+                        <div class="shortcut-row"><span>Navigate Forward</span><span class="kbd-combo"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>→</kbd></span></div>
+                        <div class="shortcut-row"><span>Run</span><span class="kbd-combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>R</kbd></span></div>
+                        <div class="shortcut-row"><span>Pin / Unpin File</span><span class="kbd-combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>B</kbd></span></div>
+                    </div>
+                    <div class="shortcut-group">
+                        <h4>View &amp; Appearance</h4>
+                        <div class="shortcut-row"><span>Toggle Minimap</span><span class="kbd-combo"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>M</kbd></span></div>
+                        <div class="shortcut-row"><span>Toggle Dark Mode</span><span class="kbd-combo"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>D</kbd></span></div>
+                        <div class="shortcut-row"><span>Read Mode</span><span class="kbd-combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>M</kbd></span></div>
+                        <div class="shortcut-row"><span>Read Mode Font</span><span class="kbd-combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd></span></div>
+                        <div class="shortcut-row"><span>Next Theme</span><span class="kbd-combo"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>T</kbd></span></div>
+                        <div class="shortcut-row"><span>Font Bigger / Smaller / Reset</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd></span></div>
+                        <div class="shortcut-row"><span>Full Screen</span><span class="kbd-combo"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>F</kbd></span></div>
+                    </div>
+                    <div class="shortcut-group">
+                        <h4>Window &amp; Misc</h4>
+                        <div class="shortcut-row"><span>Keep Window on Top</span><span class="kbd-combo"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>P</kbd></span></div>
+                        <div class="shortcut-row"><span>Minimize</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>M</kbd></span></div>
+                        <div class="shortcut-row"><span>Show Picture / Hex</span><span class="kbd-combo"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>I</kbd></span></div>
+                        <div class="shortcut-row"><span>Settings…</span><span class="kbd-combo"><kbd>⌘</kbd><kbd>,</kbd></span></div>
+                    </div>
+                </div>
+                <p class="shortcut-note"><strong>Mouse gestures worth knowing:</strong> ⌘-click empty text drops a multi-cursor caret; ⌘-click a link opens it; double-click inside a quoted string or bracket pair selects the whole enclosed content; ⌘ + scroll zooms the editor font.</p>
             </section>
 
         </main>
