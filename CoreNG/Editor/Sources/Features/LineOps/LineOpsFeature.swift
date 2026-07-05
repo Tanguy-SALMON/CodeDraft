@@ -216,6 +216,22 @@ final class LineOpsController {
         return start ..< max(start, end)
     }
 
+    /// Each selection's full-line byte range, with touching/overlapping ranges coalesced into one.
+    /// Shared by Move Line and Delete Line (Duplicate Line needs the parallel selection grouping,
+    /// so it keeps its own loop).
+    private func mergedFullLineRanges(for selections: [Selection], lineCount: Int, bufLen: Int) async -> [Range<Int>] {
+        var merged: [Range<Int>] = []
+        for sel in selections {
+            let r = await fullLineRange(for: sel.range, lineCount: lineCount, bufLen: bufLen)
+            if let last = merged.last, r.lowerBound <= last.upperBound {
+                merged[merged.count - 1] = last.lowerBound ..< max(last.upperBound, r.upperBound)
+            } else {
+                merged.append(r)
+            }
+        }
+        return merged
+    }
+
     /// Cheap bounded probe (≤4KB) for the document's dominant line ending — avoids a
     /// whole-document scan just to know whether to append "\n", "\r\n", or "\r".
     private func inferLineEnding() async -> Character {
@@ -277,16 +293,7 @@ final class LineOpsController {
         let lineCount = await ctx.buffer.lineCount
         let bufLen = await ctx.buffer.byteLength
 
-        // Merge each selection's full-line byte range with the previous one when touching.
-        var spans: [Range<Int>] = []
-        for sel in selections {
-            let r = await fullLineRange(for: sel.range, lineCount: lineCount, bufLen: bufLen)
-            if let last = spans.last, r.lowerBound <= last.upperBound {
-                spans[spans.count - 1] = last.lowerBound ..< max(last.upperBound, r.upperBound)
-            } else {
-                spans.append(r)
-            }
-        }
+        let spans = await mergedFullLineRanges(for: selections, lineCount: lineCount, bufLen: bufLen)
         guard !spans.isEmpty else { return }
 
         let windowStart: Int
@@ -542,15 +549,7 @@ final class LineOpsController {
         let lineCount = await ctx.buffer.lineCount
         let bufLen = await ctx.buffer.byteLength
 
-        var lineRanges: [Range<Int>] = []
-        for sel in selections {
-            let full = await fullLineRange(for: sel.range, lineCount: lineCount, bufLen: bufLen)
-            if let last = lineRanges.last, full.lowerBound <= last.upperBound {
-                lineRanges[lineRanges.count - 1] = last.lowerBound ..< max(last.upperBound, full.upperBound)
-            } else {
-                lineRanges.append(full)
-            }
-        }
+        let lineRanges = await mergedFullLineRanges(for: selections, lineCount: lineCount, bufLen: bufLen)
         guard !lineRanges.isEmpty else { return }
 
         var parts: [EditCommand] = []

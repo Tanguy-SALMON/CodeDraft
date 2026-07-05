@@ -2,6 +2,15 @@ import AppKit
 import HighlightKit
 import HostKit
 
+/// Shared bracket-pair tables — used by both double-click select-enclosing
+/// (`DropOpenTextView.enclosingPairRange`) and the matching-bracket flash
+/// (`CodeEditorView.flashMatchingBracket`). One source of truth so the two
+/// never drift if a pair is ever added.
+private enum BracketPairs {
+    static let openToClose: [Character: Character] = ["(": ")", "{": "}", "[": "]"]
+    static let closeToOpen: [Character: Character] = [")": "(", "}": "{", "]": "["]
+}
+
 // MARK: — LineNumberRulerView
 
 @MainActor
@@ -302,8 +311,6 @@ final class DropOpenTextView: NSTextView {
     // MARK: — Double-click select-enclosing (quotes/brackets)
 
     private static let quoteChars: Set<Character> = ["\"", "'", "`"]
-    private static let openBrackets: [Character: Character] = ["(": ")", "{": "}", "[": "]"]
-    private static let closeBrackets: [Character: Character] = [")": "(", "}": "{", "]": "["]
 
     /// The range strictly between the nearest enclosing quote pair or bracket pair around `idx`
     /// (excluding the delimiters themselves), or nil if `idx` isn't inside one. Quotes are
@@ -333,16 +340,16 @@ final class DropOpenTextView: NSTextView {
         var i = idx - 1
         while i >= 0 {
             let c = Character(UnicodeScalar(text.character(at: i))!)
-            if closeBrackets[c] != nil {
+            if BracketPairs.closeToOpen[c] != nil {
                 depth += 1
-            } else if openBrackets[c] != nil {
+            } else if BracketPairs.openToClose[c] != nil {
                 if depth == 0 { openIdx = i; break }
                 depth -= 1
             }
             i -= 1
         }
         guard let open = openIdx,
-              let closeChar = openBrackets[Character(UnicodeScalar(text.character(at: open))!)]
+              let closeChar = BracketPairs.openToClose[Character(UnicodeScalar(text.character(at: open))!)]
         else { return nil }
 
         depth = 0
@@ -352,7 +359,7 @@ final class DropOpenTextView: NSTextView {
             if c == closeChar {
                 if depth == 0 { return NSRange(location: open + 1, length: j - open - 1) }
                 depth -= 1
-            } else if openBrackets[c] != nil, j != open {
+            } else if BracketPairs.openToClose[c] != nil, j != open {
                 depth += 1
             }
             j += 1
@@ -1057,9 +1064,6 @@ final class CodeEditorView: NSView {
 
     // MARK: — Matching-bracket flash
 
-    private static let bracketOpeners: [Character: Character] = [")": "(", "}": "{", "]": "["]
-    private static let bracketClosers: [Character: Character] = ["(": ")", "{": "}", "[": "]"]
-
     /// When the caret sits right after a closing bracket, briefly flash its matching opener —
     /// same visual as the find-match bounce, so closing a deeply nested block gives instant
     /// visual confirmation of which opener it paired with.
@@ -1070,7 +1074,7 @@ final class CodeEditorView: NSView {
         let idx = sel.location - 1
         guard idx < text.length else { return }
         let ch = Character(UnicodeScalar(text.character(at: idx))!)
-        guard let opener = Self.bracketOpeners[ch] else { return }
+        guard let opener = BracketPairs.closeToOpen[ch] else { return }
 
         var depth = 1
         var i = idx - 1
