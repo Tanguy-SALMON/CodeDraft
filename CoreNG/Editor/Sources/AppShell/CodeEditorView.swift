@@ -730,19 +730,26 @@ final class CodeEditorView: NSView {
         let str = textView.string as NSString
         let fullRange = NSRange(location: 0, length: storage.length)
         lm.removeTemporaryAttribute(.underlineStyle, forCharacterRange: fullRange)
-        lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: fullRange)
+        lm.removeTemporaryAttribute(.foregroundColor, forCharacterRange: fullRange)
         detectedLinks = []
 
-        // Tint at 20% of the theme's accent (same wash language as selection/search-highlight)
-        // so a link reads as "part of this theme" rather than a generic system-blue underline.
+        // Link text color: the normal text color blended 20% toward the theme's accent hue —
+        // a subtle tint, not the underline/background (which stay untouched by this feature).
         let tc = theme.accent ?? theme.caretColor
-        let wash = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: 0.20)
+        let accent = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: 1.0)
+        let base = (NSColor.textColor.usingColorSpace(.deviceRGB) ?? NSColor.textColor)
+        let mix = NSColor(
+            calibratedRed: base.redComponent * 0.8 + accent.redComponent * 0.2,
+            green: base.greenComponent * 0.8 + accent.greenComponent * 0.2,
+            blue: base.blueComponent * 0.8 + accent.blueComponent * 0.2,
+            alpha: 1.0
+        )
 
         detector.enumerateMatches(in: str as String, range: NSRange(location: 0, length: str.length)) { result, _, _ in
             guard let result, let url = result.url else { return }
             detectedLinks.append((result.range, url))
             lm.addTemporaryAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, forCharacterRange: result.range)
-            lm.addTemporaryAttribute(.backgroundColor, value: wash, forCharacterRange: result.range)
+            lm.addTemporaryAttribute(.foregroundColor, value: mix, forCharacterRange: result.range)
         }
     }
 
