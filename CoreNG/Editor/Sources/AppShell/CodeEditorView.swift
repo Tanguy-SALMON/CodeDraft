@@ -558,7 +558,10 @@ final class CodeEditorView: NSView {
         let para = NSMutableParagraphStyle()
         para.lineHeightMultiple = 1.3
         tv.defaultParagraphStyle = para
-        tv.typingAttributes = [.font: editorFont, .foregroundColor: NSColor.textColor, .paragraphStyle: para]
+        // Ligatures on by default (2 = standard + discretionary) — takes effect automatically
+        // for any font that actually ships ligature glyphs (e.g. Fira Code, Cascadia Code);
+        // a no-op for fonts without them (SF Mono, JetBrains Mono).
+        tv.typingAttributes = [.font: editorFont, .foregroundColor: NSColor.textColor, .paragraphStyle: para, .ligature: 2]
         tv.textContainerInset = NSSize(width: 8, height: 10)
     }
 
@@ -708,6 +711,9 @@ final class CodeEditorView: NSView {
         storage.beginEditing()
         // Reset to default text color
         storage.addAttribute(.foregroundColor, value: NSColor.textColor, range: fullRange)
+        // Ligatures on by default (see `configure(_:)`) — reasserted here too since this pass
+        // re-scans the whole document on every edit; harmless no-op for non-ligature fonts.
+        storage.addAttribute(.ligature, value: 2, range: fullRange)
 
         // Spans arrive in ascending, non-overlapping byte order — every lexer's tokenize()
         // returns resolveSpans(spans), which sorts by lowerBound and drops overlaps (see
