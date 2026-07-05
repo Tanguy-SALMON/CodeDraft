@@ -152,14 +152,24 @@ final class LineOpsController {
 
     var hostWindow: NSWindow? { ctx.surfaces.overlayContainerView?()?.window }
 
-    func moveLineUp() { Task { [weak self] in await self?.performMoveLine(up: true) } }
-    func moveLineDown() { Task { [weak self] in await self?.performMoveLine(up: false) } }
-    func sortLinesAscending() { Task { [weak self] in await self?.performSort() } }
-    func deleteDuplicateLine() { Task { [weak self] in await self?.performDeleteDuplicateLine() } }
-    func duplicateLine() { Task { [weak self] in await self?.performDuplicateLine() } }
-    func deleteLine() { Task { [weak self] in await self?.performDeleteLine() } }
-    func joinLines() { Task { [weak self] in await self?.performJoinLines() } }
-    func trimTrailingWhitespace() { Task { [weak self] in await self?.performTrimTrailingWhitespace() } }
+    /// Line ops act on the rich editor's live selections. Other surface tiers (the read-only
+    /// huge-file viewer, images) still have `EditSession`'s default caret, so without this gate
+    /// a shortcut would silently mutate a buffer the on-screen view never re-renders — and the
+    /// phantom edit would be written to disk on the next save. Same seam CommentingFeature uses.
+    private func editableSurfaceOrExplain() -> Bool {
+        if ctx.surfaces.editorSelectionOrCaretByteRange?() != nil { return true }
+        ctx.surfaces.showHUD?("text.line.first.and.arrowtriangle.forward", "Line ops aren't available in this view.")
+        return false
+    }
+
+    func moveLineUp() { guard editableSurfaceOrExplain() else { return }; Task { [weak self] in await self?.performMoveLine(up: true) } }
+    func moveLineDown() { guard editableSurfaceOrExplain() else { return }; Task { [weak self] in await self?.performMoveLine(up: false) } }
+    func sortLinesAscending() { guard editableSurfaceOrExplain() else { return }; Task { [weak self] in await self?.performSort() } }
+    func deleteDuplicateLine() { guard editableSurfaceOrExplain() else { return }; Task { [weak self] in await self?.performDeleteDuplicateLine() } }
+    func duplicateLine() { guard editableSurfaceOrExplain() else { return }; Task { [weak self] in await self?.performDuplicateLine() } }
+    func deleteLine() { guard editableSurfaceOrExplain() else { return }; Task { [weak self] in await self?.performDeleteLine() } }
+    func joinLines() { guard editableSurfaceOrExplain() else { return }; Task { [weak self] in await self?.performJoinLines() } }
+    func trimTrailingWhitespace() { guard editableSurfaceOrExplain() else { return }; Task { [weak self] in await self?.performTrimTrailingWhitespace() } }
 
     // MARK: Shared apply
 
@@ -175,6 +185,9 @@ final class LineOpsController {
                 ctx.changes.yield(TextChange(range: part.range, insertedLength: part.insertedBytes.count,
                                              provenance: .programmatic(tag: "lineOps")))
             }
+        } catch is EditSessionError {
+            // File lock rejected the edit at the session layer — tell the user why nothing moved.
+            ctx.surfaces.showHUD?("lock.fill", "File is locked")
         } catch {
             // Non-fatal — leave the buffer untouched from the caller's perspective.
         }

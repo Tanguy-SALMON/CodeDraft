@@ -168,18 +168,33 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         return w
     }
 
+    private static func wordCount(_ s: String) -> Int {
+        s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+    }
+
+    /// Document totals from the last real text edit. Selection changes reuse these instead of
+    /// re-splitting the whole document — a full-doc word count on every arrow-key press made
+    /// caret movement O(document) in multi-MB files.
+    private var cachedDocChars: Int?
+    private var cachedDocWords: Int?
+
     /// Pushes character + word counts to the status strip from whatever `sf.liveText` currently
     /// holds — `nil` for the viewport surface, which the strip renders as "not available".
-    private static func pushCounts(from sf: any EditingSurface, to strip: StatusStripView) {
+    /// `recountDocument: false` (selection-only changes) reuses the cached document totals.
+    private func pushCounts(from sf: any EditingSurface, to strip: StatusStripView,
+                            recountDocument: Bool = true) {
         guard let text = sf.liveText else {
             strip.updateCounts(chars: nil, words: nil)
             return
         }
-        func wordCount(_ s: String) -> Int { s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count }
+        if recountDocument || cachedDocChars == nil {
+            cachedDocChars = text.count
+            cachedDocWords = Self.wordCount(text)
+        }
         let selected = (sf as? RichTextSurface)?.selectedText
         strip.updateCounts(
-            chars: text.count, words: wordCount(text),
-            selectedChars: selected?.count, selectedWords: selected.map(wordCount)
+            chars: cachedDocChars, words: cachedDocWords,
+            selectedChars: selected?.count, selectedWords: selected.map(Self.wordCount)
         )
     }
 
@@ -316,10 +331,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         // Character + word counts, not caret position — the viewport surface's liveText is nil
         // (it streams a buffer that may be multi-GB and must never be read whole), so counts are
         // simply unavailable there rather than forcing a full-file read on every keystroke.
-        Self.pushCounts(from: sf, to: strip)
-        sf.onTextChange = { [weak w, weak sf, weak strip] in
+        pushCounts(from: sf, to: strip)
+        sf.onTextChange = { [weak self, weak w, weak sf, weak strip] in
             w?.isDocumentEdited = true
-            if let sf, let strip { Self.pushCounts(from: sf, to: strip) }
+            if let self, let sf, let strip { self.pushCounts(from: sf, to: strip) }
         }
 
         // Drop a file onto the editor → open it (interceptors run, e.g. office/binary extraction).
@@ -463,11 +478,26 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
         // HostKit DocumentContext
         if let appCtx = coordinator?.appContext {
+            // Window reuse (untitled → file open via `reopen`) rebuilds the context on a
+            // window that never closes — tear the old one down first, or every feature
+            // registry keyed off `.willClose` keeps the dead entry forever (leak + the
+            // dictionary-based registries could route commands to the dead context).
+            docContext?.lifecycle.emit(.willClose)
+
             let buffer = openResult?.buffer ?? DocumentBuffer.empty()
             let editSession = EditSession(buffer: buffer)
             let search = SearchSession(buffer: buffer, session: editSession)
             let ctx = appCtx.makeDocumentContext(buffer: buffer, editor: editSession, search: search)
             self.docContext = ctx
+
+            // Restore an on-disk lock: a locked file reopened (fresh window or the untitled
+            // window-reuse path) must come back read-only — the text view resets to
+            // `isEditable = true` on every build, silently unlocking it otherwise.
+            if let url = fileURL,
+               (try? url.resourceValues(forKeys: [.isUserImmutableKey]))?.isUserImmutable == true {
+                editSession.isReadOnly = true
+                (sf as? RichTextSurface)?.codeEditorView.textView.isEditable = false
+            }
 
             // Apply current theme immediately on window first build
             let currentTheme = appCtx.theme.current
@@ -538,14 +568,15 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 self?.scheduleBufferMirror(ctx)
                 self?.scheduleIdleAutosave()
                 if let self, let strip = self.statusStrip {
-                    Self.pushCounts(from: sf, to: strip)
+                    self.pushCounts(from: sf, to: strip)
                 }
             }
             // Selection changes (no text edit) still affect the "(N selected)" status count —
-            // moving the caret/selection alone must refresh it too, not just typing.
+            // moving the caret/selection alone must refresh it too, not just typing. Document
+            // totals are reused from cache: only the (small) selection is recounted.
             sf.onSelectionChange = { [weak self] _, _ in
                 if let self, let strip = self.statusStrip {
-                    Self.pushCounts(from: sf, to: strip)
+                    self.pushCounts(from: sf, to: strip, recountDocument: false)
                 }
             }
 
@@ -957,7 +988,22 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         Task { @MainActor in
             await flushMirror(ctx)
             if isDirty, fileURL != nil {
-                try? await saveDocument()
+                do {
+                    try await saveDocument()
+                } catch {
+                    // Save failed (locked file, read-only volume, vanished path…) — closing
+                    // now would silently discard the edits. Keep the window open and say why.
+                    let alert = NSAlert()
+                    alert.messageText = "Couldn't save \"\(fileURL?.lastPathComponent ?? "document")\""
+                    alert.informativeText = "\(error.localizedDescription)\n\nThe window stays open so your changes aren't lost."
+                    alert.addButton(withTitle: "OK")
+                    if let w = window {
+                        alert.beginSheetModal(for: w, completionHandler: nil)
+                    } else {
+                        alert.runModal()
+                    }
+                    return
+                }
             }
             s.close()
         }
@@ -1045,7 +1091,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     }
 
     @objc func saveCurrentDocument() {
-        Task { try? await saveDocument() }
+        Task {
+            do { try await saveDocument() } catch {
+                // ⌘S must never fail silently — a locked file or read-only volume would
+                // otherwise look saved while the bytes never hit disk.
+                docContext?.surfaces.showHUD?("exclamationmark.triangle", "Save failed: \(error.localizedDescription)")
+            }
+        }
     }
 
     @objc func revertCurrentDocument() {
@@ -1075,6 +1127,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     private func recordNavPosition() {
         guard let sf = surface as? RichTextSurface else { return }
         navBackStack.append(sf.codeEditorView.selectionOrCaretByteRange().lowerBound)
+        // Every Find Next / results click / Go to Line pushes here — cap the history so a
+        // long search session can't grow the stack indefinitely.
+        if navBackStack.count > 200 { navBackStack.removeFirst(navBackStack.count - 200) }
         navForwardStack.removeAll()
     }
 
@@ -1103,6 +1158,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             values.isUserImmutable = newLocked
             try url.setResourceValues(values)
             (surface as? RichTextSurface)?.codeEditorView.textView.isEditable = !newLocked
+            // Lock at the edit layer too: isEditable only gates AppKit's own input paths —
+            // command-driven edits (comment toggle, line ops, snippets, replace-all) go
+            // through EditSession.applyCompound and would otherwise bypass the lock.
+            docContext?.editor.isReadOnly = newLocked
             docContext?.surfaces.showHUD?(newLocked ? "lock.fill" : "lock.open.fill",
                                           newLocked ? "Locked" : "Unlocked")
         } catch {

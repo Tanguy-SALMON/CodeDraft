@@ -89,6 +89,13 @@ public final class SnippetsFeature: AppFeature {
     private func insert(_ snippet: Snippet) {
         guard let binding = frontBinding() else { return }
         let ctx = binding.ctx
+        // Only the rich editor exposes a live selection seam; on other tiers (read-only
+        // huge-file viewer, images) `EditSession`'s default caret still exists, and inserting
+        // there would silently mutate a buffer the on-screen view never re-renders.
+        guard ctx.surfaces.editorSelectionOrCaretByteRange?() != nil else {
+            ctx.surfaces.showHUD?("text.badge.plus", "Snippets aren't available in this view.")
+            return
+        }
         Task(priority: .userInitiated) { [weak self] in
             await self?.applyInsertion(of: snippet, ctx: ctx)
         }
@@ -151,6 +158,6 @@ public final class SnippetsFeature: AppFeature {
     // MARK: - Helpers
 
     private func frontBinding() -> DocBinding? {
-        bindings.values.first
+        bindings.frontValue { $0.ctx.surfaces.overlayContainerView?()?.window }
     }
 }

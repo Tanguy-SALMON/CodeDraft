@@ -24,6 +24,20 @@ extension Array {
     }
 }
 
+extension Dictionary where Key == ObjectIdentifier {
+    /// The value bound to the key (else main) window — for feature registries keyed by
+    /// buffer identity. Falls back to any value so a command fired before any window is
+    /// key still lands somewhere. A bare `.values.first` is NOT a substitute: Dictionary
+    /// iteration order is unspecified, so with two documents open it routinely routed
+    /// commands (reformat, snippet insert, grid toggle…) to a background document.
+    @MainActor
+    func frontValue(window: (Value) -> NSWindow?) -> Value? {
+        let keyWindow = NSApp.keyWindow ?? NSApp.mainWindow
+        return values.first(where: { window($0) != nil && window($0) === keyWindow })
+            ?? values.first
+    }
+}
+
 // Every per-document controller already exposes `hostWindow`; conform here so the
 // shared `frontController()` above can resolve the front-most one uniformly.
 extension FindBarController: WindowScopedController {}

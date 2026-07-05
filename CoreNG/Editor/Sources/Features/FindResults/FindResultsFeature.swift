@@ -9,7 +9,8 @@ import HighlightKit
 //
 // An `.inspector` panel listing all Find-All matches (line number + context snippet).
 // Bound to streaming search results via SearchSession.find().
-// Clicking a row navigates the viewport to that byte offset and flashes a decoration.
+// Clicking a row navigates the viewport to that byte offset via the `scrollToByteRange`
+// seam — `selectAndScroll` selects the match and pops the themed find-indicator bounce.
 //
 // Surface: `.inspector` (mounted as a side panel, right-hand inspector seam).
 
@@ -54,7 +55,7 @@ public final class FindResultsFeature: AppFeature {
     }
 
     private func showResults() {
-        guard let ctrl = controllers.values.first else { return }
+        guard let ctrl = controllers.frontValue(window: { $0.hostWindow }) else { return }
         ctrl.show()
     }
 }
@@ -65,6 +66,8 @@ public final class FindResultsFeature: AppFeature {
 final class FindResultsController {
     private let ctx: DocumentContext
     private var mountToken: MountToken?
+
+    var hostWindow: NSWindow? { ctx.surfaces.overlayContainerView?()?.window }
     let model: FindResultsModel
 
     init(ctx: DocumentContext) {

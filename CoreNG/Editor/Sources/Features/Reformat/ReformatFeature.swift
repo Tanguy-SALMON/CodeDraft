@@ -158,14 +158,9 @@ public final class ReformatFeature: AppFeature {
 
     // MARK: - Helpers
 
-    /// Returns the DocBinding for the currently active window, if any.
+    /// Returns the DocBinding for the currently active (key) window, if any.
     private func frontBinding() -> DocBinding? {
-        // Find the binding whose buffer matches the front window.
-        // We walk all live bindings and pick one. In practice there will be only one
-        // key window at a time, and the lifecycle cleanup keeps `bindings` tidy.
-        // If more than one document is open, prefer returning any — reformatting always
-        // acts on the *key* window's editor, which the Command's `run` closure calls on @MainActor.
-        return bindings.values.first
+        bindings.frontValue { $0.ctx.surfaces.overlayContainerView?()?.window }
     }
 
     /// Shows a brief inline banner in the key window (no-op if no window is present).

@@ -1,5 +1,10 @@
 import BufferKit
 
+public enum EditSessionError: Error {
+    /// The session is locked (file lock) — mutations are rejected at the edit layer.
+    case readOnly
+}
+
 public final class EditDebouncer {
     private var pending: Range<Int>?
     private var task: Task<Void, Never>?
@@ -35,6 +40,12 @@ public final class EditSession {
     public var onApplied: ((CompoundCommand) -> Void)?
     public let debouncer: EditDebouncer
 
+    /// When true, every mutation entry point throws `EditSessionError.readOnly`. The file-lock
+    /// feature sets this so command-driven edits (comment toggle, line ops, snippets,
+    /// replace-all…) are blocked at the same depth as typing — `NSTextView.isEditable` only
+    /// gates AppKit's own input paths, not programmatic `applyCompound` calls.
+    public var isReadOnly = false
+
     public init(buffer: DocumentBuffer, initialSelections: SelectionSet = SelectionSet([Selection(anchor: 0, head: 0)])) {
         self.buffer = buffer
         self.undo = UndoStack()
@@ -54,6 +65,7 @@ public final class EditSession {
     }
 
     public func insertText(_ s: String) async throws {
+        guard !isReadOnly else { throw EditSessionError.readOnly }
         let ins = Array(s.utf8)
         let before = selections.items
         var parts: [EditCommand] = []
@@ -79,6 +91,7 @@ public final class EditSession {
     }
 
     public func paste(_ s: String) async throws {
+        guard !isReadOnly else { throw EditSessionError.readOnly }
         let ins = Array(s.utf8)
         let before = selections.items
         var parts: [EditCommand] = []
@@ -102,6 +115,7 @@ public final class EditSession {
     }
 
     public func deleteBackward() async throws {
+        guard !isReadOnly else { throw EditSessionError.readOnly }
         let before = selections.items
         var parts: [EditCommand] = []
         let now = ContinuousClock.now
@@ -148,6 +162,7 @@ public final class EditSession {
     }
 
     public func deleteForward() async throws {
+        guard !isReadOnly else { throw EditSessionError.readOnly }
         let before = selections.items
         var parts: [EditCommand] = []
         let now = ContinuousClock.now
@@ -189,6 +204,7 @@ public final class EditSession {
     }
 
     public func undoLast() async throws {
+        guard !isReadOnly else { throw EditSessionError.readOnly }
         guard let cmd = undo.popUndo() else { return }
         try await undoCompoundCmd(cmd, to: buffer)
         selections = SelectionSet(cmd.selectionsBefore)
@@ -197,6 +213,7 @@ public final class EditSession {
     }
 
     public func redoLast() async throws {
+        guard !isReadOnly else { throw EditSessionError.readOnly }
         guard let cmd = undo.popRedo() else { return }
         try await applyCompoundCmd(cmd, to: buffer)
         selections = SelectionSet(cmd.selectionsAfter)
@@ -206,6 +223,7 @@ public final class EditSession {
 
     // PRP-06/PRP-07 seam: push N pre-built splices as ONE non-coalescable undo step.
     public func applyCompound(_ parts: [EditCommand], label: String, finalSelections: [Selection]) async throws {
+        guard !isReadOnly else { throw EditSessionError.readOnly }
         let before = selections.items
         let cmd = CompoundCommand(parts: parts, label: label,
                                   selectionsBefore: before, selectionsAfter: finalSelections,

@@ -60,7 +60,7 @@ public final class EditorGridFeature: AppFeature {
     }
 
     private func toggleFrontDocument() {
-        guard let state = gridStates.values.first else { return }
+        guard let state = gridStates.frontValue(window: { $0.hostWindow }) else { return }
         state.toggleGrid()
     }
 }
@@ -70,6 +70,8 @@ public final class EditorGridFeature: AppFeature {
 @MainActor
 final class GridState {
     private let ctx: DocumentContext
+
+    var hostWindow: NSWindow? { ctx.surfaces.overlayContainerView?()?.window }
     private let themeProvider: ThemeProvider?
     private var hostingView: NSHostingView<GridOverlayView>?
     private(set) var isEnabled: Bool = false

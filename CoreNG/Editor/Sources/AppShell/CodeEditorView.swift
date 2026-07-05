@@ -6,9 +6,19 @@ import HostKit
 /// (`DropOpenTextView.enclosingPairRange`) and the matching-bracket flash
 /// (`CodeEditorView.flashMatchingBracket`). One source of truth so the two
 /// never drift if a pair is ever added.
+///
+/// Keyed by raw UTF-16 code units (`unichar`): brackets are ASCII, and comparing
+/// code units directly means a lone surrogate half (emoji, astral CJK) simply
+/// matches nothing — the old `Character(UnicodeScalar(unit)!)` path force-unwrap
+/// CRASHED on any non-BMP character near the caret.
 private enum BracketPairs {
-    static let openToClose: [Character: Character] = ["(": ")", "{": "}", "[": "]"]
-    static let closeToOpen: [Character: Character] = [")": "(", "}": "{", "]": "["]
+    static let openToClose: [unichar: unichar] = [0x28: 0x29, 0x7B: 0x7D, 0x5B: 0x5D]  // ( { [
+    static let closeToOpen: [unichar: unichar] = [0x29: 0x28, 0x7D: 0x7B, 0x5D: 0x5B]  // ) } ]
+
+    /// How far a bracket scan may walk from its start point before giving up.
+    /// Matching a bracket 100k+ code units away has no visual value, and an
+    /// unbounded walk made every caret move O(document) on huge files.
+    static let scanLimit = 100_000
 }
 
 // MARK: — LineNumberRulerView
@@ -310,21 +320,22 @@ final class DropOpenTextView: NSTextView {
 
     // MARK: — Double-click select-enclosing (quotes/brackets)
 
-    private static let quoteChars: Set<Character> = ["\"", "'", "`"]
+    private static let quoteUnits: Set<unichar> = [0x22, 0x27, 0x60]  // " ' `
 
     /// The range strictly between the nearest enclosing quote pair or bracket pair around `idx`
     /// (excluding the delimiters themselves), or nil if `idx` isn't inside one. Quotes are
     /// scanned per-line (they don't nest, and rarely span lines); brackets are depth-aware so
-    /// nested pairs resolve to the innermost enclosing one.
+    /// nested pairs resolve to the innermost enclosing one. Bracket scans are bounded by
+    /// `BracketPairs.scanLimit` so a double-click deep in a huge file can't freeze the UI.
     fileprivate static func enclosingPairRange(in text: NSString, at idx: Int) -> NSRange? {
         let len = text.length
         guard len > 0, idx >= 0, idx <= len else { return nil }
 
         let lineRange = text.lineRange(for: NSRange(location: min(idx, len - 1), length: 0))
-        var positionsByQuote: [Character: [Int]] = [:]
+        var positionsByQuote: [unichar: [Int]] = [:]
         for i in lineRange.location..<lineRange.upperBound {
-            let c = Character(UnicodeScalar(text.character(at: i))!)
-            if quoteChars.contains(c) { positionsByQuote[c, default: []].append(i) }
+            let c = text.character(at: i)
+            if quoteUnits.contains(c) { positionsByQuote[c, default: []].append(i) }
         }
         for positions in positionsByQuote.values {
             var k = 0
@@ -338,8 +349,9 @@ final class DropOpenTextView: NSTextView {
         var depth = 0
         var openIdx: Int?
         var i = idx - 1
-        while i >= 0 {
-            let c = Character(UnicodeScalar(text.character(at: i))!)
+        let backStop = max(0, idx - BracketPairs.scanLimit)
+        while i >= backStop {
+            let c = text.character(at: i)
             if BracketPairs.closeToOpen[c] != nil {
                 depth += 1
             } else if BracketPairs.openToClose[c] != nil {
@@ -349,14 +361,15 @@ final class DropOpenTextView: NSTextView {
             i -= 1
         }
         guard let open = openIdx,
-              let closeChar = BracketPairs.openToClose[Character(UnicodeScalar(text.character(at: open))!)]
+              let closeUnit = BracketPairs.openToClose[text.character(at: open)]
         else { return nil }
 
         depth = 0
         var j = idx
-        while j < len {
-            let c = Character(UnicodeScalar(text.character(at: j))!)
-            if c == closeChar {
+        let forwardStop = min(len, idx + BracketPairs.scanLimit)
+        while j < forwardStop {
+            let c = text.character(at: j)
+            if c == closeUnit {
                 if depth == 0 { return NSRange(location: open + 1, length: j - open - 1) }
                 depth -= 1
             } else if BracketPairs.openToClose[c] != nil, j != open {
@@ -1066,20 +1079,23 @@ final class CodeEditorView: NSView {
 
     /// When the caret sits right after a closing bracket, briefly flash its matching opener —
     /// same visual as the find-match bounce, so closing a deeply nested block gives instant
-    /// visual confirmation of which opener it paired with.
+    /// visual confirmation of which opener it paired with. Runs on every selection change, so
+    /// the scan works on raw UTF-16 units (no Character construction — lone surrogates crash
+    /// `UnicodeScalar(unit)!`) and is bounded by `BracketPairs.scanLimit`.
     private func flashMatchingBracket() {
         let sel = textView.selectedRange()
         guard sel.length == 0, sel.location > 0 else { return }
         let text = textView.string as NSString
         let idx = sel.location - 1
         guard idx < text.length else { return }
-        let ch = Character(UnicodeScalar(text.character(at: idx))!)
+        let ch = text.character(at: idx)
         guard let opener = BracketPairs.closeToOpen[ch] else { return }
 
         var depth = 1
         var i = idx - 1
-        while i >= 0 {
-            let c = Character(UnicodeScalar(text.character(at: i))!)
+        let backStop = max(0, idx - BracketPairs.scanLimit)
+        while i >= backStop {
+            let c = text.character(at: i)
             if c == ch { depth += 1 }
             else if c == opener {
                 depth -= 1
@@ -1087,7 +1103,7 @@ final class CodeEditorView: NSView {
             }
             i -= 1
         }
-        guard depth == 0, i >= 0 else { return }
+        guard depth == 0, i >= backStop else { return }
         bounceFindIndicator(over: NSRange(location: i, length: 1))
     }
 
