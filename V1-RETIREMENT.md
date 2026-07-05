@@ -185,17 +185,22 @@ Tiered by how much it'd actually be missed, not by file size.
 - **Pattern Sort dialog** — regex/CSV-column sort key, ascending/descending
   (`PatternSortView.swift:47-51`). v2's `LineOpsFeature.swift` only has a fixed ascending
   whole-line sort — a real capability gap hiding under the "Line ops ✅ ported" checkmark above.
-- **No clickable URL/link auto-detection** in editor text (`NSDataDetector`-based,
-  `URLDetector.swift:41-231`). No v2 hit — no `.link` attribute anywhere in RenderKit/EditKit.
+- ~~No clickable URL/link auto-detection~~ — **DONE (2026-07-05).** `CodeEditorView`
+  scans with `NSDataDetector` on the same debounce as syntax highlighting, underlines matches;
+  `⌘`-click opens one in the browser (checked before the multi-caret `⌘`-click handling).
 - ~~Invisible-character rendering is narrower~~ — **reviewed and dropped 2026-07-05** (owner
   review; v1's 7-type coverage + invalid-glyph flagging not worth it here).
 - ~~No line/column/cursor-location display~~ — **standing decision, not a gap** (backlog #19:
   "don't care" about Ln/Col, wanted char+word count instead — already shipped). **Per-selection
   char/word count — DONE (2026-07-05)**, see `CoreNG/BACKLOG-DONE.md`.
-- **Per-window back/forward document history** (distinct from the already-ported global
-  Recents/History menu) — `DocumentHistory.swift`. No v2 hit.
-- **NSDocument Versions browser + file lock/unlock** (`DirectoryDocument+Actions.swift:109-126`,
-  `Document.swift:1411,560`). No v2 hit.
+- ~~Per-window back/forward document history~~ — **DONE (2026-07-05).** `⌃⌘←`/`⌃⌘→`
+  (`EditorWindowController.navigateBack/Forward`); piggybacks on the existing
+  `scrollToByteRange` seam so every jump source (Find next/prev, Find Results row click, Go to
+  Line) records history for free, no changes needed in those features.
+- ~~NSDocument Versions browser + file lock/unlock~~ — **file lock DONE (2026-07-05)**:
+  `EditorWindowController.toggleFileLock()` flips the Finder "locked" flag on disk + disables
+  editing. **Versions browser scoped out** — it's tied to NSDocument architecture, which this
+  app deliberately isn't built on; not achievable as a small feature on top of the current design.
 - ~~QuickLook preview + media metadata probing~~ (`PreviewDocument.swift:83-159`) — **reviewed
   and dropped 2026-07-05** (owner: doesn't need file preview).
 - **Per-open-panel encoding/read-only override** (`OpenOptions.swift`) — v2's `isReadOnly` is
@@ -217,7 +222,9 @@ Tiered by how much it'd actually be missed, not by file size.
 
 - ~~Keyboard Shortcuts cheat-sheet panel~~ — **reviewed and dropped 2026-07-05** (owner: the
   Command Palette's shortcut-badge display already covers this need).
-- **Ligature toggle** (`NSTextView+Ligature.swift`).
+- ~~Ligature toggle~~ — **DONE (2026-07-05), on by default rather than a toggle** (owner
+  request). `.ligature: 2` asserted in `CodeEditorView`'s typing attributes + highlight pass;
+  no-op for fonts without ligature glyphs (current fonts SF Mono/JetBrains Mono).
 - **Drag-and-drop file → template-text insertion** (`FileDropItem.swift`: `<<<FILENAME>>>`,
   `<<<ABSOLUTE-PATH>>>`, `<<<FILECONTENT>>>`, image dims).
 - ~~Alias/symlink resolution + sandbox re-grant flow~~ (`URL+Sandbox.swift`,

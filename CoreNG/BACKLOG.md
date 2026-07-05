@@ -723,12 +723,12 @@ actionable index into that write-up, grouped by theme instead of repeating every
   — biggest single gap found. Difficulty 4/5 — real file-tree feature, `NSFileCoordinator`
   wrapping, collision-safe naming, needs its own PRP rather than a one-line fix.
 - 🟠 Editing-behavior gaps: matching-bracket/quote flash-highlight, double-click
-  select-enclosing (both ✅ shipped 2026-07-04), Pattern Sort dialog depth (regex/CSV column
-  key, descending), clickable URL/link auto-detection. Difficulty 2/5 each, independent, good
-  candidates for parallel worker agents.
-- 🟠 File/document-management gaps: per-window back/forward history, Versions browser + file
-  lock/unlock, QuickLook preview (dropped — see below), per-open encoding/read-only override,
-  title-bar rename (dropped — see below), Finder metadata (perms/tags/owner/xattr).
+  select-enclosing, clickable URL/link auto-detection (all ✅ shipped), Pattern Sort dialog
+  depth (regex/CSV column key, descending) — still open, difficulty 2/5.
+- 🟠 File/document-management gaps: per-window back/forward history + file lock (✅ shipped
+  2026-07-05), Versions browser (scoped out — needs NSDocument architecture), QuickLook preview
+  (dropped), per-open encoding/read-only override, title-bar rename (dropped), Finder metadata
+  (perms/tags/owner/xattr).
 - 🟡 Smaller: drag-drop file→template text insertion, `OptionalMenu` (Option-held alternate
   menu items). See also the dedicated "Share/copy-path/reveal-in-Finder" entry below.
 - ⚪ Cosmetic, likely fine to drop with v1: quit-completely/system-quit detection,
