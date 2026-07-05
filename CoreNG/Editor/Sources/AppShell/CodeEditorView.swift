@@ -690,6 +690,7 @@ final class CodeEditorView: NSView {
         self.language = language
         self.theme = theme
         applyHighlight()
+        detectLinks()
     }
 
     /// Tints the insertion-point (caret) to the active theme's vibrant accent, and stores it so
@@ -727,12 +728,21 @@ final class CodeEditorView: NSView {
         guard let detector = Self.linkDetector, let lm = textView.layoutManager,
               let storage = textView.textStorage else { return }
         let str = textView.string as NSString
-        lm.removeTemporaryAttribute(.underlineStyle, forCharacterRange: NSRange(location: 0, length: storage.length))
+        let fullRange = NSRange(location: 0, length: storage.length)
+        lm.removeTemporaryAttribute(.underlineStyle, forCharacterRange: fullRange)
+        lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: fullRange)
         detectedLinks = []
+
+        // Tint at 20% of the theme's accent (same wash language as selection/search-highlight)
+        // so a link reads as "part of this theme" rather than a generic system-blue underline.
+        let tc = theme.accent ?? theme.caretColor
+        let wash = NSColor(calibratedRed: tc.r, green: tc.g, blue: tc.b, alpha: 0.20)
+
         detector.enumerateMatches(in: str as String, range: NSRange(location: 0, length: str.length)) { result, _, _ in
             guard let result, let url = result.url else { return }
             detectedLinks.append((result.range, url))
             lm.addTemporaryAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, forCharacterRange: result.range)
+            lm.addTemporaryAttribute(.backgroundColor, value: wash, forCharacterRange: result.range)
         }
     }
 
