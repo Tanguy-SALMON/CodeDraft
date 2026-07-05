@@ -558,6 +558,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     symbolName: "command",
                     shortcut: KeyShortcut(key: "p", modifiers: Int(NSEvent.ModifierFlags([.command]).rawValue)),
                     run: { PaletteController.shared.toggle() }),
+            Command(id: "nav.back", title: "Navigate Back", subtitle: "Jump back to the previous cursor position",
+                    symbolName: "arrow.left",
+                    shortcut: KeyShortcut(key: String(UnicodeScalar(NSLeftArrowFunctionKey)!),
+                                          modifiers: Int(NSEvent.ModifierFlags([.command, .control]).rawValue)),
+                    run: { (NSApp.keyWindow?.delegate as? EditorWindowController)?.navigateBack() }),
+            Command(id: "nav.forward", title: "Navigate Forward", subtitle: "Jump forward to the next cursor position",
+                    symbolName: "arrow.right",
+                    shortcut: KeyShortcut(key: String(UnicodeScalar(NSRightArrowFunctionKey)!),
+                                          modifiers: Int(NSEvent.ModifierFlags([.command, .control]).rawValue)),
+                    run: { (NSApp.keyWindow?.delegate as? EditorWindowController)?.navigateForward() }),
+            Command(id: "file.toggleLock", title: "Toggle Lock", subtitle: "Lock or unlock the current file for editing",
+                    symbolName: "lock",
+                    run: { (NSApp.keyWindow?.delegate as? EditorWindowController)?.toggleFileLock() }),
         ])
     }
 

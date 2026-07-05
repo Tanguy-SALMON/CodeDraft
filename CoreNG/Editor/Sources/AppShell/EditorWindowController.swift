@@ -63,6 +63,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     // Saves 5s after the last edit if untouched, and immediately on focus loss (see
     // scheduleIdleAutosave()/windowDidResignKey).
     private var idleAutosaveTask: Task<Void, Never>?
+    // Per-window jump history (⌃⌘←/⌃⌘→) — recorded for free wherever ctx.surfaces.scrollToByteRange
+    // is called (Find next/prev, Find Results row click, Go to Line), so every jump source gets
+    // back/forward navigation without each feature needing its own bookkeeping.
+    private var navBackStack: [Int] = []
+    private var navForwardStack: [Int] = []
     private var inspectorToken: MountToken?
 
     // Text-Model Bridge (P00): coalesced mirror of the NSTextView into the HostKit buffer seam.
@@ -622,6 +627,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 (self?.surface as? RichTextSurface)?.codeEditorView.clearSearchHighlights()
             }
             ctx.surfaces.scrollToByteRange = { [weak self] range in
+                self?.recordNavPosition()
                 (self?.surface as? RichTextSurface)?.codeEditorView.selectAndScroll(toByteRange: range)
             }
             ctx.surfaces.editorSelectedText = { [weak self] in
@@ -1067,6 +1073,46 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
     }
 
     @objc func toggleSoftWrap() {}
+
+    // MARK: — Per-window jump history (⌃⌘←/⌃⌘→)
+
+    private func recordNavPosition() {
+        guard let sf = surface as? RichTextSurface else { return }
+        navBackStack.append(sf.codeEditorView.selectionOrCaretByteRange().lowerBound)
+        navForwardStack.removeAll()
+    }
+
+    @objc func navigateBack() {
+        guard let sf = surface as? RichTextSurface, let target = navBackStack.popLast() else { return }
+        navForwardStack.append(sf.codeEditorView.selectionOrCaretByteRange().lowerBound)
+        sf.codeEditorView.selectAndScroll(toByteRange: target..<target)
+    }
+
+    @objc func navigateForward() {
+        guard let sf = surface as? RichTextSurface, let target = navForwardStack.popLast() else { return }
+        navBackStack.append(sf.codeEditorView.selectionOrCaretByteRange().lowerBound)
+        sf.codeEditorView.selectAndScroll(toByteRange: target..<target)
+    }
+
+    // MARK: — File lock/unlock
+
+    /// Flips the file's Finder "locked" flag on disk and mirrors it into the text view's
+    /// editability — a locked file can be viewed but not typed into, matching Finder's own
+    /// meaning of "locked" (not a separate app-only concept).
+    @objc func toggleFileLock() {
+        guard var url = fileURL else { return }
+        do {
+            var values = try url.resourceValues(forKeys: [.isUserImmutableKey])
+            let newLocked = !(values.isUserImmutable ?? false)
+            values.isUserImmutable = newLocked
+            try url.setResourceValues(values)
+            (surface as? RichTextSurface)?.codeEditorView.textView.isEditable = !newLocked
+            docContext?.surfaces.showHUD?(newLocked ? "lock.fill" : "lock.open.fill",
+                                          newLocked ? "Locked" : "Unlocked")
+        } catch {
+            docContext?.surfaces.showHUD?("exclamationmark.triangle", "Couldn't change lock state")
+        }
+    }
 
     @objc func toggleLeftPanel(_ sender: Any?) {
         guard let li = leftItem else { return }

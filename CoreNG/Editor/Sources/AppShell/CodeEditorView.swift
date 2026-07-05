@@ -192,6 +192,11 @@ final class DropOpenTextView: NSTextView {
     /// ⌘ + scroll zooms the font of this (active) editor instead of scrolling.
     var onCommandScroll: ((_ deltaY: CGFloat) -> Void)?
 
+    /// Resolves a character index to a detected URL, if any — set by `CodeEditorView`. Checked
+    /// in `mouseDown` before the multi-caret ⌘-click handling, so ⌘-clicking a URL opens it
+    /// instead of dropping a caret there.
+    var linkLookup: ((Int) -> URL?)?
+
     override func scrollWheel(with event: NSEvent) {
         if event.modifierFlags.contains(.command) {
             // Prefer the high-resolution trackpad delta; fall back to the mouse-wheel delta.
@@ -258,6 +263,13 @@ final class DropOpenTextView: NSTextView {
         }
         guard event.modifierFlags.contains(.command), event.clickCount == 1 else {
             super.mouseDown(with: event)
+            return
+        }
+        // ⌘-click on a detected URL opens it instead of dropping a caret there.
+        let clickPoint = convert(event.locationInWindow, from: nil)
+        let clickIdx = characterIndexForInsertion(at: clickPoint)
+        if let url = linkLookup?(clickIdx) {
+            NSWorkspace.shared.open(url)
             return
         }
         // `super.mouseDown` normally makes the view first responder as a side effect of
@@ -535,6 +547,8 @@ final class CodeEditorView: NSView {
         tv.onDropFiles = { [weak self] urls in self?.onDropFiles?(urls) }
         // ⌘ + scroll → zoom this editor's font (scroll up = bigger, down = smaller).
         tv.onCommandScroll = { [weak self] deltaY in self?.zoomFont(by: deltaY) }
+        // ⌘-click on a detected URL opens it (checked before the multi-caret ⌘-click handling).
+        tv.linkLookup = { [weak self] idx in self?.link(at: idx) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -697,7 +711,34 @@ final class CodeEditorView: NSView {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             self?.applyHighlight()
+            self?.detectLinks()
         }
+    }
+
+    // MARK: — Clickable URL detection
+
+    /// Every detected URL's range + parsed value, refreshed on the same debounce as syntax
+    /// highlighting. `⌘`-click on one of these (checked in `DropOpenTextView.mouseDown` before
+    /// the multi-caret ⌘-click handling) opens it instead of adding a caret.
+    private var detectedLinks: [(range: NSRange, url: URL)] = []
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    private func detectLinks() {
+        guard let detector = Self.linkDetector, let lm = textView.layoutManager,
+              let storage = textView.textStorage else { return }
+        let str = textView.string as NSString
+        lm.removeTemporaryAttribute(.underlineStyle, forCharacterRange: NSRange(location: 0, length: storage.length))
+        detectedLinks = []
+        detector.enumerateMatches(in: str as String, range: NSRange(location: 0, length: str.length)) { result, _, _ in
+            guard let result, let url = result.url else { return }
+            detectedLinks.append((result.range, url))
+            lm.addTemporaryAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, forCharacterRange: result.range)
+        }
+    }
+
+    /// The link at `idx`, if `idx` falls inside a detected URL range — nil otherwise.
+    private func link(at idx: Int) -> URL? {
+        detectedLinks.first { idx >= $0.range.location && idx < $0.range.location + $0.range.length }?.url
     }
 
     private func applyHighlight() {
