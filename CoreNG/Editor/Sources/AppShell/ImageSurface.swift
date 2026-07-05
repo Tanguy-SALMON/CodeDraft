@@ -80,7 +80,7 @@ import ProfileKit
     /// Shared with the `ImageSurface(...)` construction site in `EditorWindowController`,
     /// which needs the same fallback before this instance exists yet.
     static func backgroundColor(for theme: Theme) -> NSColor {
-        theme.background.map { NSColor(red: $0.r, green: $0.g, blue: $0.b, alpha: $0.a) }
+        theme.background.map(NSColor.init)
             ?? NSColor(white: 0.08, alpha: 1)
     }
 }

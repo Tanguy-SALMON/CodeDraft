@@ -473,13 +473,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             let currentTheme = appCtx.theme.current
             applyThemeBackground(currentTheme, to: w)
             if let accentThemeColor = currentTheme.accent {
-                let accentNSColor = NSColor(red: accentThemeColor.r, green: accentThemeColor.g, blue: accentThemeColor.b, alpha: accentThemeColor.a)
-                NSColor.setThemeAccentColor(accentNSColor)
+                NSColor.setThemeAccentColor(NSColor(accentThemeColor))
             }
             // The caret always uses the theme's vibrant caret colour (explicit caret, else
             // accent, else the keyword hue) — never the dull system default.
-            let caretTC = currentTheme.caretColor
-            sf.setCaretColor(NSColor(red: caretTC.r, green: caretTC.g, blue: caretTC.b, alpha: caretTC.a))
+            sf.setCaretColor(NSColor(currentTheme.caretColor))
             // Tint the folder-navigator icons to the theme.
             navigatorVC?.applyTheme(currentTheme)
             // The huge-file viewport tier adopts the full active theme (background + token
@@ -500,12 +498,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
                         // Update control accent to the theme's accent color
                         if let accentThemeColor = newTheme.accent {
-                            let accentNSColor = NSColor(red: accentThemeColor.r, green: accentThemeColor.g, blue: accentThemeColor.b, alpha: accentThemeColor.a)
-                            NSColor.setThemeAccentColor(accentNSColor)
+                            NSColor.setThemeAccentColor(NSColor(accentThemeColor))
                         }
                         // Re-tint the caret to the new theme's vibrant caret colour.
-                        let caretTC = newTheme.caretColor
-                        sf.setCaretColor(NSColor(red: caretTC.r, green: caretTC.g, blue: caretTC.b, alpha: caretTC.a))
+                        sf.setCaretColor(NSColor(newTheme.caretColor))
                         // Re-tint the folder-navigator icons live.
                         self.navigatorVC?.applyTheme(newTheme)
 
@@ -808,7 +804,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
 
     private func applyThemeBackground(_ theme: Theme, to w: NSWindow) {
         if let bg = theme.background {
-            w.backgroundColor = NSColor(red: bg.r, green: bg.g, blue: bg.b, alpha: bg.a)
+            w.backgroundColor = NSColor(bg)
         } else {
             w.backgroundColor = .textBackgroundColor
         }

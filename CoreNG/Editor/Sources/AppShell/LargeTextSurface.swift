@@ -61,13 +61,10 @@ import RenderKit
 
     /// Adopt the full active theme (called by EditorWindowController).
     func applyTheme(_ t: Theme) {
-        func ns(_ c: ThemeColor) -> NSColor {
-            NSColor(red: c.r, green: c.g, blue: c.b, alpha: c.a)
-        }
-        let bg = t.background.map(ns) ?? NSColor(white: 0.08, alpha: 1)
-        let fg = ns(t.color(for: .other))
-        let caret = ns(t.caretColor)
-        let sel = (t.accent.map(ns) ?? ns(t.caretColor)).withAlphaComponent(0.4)
+        let bg = t.background.map(NSColor.init) ?? NSColor(white: 0.08, alpha: 1)
+        let fg = NSColor(t.color(for: .other))
+        let caret = NSColor(t.caretColor)
+        let sel = (t.accent.map(NSColor.init) ?? NSColor(t.caretColor)).withAlphaComponent(0.4)
         textView.applyColors(background: bg, foreground: fg, caret: caret, selection: sel)
     }
 
