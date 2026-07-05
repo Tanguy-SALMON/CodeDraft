@@ -110,6 +110,23 @@
     .module-card b { display: block; font-size: 0.88rem; margin-bottom: 3px; }
     .module-card span { font-size: 0.82rem; color: var(--ink-soft); }
 
+    /* Apple-style "how it works" strip (internals subsections) */
+    .lead-line { color: var(--ink-soft); max-width: 72ch; font-size: 1.05rem; margin: 4px 0 22px; }
+    .lead-line strong { color: var(--ink); }
+    .pipeline-grid { display: flex; flex-wrap: wrap; gap: 16px; margin: 4px 0 28px; }
+    .pipeline-step { position: relative; flex: 1 1 220px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.75); border-radius: 16px; padding: 20px 18px; display: flex; flex-direction: column; gap: 6px; transition: transform 0.2s var(--ease-out), box-shadow 0.2s; }
+    .pipeline-step:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(23,76,235,0.10); }
+    .pipeline-step .step-num { position: absolute; top: 14px; right: 16px; font-size: 0.7rem; font-weight: 800; color: #fff; background: var(--brand-grad); width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+    .pipeline-step .pipeline-ic { font-size: 1.05rem; color: var(--grad-bottom); margin-bottom: 2px; }
+    .pipeline-step b { font-size: 0.96rem; font-weight: 700; padding-right: 24px; }
+    .pipeline-step span { font-size: 0.85rem; color: var(--ink-soft); line-height: 1.5; }
+    .pipeline-step span strong { color: var(--ink); }
+    .pipeline-step:not(:last-child)::after { content: "\f061"; font-family: "Font Awesome 6 Free"; font-weight: 900; position: absolute; top: 50%; right: -20px; transform: translateY(-50%); font-size: 0.8rem; color: #c3c3cc; display: none; }
+    @media (min-width: 1000px) { .pipeline-step:not(:last-child)::after { display: block; } }
+
+    .signal-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 20px; }
+    .signal-pill { font-size: 0.82rem; font-weight: 650; padding: 6px 14px; border-radius: 20px; background: rgba(23,76,235,0.08); border: 1px solid rgba(23,76,235,0.18); color: var(--grad-bottom); }
+
     /* Shortcuts reference — Apple-style key caps */
     .shortcuts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 6px; }
     .shortcut-group { background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.75); border-radius: 16px; padding: 18px 20px; }
@@ -151,6 +168,10 @@
     [data-theme="dark"] .callout { background: rgba(26,230,161,0.08); border-color: rgba(26,230,161,0.25); }
     [data-theme="dark"] .stat-card { background: rgba(28,28,36,0.7); border-color: rgba(255,255,255,0.08); }
     [data-theme="dark"] .module-card { background: rgba(28,28,36,0.6); border-color: rgba(255,255,255,0.07); }
+    [data-theme="dark"] .pipeline-step { background: rgba(28,28,36,0.65); border-color: rgba(255,255,255,0.08); }
+    [data-theme="dark"] .pipeline-step:hover { box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    [data-theme="dark"] .pipeline-step:not(:last-child)::after { color: #4a4a56; }
+    [data-theme="dark"] .signal-pill { background: rgba(74,222,128,0.12); border-color: rgba(74,222,128,0.28); color: #4ade80; }
     [data-theme="dark"] .shortcut-group { background: rgba(28,28,36,0.7); border-color: rgba(255,255,255,0.08); }
     [data-theme="dark"] .shortcut-row { border-bottom-color: rgba(255,255,255,0.07); }
     [data-theme="dark"] kbd { color: #f0f0f5; background: linear-gradient(180deg,#3c3c48,#2a2a34); border-color: rgba(255,255,255,0.14); border-bottom-color: rgba(0,0,0,0.4); box-shadow: none; }
@@ -365,12 +386,47 @@
                 </div>
 
                 <h3 class="subhead">How a huge file stays fast</h3>
-                <p style="color:var(--ink-soft);max-width:72ch;margin-bottom:8px;">Opening a file just memory-maps it — nothing is read up front. The hard part of any editor is line lookup: "line 4,000,000" has no fixed byte offset. CoreNG solves it with a <strong>sparse checkpoint index</strong> — every 2,048 lines, it records the byte offset where that line starts, keeping the whole index under 1 MB even for a 100 GB file. Finding a line means jumping to the nearest checkpoint, then a bounded scan of at most 2,048 lines using <code>memchr</code> directly on the mapped memory — the same libc primitive that gives <code>grep</code> its speed, no copying, no full-file rescans. Edits go through the same piece table, so inserting or deleting text never moves the rest of the file.</p>
-                <p style="color:var(--ink-soft);max-width:72ch;">A background actor indexes the file in 4 MB chunks, yielding between chunks so the UI never blocks, and seeds the index from the file's head first so scrolling feels instant while the rest indexes behind the scenes. Files are also routed by size into render tiers — full experience under 50 MB, a lighter viewport-only mode up to 1 GB, and a budget-rendering mode above that — so behavior degrades gracefully instead of falling off a cliff.</p>
+                <p class="lead-line">Opening a file just <strong>memory-maps it</strong> — nothing is read up front, and edits go through the same piece table, so inserting or deleting text never moves the rest of the file.</p>
+                <div class="pipeline-grid">
+                    <div class="pipeline-step">
+                        <span class="step-num">1</span>
+                        <i class="fa-solid fa-map-location-dot pipeline-ic"></i>
+                        <b>Memory-map, don't load</b>
+                        <span>The file is mapped, not read into RAM — a 100 GB file opens exactly as fast as a 1 MB one.</span>
+                    </div>
+                    <div class="pipeline-step">
+                        <span class="step-num">2</span>
+                        <i class="fa-solid fa-list-ol pipeline-ic"></i>
+                        <b>Sparse checkpoint index</b>
+                        <span>Every <strong>2,048 lines</strong>, the byte offset is recorded — the whole index stays <strong>under 1 MB</strong>, even for a 100 GB file.</span>
+                    </div>
+                    <div class="pipeline-step">
+                        <span class="step-num">3</span>
+                        <i class="fa-solid fa-bolt pipeline-ic"></i>
+                        <b><code>memchr</code> bounded scan</b>
+                        <span>Jump to the nearest checkpoint, then scan at most 2,048 lines directly on the mapped memory — the same primitive that gives <code>grep</code> its speed.</span>
+                    </div>
+                    <div class="pipeline-step">
+                        <span class="step-num">4</span>
+                        <i class="fa-solid fa-layer-group pipeline-ic"></i>
+                        <b>Background indexing, render tiers</b>
+                        <span>Indexed in <strong>4 MB</strong> chunks behind the scenes. Full experience under <strong>50 MB</strong>, viewport-only up to <strong>1 GB</strong>, budget rendering above.</span>
+                    </div>
+                </div>
 
                 <h3 class="subhead">How search works</h3>
-                <p style="color:var(--ink-soft);max-width:72ch;margin-bottom:8px;">In-buffer find operates on raw UTF-8 bytes, not Swift's grapheme clusters, avoiding Unicode segmentation overhead entirely. Literal search streams the memory-mapped buffer in 4 MiB windows, so cost scales with the number of matches, not file size.</p>
-                <p style="color:var(--ink-soft);max-width:72ch;">Draft Search (⌘K) is a different problem — matching a half-remembered file name or a typo — so it uses an <strong>ensemble</strong> instead of one algorithm: exact match, prefix match, contains, token-prefix, subsequence compactness, preview-contains, and trigram similarity are each scored and summed, so a strong signal in one dimension wins even when the others are weak. The whole thing is <strong>model-free and fully on-device</strong> — plain Swift string/byte comparison, zero network calls, no LLM. A planned fourth signal layers on-device embeddings on top, gated so semantic recall only kicks in once the lexical signal already indicates relevance.</p>
+                <p class="lead-line"><strong>In-buffer find</strong> runs on raw UTF-8 bytes, not grapheme clusters — no Unicode segmentation overhead — streaming the mapped buffer in <strong>4 MiB windows</strong>, so cost scales with matches found, not file size.</p>
+                <p class="lead-line" style="margin-bottom:10px;"><strong>⌘K Draft Search</strong> is a different problem — a half-remembered name, not a path — so it runs an ensemble of signals instead of one algorithm, each scored and summed so a strong signal wins even when the others come up empty:</p>
+                <div class="signal-pills">
+                    <span class="signal-pill">Exact</span>
+                    <span class="signal-pill">Prefix</span>
+                    <span class="signal-pill">Contains</span>
+                    <span class="signal-pill">Token-prefix</span>
+                    <span class="signal-pill">Subsequence</span>
+                    <span class="signal-pill">Preview-contains</span>
+                    <span class="signal-pill">Trigram</span>
+                </div>
+                <div class="callout"><strong>Model-free and fully on-device</strong> — plain Swift string/byte comparison, zero network calls, no LLM. A planned fourth signal layers on-device embeddings on top, gated so semantic recall only kicks in once the lexical signal already indicates relevance.</div>
             </section>
 
             <!-- SHORTCUTS -->
