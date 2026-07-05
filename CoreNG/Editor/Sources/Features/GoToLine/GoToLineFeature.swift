@@ -75,10 +75,7 @@ public final class GoToLineFeature: AppFeature {
     }
 
     private func showBar() {
-        let keyWin = NSApp.keyWindow ?? NSApp.mainWindow
-        let ctrl = controllers.last(where: { $0.ctrl.hostWindow != nil && $0.ctrl.hostWindow === keyWin })?.ctrl
-            ?? controllers.last?.ctrl
-        ctrl?.show()
+        controllers.frontController()?.show()
     }
 }
 

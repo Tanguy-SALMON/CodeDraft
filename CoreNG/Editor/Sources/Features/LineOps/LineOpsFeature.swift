@@ -137,11 +137,7 @@ public final class LineOpsFeature: AppFeature {
     /// Newest controller attached to the key window; falls back to the newest overall — same
     /// resolution rule as FindFeature/FindMultiFeature so a shortcut always lands on the document
     /// the user is actually looking at.
-    private func frontController() -> LineOpsController? {
-        let keyWin = NSApp.keyWindow ?? NSApp.mainWindow
-        return controllers.last(where: { $0.ctrl.hostWindow != nil && $0.ctrl.hostWindow === keyWin })?.ctrl
-            ?? controllers.last?.ctrl
-    }
+    private func frontController() -> LineOpsController? { controllers.frontController() }
 }
 
 // MARK: - LineOpsController

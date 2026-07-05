@@ -76,11 +76,7 @@ public final class CommentingFeature: AppFeature {
 
     /// Newest controller attached to the key window; falls back to the newest overall so a
     /// shortcut fired before any window has become key yet still lands somewhere sensible.
-    private func frontController() -> CommentingController? {
-        let keyWin = NSApp.keyWindow ?? NSApp.mainWindow
-        return controllers.last(where: { $0.ctrl.hostWindow != nil && $0.ctrl.hostWindow === keyWin })?.ctrl
-            ?? controllers.last?.ctrl
-    }
+    private func frontController() -> CommentingController? { controllers.frontController() }
 }
 
 // MARK: - CommentingController

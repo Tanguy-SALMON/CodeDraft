@@ -98,11 +98,7 @@ public final class FindFeature: AppFeature {
     }
 
     /// The newest controller on the key window (fall back to the newest overall).
-    private func frontController() -> FindBarController? {
-        let keyWin = NSApp.keyWindow ?? NSApp.mainWindow
-        return controllers.last(where: { $0.ctrl.hostWindow != nil && $0.ctrl.hostWindow === keyWin })?.ctrl
-            ?? controllers.last?.ctrl
-    }
+    private func frontController() -> FindBarController? { controllers.frontController() }
 
     private func showFindBar(replace: Bool) {
         frontController()?.show(replace: replace)
