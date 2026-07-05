@@ -120,6 +120,14 @@
     kbd { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 0.75rem; font-weight: 600; color: #3a3a44; background: linear-gradient(180deg, #ffffff, #eef0f3); border: 1px solid rgba(0,0,0,0.12); border-bottom: 2px solid rgba(0,0,0,0.16); border-radius: 6px; padding: 2.5px 6px; min-width: 20px; text-align: center; box-shadow: 0 1px 0 rgba(255,255,255,0.7) inset; }
     .shortcut-note { font-size: 0.88rem; color: var(--ink-soft); margin-top: 4px; }
 
+    /* Cmd+K hero showcase */
+    .flagship-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 12px; border-radius: 20px; background: var(--brand-grad); color: #fff; margin-bottom: 12px; }
+    .cmdk-hero { display: flex; align-items: center; gap: 26px; background: linear-gradient(135deg, rgba(26,230,161,0.12), rgba(23,76,235,0.10)); border: 1px solid rgba(23,76,235,0.18); border-radius: 22px; padding: 28px 32px; margin: 6px 0 26px; }
+    .cmdk-hero .big-kbd { display: flex; gap: 8px; flex: none; }
+    .cmdk-hero .big-kbd kbd { font-size: 1.5rem; padding: 12px 20px; border-radius: 12px; min-width: 0; }
+    .cmdk-hero .cmdk-copy h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 4px; }
+    .cmdk-hero .cmdk-copy p { color: var(--ink-soft); font-size: 0.95rem; }
+
     footer { text-align: center; padding: 40px 20px; color: #9a9aa5; font-size: 0.88rem; }
     footer a { color: var(--grad-bottom); text-decoration: none; }
 
@@ -193,6 +201,7 @@
             <h4>On this page</h4>
             <a href="#modes">Two modes</a>
             <a href="#drafts">Draft features</a>
+            <a href="#cmdk">⌘K Search</a>
             <a href="#editing">Writing &amp; editing</a>
             <a href="#ai">AI assistant</a>
             <a href="#open">Open, run &amp; convert</a>
@@ -242,6 +251,32 @@
                     <div class="feat"><h3><i class="fa-solid fa-door-closed"></i> Silent close</h3><p>Close a draft and it is already saved to your folder. No "Save changes?" pop-up ever appears.</p></div>
                     <div class="feat"><h3><i class="fa-solid fa-clipboard"></i> Paste &amp; run</h3><p>Paste a snippet and the app spots its language right away, names it, and saves it — ready to run in one click.</p></div>
                     <div class="feat"><h3><i class="fa-solid fa-i-cursor"></i> Title-bar rename</h3><p>Rename a draft from the title bar and the file on disk follows. The title, Recents, and editor all update together.</p></div>
+                </div>
+            </section>
+
+            <!-- CMD+K SEARCH -->
+            <section class="block" id="cmdk">
+                <span class="flagship-badge"><i class="fa-solid fa-star"></i> The flagship feature</span>
+                <h2><span class="ic"><i class="fa-solid fa-bolt"></i></span> ⌘K — Search Drafts</h2>
+                <p class="intro">If CodeDraft has one feature the whole app was really built to justify, this is it. Drafts have no folders to browse and no names you chose yourself — so finding one again had to work by feel, not by filing. This got more design and engineering time than anything else in the app.</p>
+
+                <div class="cmdk-hero">
+                    <span class="big-kbd"><kbd>⌘</kbd><kbd>K</kbd></span>
+                    <span class="cmdk-copy">
+                        <h3>Works from anywhere in the app</h3>
+                        <p>Press it, start typing — no menu, no click. A Spotlight-style panel drops in, ranks as you type, and Return jumps you straight into the result, cursor and all.</p>
+                    </span>
+                </div>
+
+                <h3 class="subhead">The story</h3>
+                <p style="color:var(--ink-soft);max-width:72ch;margin-bottom:14px;">A normal project has a file tree you organize by hand, so a fuzzy filename matcher is enough — you already half-remember the path. A draft has neither: it's an auto-named scratch note, one of maybe hundreds, and the thing you remember is never the filename. It's a stray keyword, a typo, half a phrase in the wrong order, or just the general idea of what the file was about. A plain substring filter fails at all four of those. So instead of one matching algorithm, ⌘K runs an <strong>ensemble</strong> — exact title, title-prefix, contains, token-prefix, subsequence compactness, preview-contains, and trigram similarity are each scored and summed, so one strong signal wins even when the others come up empty. A fourth layer of on-device semantic embeddings sits on top of that, gated so it only engages once the lexical signals already suggest relevance. All of it runs <strong>fully on-device, model-free where it can be</strong> — no network round-trip, which is also why it's instant.</p>
+
+                <h3 class="subhead">Where it earns its keep</h3>
+                <div class="feat-grid">
+                    <div class="feat"><h3><i class="fa-solid fa-magnifying-glass-plus"></i> A stray keyword, not a filename</h3><p>You remember the curl command had "Bearer token" in it somewhere — you never remember what you named the file. Type the phrase, not the name, and it still surfaces.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-keyboard"></i> Typos don't break it</h3><p>Type "kubernets" or "recieve" and the draft you're thinking of still comes up — exact spelling was never the requirement.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-shuffle"></i> Half-remembered, wrong order</h3><p>Type "parse json" for a file actually named <code>json-parser.py</code> — word order doesn't matter, only that the pieces are there.</p></div>
+                    <div class="feat"><h3><i class="fa-solid fa-brain"></i> Search the idea, not the words</h3><p>Type "sort algorithm" and a draft titled <code>quicksort.swift</code> that never uses those two words together still surfaces — the semantic layer understands the concept, not just the letters.</p></div>
                 </div>
             </section>
 
