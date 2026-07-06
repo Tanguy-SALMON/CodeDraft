@@ -1016,14 +1016,33 @@ redecode 150ms later (`scheduleDecode`), so the fade-in briefly shows whatever s
 frame was last published before the real image lands — the classic "flash of wrong content"
 bug, not a rendering bug per se.
 
-**Status:** not started.
+**Status:** attempted 2026-07-06, stopped — riskier than scoped, see below. Not shipped.
 
-**Difficulty:** Bug 1 (route real images through the hex base surface + `HexImageFeature`'s
-existing overlay toggle instead of a dedicated `ImageSurface`) — 2/5, routing/policy change,
-mainly needs retesting that `ImageSurface`'s read-only save-passthrough still works when
-reached via the toggle. Bug 2 (don't reveal the overlay until `decodeNow()` resolves for the
-current generation, and never publish a `.corrupt`/static frame for a stale in-flight decode) —
-1/5, reorder `toggle()` to decode-then-reveal, no architecture change.
+**Real difficulty (revised after attempting it): 3/5, multi-file, touches HostKit + save
+path — NOT the 2/5 routing tweak first estimated.** Two blockers found when tracing the actual
+open/save pipeline:
+1. **The overlay would show permanent static, not the real image.** `HexImageFeature` decodes
+   from `ctx.buffer` — but for any binary/image file, `FileService.open` builds that buffer via
+   a lossy Latin-1 → UTF-8 → LF-normalize pipeline (`FileService.swift` ~L79-89), which mangles
+   raw image bytes (e.g. a PNG's `0x89` signature byte becomes `0xC2 0x89`). `ImageDecoder`
+   would fail on that mangled buffer and permanently fall back to its "TV static" placeholder —
+   not just during the toggle race, but always. This is *why* `EditorWindowController` deliberately
+   decodes real images from `r.originalData`, not `r.buffer` (`EditorWindowController.swift`
+   ~L261-272) — a seam `HexImageFeature` doesn't have access to today (`DocumentContext` only
+   exposes `buffer`).
+2. **⌘S would corrupt the image file on disk.** `ImageSurface.saveSnapshot()` returns
+   `.rawBytes(originalBytes)` — a deliberate byte-exact passthrough so saving a picture never
+   re-encodes it. Rerouting images through the viewport/hex tier makes `saveSnapshot()` return
+   `.buffer(buf)` instead, which would write the mangled Latin-1/UTF-8/LF buffer back to disk,
+   destroying the image on save.
+
+**What a real fix needs:** plumb `originalData` (already present on `OpenResult`) through a new
+`HostKit` seam so (a) `HexImageFeature` can decode the picture overlay from real bytes, and
+(b) the viewport save path gets a `.rawBytes` passthrough for `.image` files — only then can
+`Policy`/`SurfaceRouter` safely route `.image` through hex-first, and only then does the Bug 2
+decode-before-reveal reorder become meaningful (right now it'd be inert, since the overlay
+never shows a real picture through this pipeline). Treat Bug 1 and Bug 2 as one change, not two
+— don't ship the Bug 2 reorder alone, it's unverifiable until Bug 1's seam exists.
 
 ---
 
