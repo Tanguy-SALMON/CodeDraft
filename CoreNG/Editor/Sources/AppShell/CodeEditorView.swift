@@ -686,6 +686,11 @@ final class CodeEditorView: NSView {
         }
         rulerView?.invalidate()
         scheduleHighlight()
+        // Single chokepoint for every rich-tier font change (⌘±, reset, ⌘-scroll zoom, and the
+        // menu/settings font-family pickers all route through here) — broadcast so the editor
+        // grid overlay re-syncs its cell spacing to the new line height. The viewport tier posts
+        // its own from ViewportSurface.zoomFont.
+        NotificationCenter.default.post(name: .editorFontChanged, object: nil)
     }
 
     /// Real (not guessed) line height for the live font, as NSLayoutManager/NSParagraphStyle
