@@ -459,6 +459,58 @@ final class FindBarModel: ObservableObject {
     var onDismiss: (() -> Void)?
     var onNext: (() -> Void)?
     var onPrev: (() -> Void)?
+
+    // MARK: Search history (⌘F bar) — shell-style up/down recall over the shared MRU store.
+
+    /// Index into `FindHistoryStore.shared.entries` while navigating; nil means "not recalling"
+    /// (the field shows the user's live draft, not a history entry).
+    private var historyNav: Int?
+    /// The in-progress query captured the moment recall starts, restored when Down walks past the
+    /// newest entry — so browsing history never destroys what the user was typing.
+    private var historyDraft: String = ""
+
+    /// Commit the current query: record it in the MRU history (deduped, capped) and step to the
+    /// next match. Called on Return. Empty queries are neither recorded nor stepped.
+    func commitSearch() {
+        let q = query
+        historyNav = nil
+        guard !q.isEmpty else { return }
+        FindHistoryStore.shared.push(q)
+        onNext?()
+    }
+
+    /// Recall an OLDER history entry (Up arrow). First press stashes the live draft and shows the
+    /// most-recent entry; each subsequent press walks further back, clamped at the oldest.
+    func recallOlder() {
+        let entries = FindHistoryStore.shared.entries
+        guard !entries.isEmpty else { return }
+        if let nav = historyNav {
+            historyNav = min(nav + 1, entries.count - 1)
+        } else {
+            historyDraft = query
+            historyNav = 0
+        }
+        query = entries[historyNav ?? 0]
+        onQueryChanged?()
+    }
+
+    /// Recall a NEWER entry (Down arrow). Walks toward the present; stepping past the newest entry
+    /// restores the stashed draft and exits recall. No-op when not currently recalling.
+    func recallNewer() {
+        guard let nav = historyNav else { return }
+        let entries = FindHistoryStore.shared.entries
+        if nav <= 0 {
+            historyNav = nil
+            query = historyDraft
+        } else {
+            historyNav = nav - 1
+            query = entries[min(historyNav ?? 0, max(entries.count - 1, 0))]
+        }
+        onQueryChanged?()
+    }
+
+    /// The user typed into the field — abandon any in-flight history recall so Down/Up restart clean.
+    func noteManualEdit() { historyNav = nil }
 }
 
 // MARK: - Pill styles (Apple-design pass)
@@ -548,13 +600,18 @@ struct FindBarView: View {
                     get: { model.query },
                     set: { val in
                         model.query = val
+                        model.noteManualEdit()
                         model.onQueryChanged?()
                     }
                 ))
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .accessibilityLabel("Find")
-                .onSubmit { model.onNext?() }
+                // Return commits the query to search history (MRU) and steps to the next match.
+                .onSubmit { model.commitSearch() }
+                // Shell-style recall: Up = older query, Down = newer / back to the live draft.
+                .onKeyPress(.upArrow) { model.recallOlder(); return .handled }
+                .onKeyPress(.downArrow) { model.recallNewer(); return .handled }
 
                 if model.matchCount > 0 {
                     Text(model.currentIndex.map { "\($0 + 1) of \(model.matchCount)" }
