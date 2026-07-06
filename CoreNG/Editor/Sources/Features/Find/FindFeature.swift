@@ -161,12 +161,20 @@ final class FindBarController {
         seedFromSelectionAndSearch()
     }
 
-    /// If the editor has a (single-line) selection, put it in the find field, run the search, and
-    /// jump to the first occurrence.
+    /// Seed the find field, run the search, and jump to the first occurrence. Preference order:
+    /// 1. A single-line editor selection, if one exists.
+    /// 2. Otherwise, the general pasteboard's string content (VS Code-style clipboard seeding).
+    /// If neither yields a usable string, leave the existing query untouched.
     private func seedFromSelectionAndSearch() {
-        guard let sel = ctx.surfaces.editorSelectedText?(),
-              !sel.isEmpty, !sel.contains("\n") else { return }
-        model.query = sel
+        let seed: String
+        if let sel = ctx.surfaces.editorSelectedText?(), !sel.isEmpty, !sel.contains("\n") {
+            seed = sel
+        } else if let clip = NSPasteboard.general.string(forType: .string), !clip.isEmpty {
+            seed = clip
+        } else {
+            return
+        }
+        model.query = seed
         searchTask?.cancel()
         searchTask = Task { [weak self] in
             await self?.runSearch(current: nil)
