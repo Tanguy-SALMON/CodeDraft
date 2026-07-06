@@ -830,3 +830,277 @@ patterns in the codebase (tokenizer-style scanning, temporary-attribute overlays
 text replacement), but wiring them together (detect → draw → click-hit-test → panel → write
 back in the original format) is a real multi-step feature, not a one-line addition. Rough
 estimate ~150–200 lines.
+
+---
+
+## SearchKit completeness audit (2026-07-06)
+
+Asked: "Check if SearchKit really contains all the search features? Try to understand better
+all that part."
+
+**Verdict: essentially complete, well-organized, two real gaps found.** Literal search
+(memmem / Boyer-Moore-Horspool), regex (`NSRegularExpression`, chunk-aware), case-sensitive
+toggle, whole-word match, search-in-selection, capture-group replace (`$1`/`${1}`),
+case-preserving replace, cancellable/async chunked search over huge files — all present in
+`SearchKit`. Incremental search-as-you-type and search history are correctly layered in
+`Features/Find*` instead, not missing — that's organization, not a gap.
+
+**Gap 1 — Find-bar history is built but disconnected.** `FindHistoryStore` (in
+`FindMultiFeature.swift`, UserDefaults-backed, capped at 50 entries) is only ever written to by
+⌘D (add next match) / ⇧⌘L (select all). The plain ⌘F find bar (`FindFeature.swift`,
+`FindBarModel`) never reads or writes it — no up/down-arrow recall, no dropdown — despite
+PRP 19 claiming "history dropdown" as done. Looks unfinished/disconnected, not un-started.
+
+**Gap 2 — dead/broken replace-all code path.** `SearchSession.fetchGroupBytes` (~line 190-198)
+is a stub that always returns `[]`. It's only reachable through the older
+`previewReplaceAll`/`applyReplaceAll` path — the buffer-aware path
+(`previewReplaceAllWithBuffer`/`replacementBytes`) that the app actually uses works correctly.
+If anything still calls the old path, `$1`-style replacements would silently produce empty
+capture groups.
+
+**Status:** not started — audit only, no code changed.
+
+**Difficulty:** Gap 1 (wire `FindHistoryStore` into the plain find bar, add up/down recall +
+dropdown to `FindBarModel`/`FindBarController`) — 2/5, ~40-60 lines, no core touched. Gap 2
+(delete the dead `previewReplaceAll`/`applyReplaceAll`/`fetchGroupBytes` path once confirmed
+unreachable, or fix `fetchGroupBytes` if something still calls it) — 1/5 to delete, needs a
+quick call-site check first.
+
+---
+
+## Editor grid: line-height drift on font resize + doesn't scroll with content (2026-07-06)
+
+Reported: "Make the grid fit the text line height, even when we resize the font... when I
+scroll down, the grid does not move." (Grid color in light theme is already good — no
+complaint there.)
+
+**Bug 1 — cell size mismatch, worse after resizing.** `GridState.liveMetrics` falls back to
+`GridMetrics(fontSize:square:)`, which *guesses* line height as `round(fontSize * 1.30)`
+instead of reading the real TextKit line height. The guess only coincidentally lines up at
+some sizes and drifts further at others. Metrics only refresh on the
+`"CodeDraft.editorFontChanged"` notification — worth confirming every zoom path (⌘+/⌘−, pinch)
+actually posts it.
+`CoreNG/Editor/Sources/Features/Grid/EditorGridFeature.swift` (`liveMetrics` ~L138-148,
+fallback ~L312-323).
+
+**Bug 2 — grid is static, doesn't track scroll.** `GridOverlayView.body`'s `Canvas` draws its
+rules at fixed view-local coordinates (`y = metrics.topInset + vSpacing`, `originX = 15`) —
+there's no read of scroll offset anywhere, no clip-view bounds observation. The overlay is
+correctly pinned/sized to the container (`mountOverlay`, L188-212) but its *drawn content*
+never shifts, so it visually detaches the instant you scroll.
+`CoreNG/Editor/Sources/Features/Grid/EditorGridFeature.swift` (`GridOverlayView.body`
+~L239-279).
+
+**Status:** not started.
+
+**Difficulty:** Bug 1 — 1/5 if it's just a missing notification post on some zoom path; up to
+2/5 (~40 lines) if the fallback formula itself needs to read real TextKit line-height metrics
+instead of guessing. Bug 2 — 2/5 (~30-60 lines): needs a scroll-offset seam (either a
+`boundsDidChangeNotification` subscription on the clip view, or a new `HostKit` surfaces
+accessor) threaded into the `Canvas` draw origin, redrawn on scroll.
+
+---
+
+## Minimap click/drag resets horizontal scroll to zero (2026-07-06)
+
+Reported: "When I click on the minimap, the text translates left — happens even with few
+lines," ruling out the previously-suspected theory that it was about line-count-dependent
+gutter/column width.
+
+**Root cause confirmed, nothing to do with line count.** Both `scrollToFraction` closures in
+`CoreNG/Editor/Sources/AppShell/EditorWindowController.swift` (viewport tier ~L749-756,
+rich-text tier ~L779-786) build a fresh `CGPoint(x: 0, y: newY)` and call
+`sv.contentView.scroll(to:)` — `NSClipView.scroll(to:)` sets `bounds.origin` wholesale, so any
+existing horizontal scroll offset (e.g. from scrolling right on a long line) gets unconditionally
+zeroed on every minimap click/drag, regardless of file size.
+
+**Fix:** read `sv.contentView.bounds.origin.x` and preserve it instead of hardcoding `x: 0`, in
+both closures.
+
+**Status:** not started — root cause fully diagnosed, trivial fix, safe for a cheap worker.
+
+**Difficulty:** 1/5 — one-line change × 2 call sites.
+
+---
+
+## Legacy CotEditor removal: scoping check (2026-07-06)
+
+Asked: "The goal now is to remove all the last part of CotEditor, and clean the build folder.
+Ideally, test the usefulness of every folder by moving it to a temp directory and seeing if v2
+still compiles, then trash the temp folder."
+
+**The move-to-/tmp compile test doesn't work — the two trees are already fully independent.**
+Confirmed via grep: `CoreNG/Package.swift` has no path dependency on `../CodeDraft` or
+`../Packages`, no file under `CoreNG/` imports `CotEditor`, `build_app.sh` never references
+`CoreNG`, and `CodeDraft.xcodeproj` has zero hits for "CoreNG". `cd CoreNG && make app` will
+succeed identically whether or not legacy `CodeDraft/`/`Packages/` exist on disk — moving a
+legacy folder to `/tmp` and rebuilding CoreNG proves nothing, since it isn't testing a real
+dependency edge.
+
+**What to check instead:** this isn't a compile-graph question, it's a feature-parity
+question — v1 and v2 are separate codebases by design. The real gate is
+`V1-RETIREMENT.md`'s open checklist (bracket-flash highlight, double-click select-enclosing,
+Pattern Sort dialog, per-open-panel encoding override, Finder-metadata subsystem, drag-drop
+file→template insertion, native share picker, `OptionalMenu`, ~6 missing Reformat formatters,
+minimap per-token color) triaged item-by-item to port-or-drop, then a check for *runtime*
+coupling (shared `~/.local/CodeDraft/Drafts/` on-disk format, shared bundle id, which
+`/Applications/CodeDraft.app` LaunchServices actually opens) — that's the one place the two
+apps could actually collide, not the build graph.
+
+**Build folder cleanup — this part is real and safe right now.** `./build/` (legacy xcodebuild
+output) is **4.7 GB** and stale — safe to `rm -rf build/` immediately, unrelated to the parity
+question. `./CodeDraft.app` is 62 MB, `./CoreNG/CodeDraft.app` is 9.1 MB, no stray Xcode
+DerivedData or `CoreNG/.build` found.
+
+**Status:** not started (parity triage) / ready to run now (build cleanup, `rm -rf build/`).
+
+**Difficulty:** build cleanup — trivial, one command. Parity triage — ongoing, item-by-item
+(see `V1-RETIREMENT.md`), no single "difficulty" number applies.
+
+---
+
+## Legacy `.xls`/`.ppt` extraction failure — not a CoreNG regression (2026-07-06)
+
+Reported: opening `WP_Contact List 02072026.xls` fails to extract in CoreNG; "was well working
+on v1."
+
+**Investigated and could not reproduce** — the referenced file doesn't currently exist on disk
+to test against. But the code comparison rules out a real regression:
+
+- CoreNG's `.xls`/`.doc`/`.ppt` path (`OfficeExtractor.extractLegacyOffice`,
+  `Features/Extraction/OfficeExtractor.swift` ~L249) is a near line-for-line port of v1's
+  `OfficeDocumentReader.readLegacy` — both shell to `/usr/bin/textutil -convert txt`, both
+  gated by the same extension set, both explicitly branch legacy OLE2 formats off before any
+  zip logic (correctly — `.xls` is not a zip, unlike `.xlsx`).
+- **Ruled out:** path-quoting bug from spaces/digits in the filename — both apps pass
+  `Process.arguments` as a Swift array straight to `execve`, never through a shell string.
+- **Real bug found, but symmetric in both apps (not new in CoreNG):** `textutil -convert txt`
+  against a file it can't convert prints its error to **stdout** but returns **exit code 0**.
+  Both `ProcessRunner`/`ExtractionProcessRunner` only capture `stderr`, so a soft failure (a
+  known, already-commented limitation: "xls and ppt may not be supported by textutil on this
+  system version") produces a confusing empty `Error:` note instead of a clear message — in
+  both v1 and CoreNG equally.
+
+**Most likely explanation:** this specific `.xls` is genuine old BIFF format that
+`/usr/bin/textutil` can't convert on the current macOS version — the "it worked in v1" memory
+may need re-checking (maybe it was opened via Finder/Excel directly, or the file used back then
+was actually `.xlsx`, not legacy `.xls`).
+
+**Status:** needs a real repro before any fix — please re-supply the file or its current path.
+
+**Difficulty:** low, once reproduced — (a) capture stdout as well as stderr so failures are
+informative instead of a blank `Error:`, and (b) add a spreadsheet-capable fallback converter
+(e.g. `soffice --headless --convert-to csv` if LibreOffice is present) for when `textutil` fails
+on legacy `.xls`/`.ppt`.
+
+---
+
+## Picture/hex view: wrong default + noise glitch on toggle (2026-07-06)
+
+Reported: "I'd prefer hex shown first, then picture. When I toggle, I see noise before it
+settles."
+
+**Bug 1 — picture is hardcoded first, hex is never the base for real images.**
+`ProfileKit/Policy.swift` (~L17-26) hardcodes `viewMode: .image` for any file with
+`kind == .image`, and `SurfaceRouter` checks that *before* anything else, so
+`EditorWindowController` builds a plain `ImageSurface` (`NSImageView`, no hex at all) as the
+base surface for real images. Meanwhile `HexImageFeature` is already architected the way the
+user wants — its own doc comment says images should open as hex with a picture *overlay*, hex
+being the default (`showingImage=false`) — but that logic only ever engages for non-image
+binaries, because the image-first branch short-circuits it away for actual pictures.
+
+**Bug 2 — visible noise on toggle.** `ImageDecoder.decode()` intentionally renders raw bytes as
+an RGBA "TV static" grid when it can't produce a real image (meant for genuinely corrupt
+files). `HexImageController.toggle()` reveals the overlay immediately but only *schedules* the
+redecode 150ms later (`scheduleDecode`), so the fade-in briefly shows whatever stale/nil/static
+frame was last published before the real image lands — the classic "flash of wrong content"
+bug, not a rendering bug per se.
+
+**Status:** not started.
+
+**Difficulty:** Bug 1 (route real images through the hex base surface + `HexImageFeature`'s
+existing overlay toggle instead of a dedicated `ImageSurface`) — 2/5, routing/policy change,
+mainly needs retesting that `ImageSurface`'s read-only save-passthrough still works when
+reached via the toggle. Bug 2 (don't reveal the overlay until `decodeNow()` resolves for the
+current generation, and never publish a `.corrupt`/static frame for a stale in-flight decode) —
+1/5, reorder `toggle()` to decode-then-reveal, no architecture change.
+
+---
+
+## Manual Save/Save As doesn't reuse the auto-detected extension (2026-07-06)
+
+Reported: "Is there a way to set an extension automatically when I save a draft manually? The
+app should already know the extension it picked for auto-save — I should just type a name and
+keep it."
+
+**Confirmed gap.** Auto-archive already detects the language and its extension
+(`DraftLanguageGuesser` + a language→extension table), but that result is cached in a private
+property of `DraftArchiver` (`Features/Drafts/DraftsFeature.swift`) — invisible to
+`EditorWindowController.saveAs()`. Manual save's panel just prefills `"Untitled"` with no
+extension and no `allowedContentTypes`, so the two save paths are fully decoupled today: the
+user has to retype the whole name and extension by hand, and could pick a different one than
+auto-save already chose.
+
+**Status:** not started.
+
+**Difficulty:** 2/5, ~30-40 lines, no core touched (`AppShell` + `Features/Drafts` glue only):
+promote the extension-mapping helper out of `DraftArchiver` so both call sites can use it,
+read the buffer's first few KB at save time to run the same guesser, then have `saveAs()` set
+`panel.allowedContentTypes` to the detected extension and prefill just a bare name (no
+extension) so the panel appends/enforces it automatically.
+
+---
+
+## Cmd+F should seed from selection, then clipboard, replacing the old query (2026-07-06)
+
+Reported: "When I search something, and want to search a second thing, Cmd+F should search the
+selected text first, or the last clipboard item if nothing's selected — replacing the previous
+query in that case."
+
+**Current behavior confirmed.** `FindBarController.seedFromSelectionAndSearch()`
+(`Features/Find/FindFeature.swift` ~L166-175) already prefills from the editor selection when
+one exists (non-empty, single-line) and searches immediately. But when there's no selection, it
+just `return`s early — the field keeps whatever query was already there. There's no clipboard
+fallback at all today.
+
+**Status:** not started.
+
+**Difficulty:** 1/5, ~8-12 lines — in `seedFromSelectionAndSearch()`, when the selection check
+fails, fall back to `NSPasteboard.general.string(forType: .string)` before giving up, and only
+skip re-seeding if both selection and pasteboard are empty/nil. No other call sites need
+changes since `show(replace:)` already calls this on every Cmd+F.
+
+---
+
+## DOCUMENTATION.html: remove "personal fork of CotEditor" footer credit (2026-07-06)
+
+Reported: "Remove that from the footer" (the `CodeDraft — a personal fork of CotEditor. ·
+Back to home · Feature reference` line).
+
+**Trivial, no investigation needed.** One line in `DOCUMENTATION.html`'s `<footer>` — drop the
+"a personal fork of CotEditor" clause, keep the nav links (Back to home / Feature reference).
+Same line likely also exists in `index.html`'s footer — check both.
+
+**Status:** not started.
+
+**Difficulty:** 1/5 — single-line HTML edit, no CSS/logic impact.
+
+---
+
+## DOCUMENTATION.html: pair "Writing & editing" cards by text length (2026-07-06)
+
+Reported: "In Writing & editing of DOCUMENTATION, try to pair block by text size."
+
+**What's meant:** the `.feat-grid` in that section is a 2-column CSS grid — cards with very
+short text (e.g. "Editor grid") currently sit next to cards with much longer text (e.g. the
+newly-expanded "Ligatures" or "Clickable links" cards), so row heights look uneven since each
+row is only as tall as its tallest card padded around a much shorter neighbor. Reordering the
+card markup so a short card pairs with another short card (and long with long) would make each
+row's two cards closer in height, reading cleaner.
+
+**Status:** not started.
+
+**Difficulty:** 1/5 — pure reordering of existing `<div class="feat">` blocks within the
+section, no new CSS/markup needed (could also consider `align-items: start` +
+`grid-auto-rows` if a masonry-style layout is wanted instead of reordering, but reordering is
+the simpler fix that matches what was asked).
