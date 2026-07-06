@@ -255,7 +255,8 @@ enum OfficeExtractor {
             arguments: ["-convert", "txt", "-output", tmp.path, url.path])
         if r.exitCode == 0,
            let text = try? String(contentsOf: tmp, encoding: .utf8),
-           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           looksLikeText(text) { return text }
         let fmt: String
         switch url.pathExtension.lowercased() {
         case "doc": fmt = "Word 97-2003 (.doc)"
@@ -265,6 +266,23 @@ enum OfficeExtractor {
         }
         let errNote = r.stderr.isEmpty ? "" : "\nError: \(r.stderr)"
         return "Could not extract from \(url.lastPathComponent) (\(fmt)).\ntextutil exit: \(r.exitCode)\(errNote)\nSuggestion: export as .docx/.xlsx/.pptx."
+    }
+
+    /// `textutil` returns exit 0 and emits *valid-UTF-8 but binary-garbage* output when handed a
+    /// legacy BIFF `.xls`/`.doc`/`.ppt` it can't actually parse — it just leaks the OLE2 container
+    /// as "text" (format-code fragments interleaved with control bytes). Without this guard the app
+    /// would dump ~250 KB of noise straight into the editor instead of the graceful "Could not
+    /// extract" message. Real extracted text is almost entirely printable; the garbage is >50%
+    /// control characters, so a small threshold on a leading sample separates them reliably.
+    static func looksLikeText(_ s: String) -> Bool {
+        var control = 0, total = 0
+        for scalar in s.unicodeScalars {
+            total += 1
+            if scalar.value < 0x20, scalar != "\n", scalar != "\r", scalar != "\t" { control += 1 }
+            if total >= 8192 { break }
+        }
+        guard total > 0 else { return false }
+        return Double(control) / Double(total) < 0.10
     }
 
     // MARK: iWork
