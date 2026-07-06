@@ -751,7 +751,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     let docH = sv.documentView?.frame.height ?? 0
                     let clipH = sv.contentSize.height
                     let newY = max(0, fraction) * max(0, docH - clipH)
-                    sv.contentView.scroll(to: CGPoint(x: 0, y: newY))
+                    let currentX = sv.contentView.bounds.origin.x
+                    sv.contentView.scroll(to: CGPoint(x: currentX, y: newY))
                     sv.reflectScrolledClipView(sv.contentView)
                 }
                 surfaces.currentFontSize = { 13 }
@@ -781,7 +782,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                         let docH = sv.documentView?.frame.height ?? 0
                         let clipH = sv.contentSize.height
                         let newY = max(0, fraction) * max(0, docH - clipH)
-                        sv.contentView.scroll(to: CGPoint(x: 0, y: newY))
+                        let currentX = sv.contentView.bounds.origin.x
+                        sv.contentView.scroll(to: CGPoint(x: currentX, y: newY))
                         sv.reflectScrolledClipView(sv.contentView)
                     }
                     surfaces.currentFontSize = { [weak tv] in tv?.font?.pointSize ?? 13 }
