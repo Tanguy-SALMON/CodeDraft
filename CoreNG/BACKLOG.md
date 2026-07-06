@@ -961,7 +961,7 @@ not started.
 
 ---
 
-## Legacy `.xls`/`.ppt` extraction failure — not a CoreNG regression (2026-07-06)
+## Legacy `.xls`/`.ppt` extraction failure — not a CoreNG regression (2026-07-06) — PARTIAL (2026-07-06)
 
 Reported: opening `WP_Contact List 02072026.xls` fails to extract in CoreNG; "was well working
 on v1."
@@ -988,12 +988,27 @@ to test against. But the code comparison rules out a real regression:
 may need re-checking (maybe it was opened via Finder/Excel directly, or the file used back then
 was actually `.xlsx`, not legacy `.xls`).
 
-**Status:** needs a real repro before any fix — please re-supply the file or its current path.
+**REPRO'D + PARTIALLY FIXED (2026-07-06) — commit `56020e4`.** The file was re-supplied
+(`Composite Document File V2`, NPOI-generated OLE2/CFBF — genuine legacy BIFF). Ran the exact
+extraction path: `textutil -convert txt` returns **exit 0** and writes ~250 KB of *valid-UTF-8
+but binary-garbage* output (the OLE2 container leaked as "text" — 57% control characters, format
+codes like `"$"#,##0`/`dd/mm/yyyy` and a stray name fragment, but none of the actual contact
+rows). The old guard only checked exit-code + non-empty UTF-8, so it **passed** and the app dumped
+all 250 KB of noise straight into the editor — that's the "just does not work" the user saw.
 
-**Difficulty:** low, once reproduced — (a) capture stdout as well as stderr so failures are
-informative instead of a blank `Error:`, and (b) add a spreadsheet-capable fallback converter
-(e.g. `soffice --headless --convert-to csv` if LibreOffice is present) for when `textutil` fails
-on legacy `.xls`/`.ppt`.
+- **Confirmed NOT a v1 regression:** `textutil` simply can't parse legacy BIFF `.xls` — same
+  limitation in both apps. "Worked in v1" was misremembered (likely a different/`.xlsx` file, or
+  the same garbage went unnoticed). No system converter is available to do it properly:
+  no LibreOffice/`soffice`/`ssconvert`, `openpyxl` is `.xlsx`-only, `xlrd` absent.
+- **Fix shipped:** added `OfficeExtractor.looksLikeText()` — a control-char ratio check (>10% on
+  a leading 8 KB sample = not real text) so garbage output falls through to the existing clean
+  "Could not extract from … (Excel 97-2003 (.xls)). … export as .docx/.xlsx/.pptx." message
+  instead of being shown. Matches the owner's "just show a message, no heavy library" steer.
+
+**Still open (deferred, low priority):** actually *extracting* legacy `.xls`/`.doc`/`.ppt`
+content would need a spreadsheet-capable converter — a bundled `soffice --headless --convert-to
+csv` call when LibreOffice happens to be installed, or a native BIFF parser. Not worth a heavy
+dependency for a small editor; the graceful message is the accepted behavior for now.
 
 ---
 
