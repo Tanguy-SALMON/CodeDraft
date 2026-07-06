@@ -97,21 +97,6 @@ public actor SearchSession: MatchProvider {
         return all[idx]
     }
 
-    public func previewReplaceAll(_ q: SearchQuery, template: String) async -> ReplacePreview {
-        var edits: [(range: Range<Int>, replacement: [UInt8])] = []
-        var sample: [(Range<Int>, String)] = []
-        let matchStream = await engine.start(q)
-        for await m in matchStream {
-            let groupBytes = fetchGroupBytes(m)
-            let rep = Replacer.expand(template: template, isRegex: q.options.isRegex, groupBytes: groupBytes)
-            edits.append((range: m.range, replacement: rep))
-            if sample.count < 5 {
-                sample.append((m.range, String(decoding: rep, as: UTF8.self)))
-            }
-        }
-        return ReplacePreview(count: edits.count, edits: edits, sample: sample)
-    }
-
     public func applyReplaceAll(_ preview: ReplacePreview, session: EditSession) async throws {
         guard !preview.edits.isEmpty else { return }
         // Sort high-to-low so byte offsets stay valid as we build the batch.
@@ -170,31 +155,14 @@ public actor SearchSession: MatchProvider {
     }
 
     public func replaceOne(match: Match, template: String, isRegex: Bool, session: EditSession) async throws {
-        let groupBytes = fetchGroupBytes(match)
-        let rep = Replacer.expand(template: template, isRegex: isRegex, groupBytes: groupBytes)
         let buf = session.buffer
+        let rep = await replacementBytes(for: match, template: template, isRegex: isRegex, buffer: buf)
         let removed: [UInt8] = (try? await buf.read(byteRange: match.range)) ?? []
         let now = ContinuousClock.now
         let part = EditCommand(range: match.range, removedBytes: removed, insertedBytes: rep, timestamp: now)
         let finalSel = Selection(anchor: match.range.lowerBound + rep.count, head: match.range.lowerBound + rep.count)
         try await session.applyCompound([part], label: "Replace", finalSelections: [finalSel])
         await cursor.reset()
-    }
-
-    // For regex paths, groupBytes are read from the match's stored ranges.
-    // For literal paths, no groups — return empty inner arrays.
-    // In this implementation, we inline the group text from the buffer.
-    // Since SearchSession holds the buffer via engine, we read via session.buffer when available.
-    // For the preview path, groups are not available from byte ranges without a buffer ref;
-    // return empty (literal mode works without groups; regex groups need the buffer).
-    private func fetchGroupBytes(_ m: Match) -> [[UInt8]] {
-        // Groups are byte ranges into the buffer. Since we can't await here (sync context),
-        // and the actual group text is embedded in the match range for simple cases,
-        // return empty groups for now; the expand() function handles missing groups as empty.
-        // The session's buffer would be needed for true group extraction.
-        // For literal replacements (no groups), this is correct.
-        // For regex group replacement in previewReplaceAll, caller must pass groupBytes.
-        return []
     }
 
     public func previewReplaceAllWithBuffer(_ q: SearchQuery, template: String, buffer: DocumentBuffer) async -> ReplacePreview {
