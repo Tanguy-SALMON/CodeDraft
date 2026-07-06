@@ -86,6 +86,13 @@ final class OpenCoordinator {
     }
 
     func newDocument() {
+        // Project mode: when the frontmost window has a folder open, create the new file on
+        // disk inside that project (prompt → create → open → refresh tree) instead of spawning
+        // an unrelated blank draft. `newFileInProject()` returns false when the front window
+        // isn't a project window, so the common case below is completely unchanged.
+        if let key = NSApp.keyWindow?.delegate as? EditorWindowController, key.newFileInProject() {
+            return
+        }
         let wc = EditorWindowController.empty(coordinator: self)
         adopt(wc)
         present(wc)

@@ -1228,6 +1228,86 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         li.animator().isCollapsed.toggle()
     }
 
+    /// The folder this window is rooted at when in *project mode* (a folder is open in the
+    /// sidebar navigator), or `nil` for a plain draft/single-file window. Same test the
+    /// `isReusableEmpty` reuse check uses to tell a real folder window apart.
+    var projectRootURL: URL? { navigatorVC?.rootURL }
+
+    /// Project-mode **New File**: if this window has a folder open, ask for a file name, create
+    /// an empty file inside the project root, open it for editing, and refresh the tree.
+    /// Returns `true` if it handled the request (project mode); `false` means "not a project
+    /// window — the caller should fall back to a blank draft" (today's behaviour, unchanged).
+    @MainActor
+    func newFileInProject() -> Bool {
+        guard let root = projectRootURL, window != nil else { return false }
+        promptNewFileName(in: root, initial: "")
+        return true
+    }
+
+    /// Present the filename sheet and, on confirm, validate + create the file. Re-presents
+    /// itself (seeded with the typed name) after an error so the user can correct and retry;
+    /// Cancel does nothing (no file created, no window opened).
+    @MainActor
+    private func promptNewFileName(in root: URL, initial: String) {
+        guard let w = window else { return }
+        let alert = NSAlert()
+        alert.messageText = "New File in “\(root.lastPathComponent)”"
+        alert.informativeText = "Enter a name for the new file."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.placeholderString = "untitled.txt"
+        field.stringValue = initial
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Create")
+        alert.addButton(withTitle: "Cancel")
+        // Focus the text field so the user can type immediately.
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: w) { [weak self] response in
+            guard let self else { return }
+            guard response == .alertFirstButtonReturn else { return }   // Cancel → nothing
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if name.isEmpty {
+                self.retryNewFile(in: root, name: initial, message: "Please enter a file name.")
+                return
+            }
+            // A single filename only — never a path. "/" is the path separator; ":" is the
+            // legacy HFS separator Finder still forbids in names.
+            if name.contains("/") || name.contains(":") {
+                self.retryNewFile(in: root, name: name,
+                                  message: "A file name can’t contain “/” or “:”.")
+                return
+            }
+            let target = root.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: target.path) {
+                self.retryNewFile(in: root, name: name,
+                                  message: "“\(name)” already exists in this folder. Choose a different name.")
+                return
+            }
+            guard FileManager.default.createFile(atPath: target.path, contents: Data()) else {
+                self.retryNewFile(in: root, name: name, message: "Couldn’t create “\(name)”.")
+                return
+            }
+            // Show it in the tree at once (don't wait for the 0.4s watcher debounce), then open
+            // it for editing through the same in-place pipeline a navigator click uses.
+            self.navigatorVC?.reloadNow()
+            self.openFromNavigator(target)
+        }
+    }
+
+    /// Report why the create failed, then re-open the name sheet seeded with the typed name.
+    @MainActor
+    private func retryNewFile(in root: URL, name: String, message: String) {
+        guard let w = window else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Couldn’t Create File"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.beginSheetModal(for: w) { [weak self] _ in
+            // Hop a runloop turn so the first sheet is fully dismissed before the next appears.
+            DispatchQueue.main.async { self?.promptNewFileName(in: root, initial: name) }
+        }
+    }
+
     /// Handle a click on a navigator row (legacy behaviour): a file opens *in this window's*
     /// editor pane — the folder tree stays put — instead of spawning a new window. Runs the
     /// open-router so office/binary files still extract; only true folders defer to the

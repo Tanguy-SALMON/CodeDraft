@@ -136,6 +136,11 @@ final class FileTreeViewController: NSViewController {
 
     var rootURL: URL? { rootNode?.url }
 
+    /// Force an immediate rebuild of the tree from disk — used right after creating a file in
+    /// the project so the new row appears at once instead of waiting for the 0.4s watcher
+    /// debounce. Preserves the current expansion state (same path as a watcher reload).
+    func reloadNow() { reload(force: true) }
+
     /// Retint the tree's icon colours from the active editor theme (called on open + on switch).
     /// Cheap: no rebuild — just refresh the colours of the rows already on screen.
     func applyTheme(_ theme: Theme) {
