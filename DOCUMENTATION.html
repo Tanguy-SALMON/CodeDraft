@@ -137,6 +137,19 @@
     kbd { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 0.75rem; font-weight: 600; color: #3a3a44; background: linear-gradient(180deg, #ffffff, #eef0f3); border: 1px solid rgba(0,0,0,0.12); border-bottom: 2px solid rgba(0,0,0,0.16); border-radius: 6px; padding: 2.5px 6px; min-width: 20px; text-align: center; box-shadow: 0 1px 0 rgba(255,255,255,0.7) inset; }
     .shortcut-note { font-size: 0.88rem; color: var(--ink-soft); margin-top: 4px; }
 
+    /* FAQ */
+    .faq-item { background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.75); border-radius: 14px; padding: 20px 22px; margin-bottom: 16px; }
+    .faq-item h3 { font-size: 1.02rem; font-weight: 700; margin-bottom: 10px; }
+    .faq-item p { font-size: 0.94rem; color: var(--ink-soft); margin-bottom: 10px; }
+    .faq-item p:last-child { margin-bottom: 0; }
+    .faq-eras { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
+    .faq-era { border-radius: 12px; padding: 14px 16px; }
+    .faq-era.old { background: rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.06); }
+    .faq-era.new { background: rgba(26,230,161,0.08); border: 1px solid rgba(26,230,161,0.28); }
+    .faq-era .lbl { display: block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); margin-bottom: 6px; }
+    .faq-era .flow { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.94rem; font-weight: 600; color: var(--ink); }
+    .faq-era .via { font-size: 0.82rem; color: var(--ink-soft); margin-top: 4px; }
+
     /* Cmd+K hero showcase */
     .flagship-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 12px; border-radius: 20px; background: var(--brand-grad); color: #fff; margin-bottom: 12px; }
     .cmdk-hero { display: flex; align-items: center; gap: 26px; background: linear-gradient(135deg, rgba(26,230,161,0.12), rgba(23,76,235,0.10)); border: 1px solid rgba(23,76,235,0.18); border-radius: 22px; padding: 28px 32px; margin: 6px 0 26px; }
@@ -175,6 +188,9 @@
     [data-theme="dark"] .shortcut-group { background: rgba(28,28,36,0.7); border-color: rgba(255,255,255,0.08); }
     [data-theme="dark"] .shortcut-row { border-bottom-color: rgba(255,255,255,0.07); }
     [data-theme="dark"] kbd { color: #f0f0f5; background: linear-gradient(180deg,#3c3c48,#2a2a34); border-color: rgba(255,255,255,0.14); border-bottom-color: rgba(0,0,0,0.4); box-shadow: none; }
+    [data-theme="dark"] .faq-item { background: rgba(28,28,36,0.7); border-color: rgba(255,255,255,0.08); }
+    [data-theme="dark"] .faq-era.old { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.08); }
+    [data-theme="dark"] .faq-era.new { background: rgba(26,230,161,0.07); border-color: rgba(26,230,161,0.22); }
 
     @media (max-width: 880px) {
         .doc-wrap { grid-template-columns: 1fr; gap: 20px; }
@@ -229,6 +245,7 @@
             <a href="#workspace">Workspace &amp; looks</a>
             <a href="#internals">Under the hood</a>
             <a href="#shortcuts">Shortcuts</a>
+            <a href="#faq">FAQ</a>
         </aside>
 
         <main class="doc-main">
@@ -491,6 +508,40 @@
                     </div>
                 </div>
                 <p class="shortcut-note"><strong>Mouse gestures worth knowing:</strong> ⌘-click empty text drops a multi-cursor caret; ⌘-click a link opens it; double-click inside a quoted string or bracket pair selects the whole enclosed content; ⌘ + scroll zooms the editor font.</p>
+            </section>
+
+            <!-- FAQ -->
+            <section class="block" id="faq">
+                <h2><span class="ic"><i class="fa-solid fa-circle-question"></i></span> FAQ</h2>
+                <p class="intro">Questions we actually get asked.</p>
+
+                <div class="faq-item">
+                    <h3>Will the code go on GitHub?</h3>
+                    <p>Honest answer: no plan to. Not out of secrecy — the actual reasoning is that the case for
+                    "publish it publicly on GitHub" was built for a collaboration model that AI coding assistants
+                    have quietly made optional.</p>
+                    <p>Open source's real value was never the license text — it was the <em>protocol</em>: a public
+                    repo plus Git let a stranger read your code, fix a bug, and hand the fix back as a pull request.
+                    That protocol needed the code to be public, because the collaborator was a person who had no
+                    other way in.</p>
+                    <div class="faq-eras">
+                        <div class="faq-era old">
+                            <span class="lbl">Open Source Era</span>
+                            <div class="flow">Human ↔ Human</div>
+                            <div class="via">collaboration via Git</div>
+                        </div>
+                        <div class="faq-era new">
+                            <span class="lbl">AI Era</span>
+                            <div class="flow">LLM ↔ LLM</div>
+                            <div class="via">collaboration via MCP</div>
+                        </div>
+                    </div>
+                    <p>An AI agent doesn't need the code on GitHub to read it, understand it, extend it, or fix it —
+                    it needs access to the codebase, which it already has, locally, the same way this app's own
+                    development happens. The collaborator-onboarding problem that GitHub solved for humans is
+                    solved differently now. That's the whole argument — not that open source is wrong, just that
+                    its reason for existing has moved.</p>
+                </div>
             </section>
 
         </main>
