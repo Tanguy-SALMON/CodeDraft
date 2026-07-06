@@ -1,3 +1,4 @@
+import Foundation
 import BufferKit
 import EditKit
 import SearchKit
@@ -16,7 +17,9 @@ public struct AppContext: Sendable {
     }
 
     @MainActor
-    public func makeDocumentContext(buffer: DocumentBuffer, editor: Editor, search: SearchEngine) -> DocumentContext {
-        DocumentContext(buffer: buffer, editor: editor, search: search, surfaces: WindowSurfaces())
+    public func makeDocumentContext(buffer: DocumentBuffer, editor: Editor, search: SearchEngine,
+                                    originalData: Data? = nil) -> DocumentContext {
+        DocumentContext(buffer: buffer, editor: editor, search: search,
+                        surfaces: WindowSurfaces(), originalData: originalData)
     }
 }

@@ -15,13 +15,18 @@ public struct Policy: Sendable {
 
 public func resolvePolicy(for p: DocumentProfile) -> Policy {
     if p.kind == .image {
+        // Images open hex-first — the byte/text dump shows first, exactly like any other
+        // binary, and the P29 HexImageFeature adds a toggle-able rendered-picture overlay on
+        // top. (Previously `viewMode: .image` short-circuited SurfaceRouter into a bare
+        // NSImageView that never reached the hex tier or the picture toggle.) Byte-exact save
+        // is preserved by EditorWindowController handing the untouched original bytes back.
         return Policy(
             tier: .scan,
-            capabilities: Capability.scanDefaults,
-            viewMode: .image,
-            render: RenderPolicy(softWrap: false, showInvisibles: false),
+            capabilities: Capability.scanDefaults.union([.hexView]),
+            viewMode: .hex,
+            render: RenderPolicy(softWrap: false, showInvisibles: false, charBudgetPerFrame: 4096),
             highlight: .none,
-            statusLabel: "Image — read-only"
+            statusLabel: "Image — hex view, picture available"
         )
     }
     if p.isBinary {

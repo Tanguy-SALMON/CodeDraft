@@ -12,6 +12,12 @@ final class ViewportSurface: EditingSurface {
     private let lec: LiveEditController
     private let buf: DocumentBuffer
 
+    /// Set only for image documents: the untouched original file bytes (FileKit's
+    /// `OpenResult.originalData`). When present, `saveSnapshot()` hands these straight back so
+    /// ⌘S on a picture writes byte-identical bytes — never the lossy decode/LF-normalize buffer,
+    /// which would corrupt the image on disk. `nil` for ordinary text/binary viewport documents.
+    private let rawBytesForSave: Data?
+
     // The huge-file tier is intentionally NOT syntax-highlighted: lexing was laggy and adds no
     // real value on 100 MB+ dumps. Text renders in the theme's default colour on the theme
     // background (readable + instant). Only the background + token base colour come from the theme.
@@ -24,7 +30,8 @@ final class ViewportSurface: EditingSurface {
         didSet { lec.onTextChange = onTextChange }
     }
 
-    init(buffer: DocumentBuffer, policy: Policy, language: Language?, theme: Theme) {
+    init(buffer: DocumentBuffer, policy: Policy, language: Language?, theme: Theme,
+         rawBytesForSave: Data? = nil) {
         let rv = DocumentRenderView(buffer: buffer, theme: theme)
         let sess = EditSession(buffer: buffer)
         let ctrl = LiveEditController(editor: sess, render: rv, buffer: buffer)
@@ -33,6 +40,7 @@ final class ViewportSurface: EditingSurface {
         self.lec = ctrl
         self.buf = buffer
         self.theme = theme
+        self.rawBytesForSave = rawBytesForSave
 
         // Adopt the user's stored editor font size + comfortable line spacing.
         render.setPresentation(font: EditorFontStore.current(), lineSpacing: ViewportMetrics.lineSpacing)
@@ -98,7 +106,12 @@ final class ViewportSurface: EditingSurface {
     /// read whole, so it opts out of the in-memory mirror (P00) by returning `nil`.
     var liveText: String? { nil }
 
-    func saveSnapshot() async -> SaveSource { .buffer(buf) }
+    func saveSnapshot() async -> SaveSource {
+        // Image documents: byte-exact passthrough of the untouched original bytes — never write
+        // the lossy decode/LF-normalize buffer, which would corrupt the picture on disk.
+        if let raw = rawBytesForSave { return .rawBytes(raw) }
+        return .buffer(buf)
+    }
 
     func undo() { (render.scrollView.documentView as? DocumentView)?.undo(nil) }
     func redo() { (render.scrollView.documentView as? DocumentView)?.redo(nil) }

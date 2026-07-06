@@ -109,9 +109,22 @@ final class HexImageController {
 
     // MARK: Eligibility
 
-    private func probeEligibility() async {
+    /// Bytes to decode the *picture* from. Prefer `ctx.originalData` (the untouched file bytes) —
+    /// `ctx.buffer` has been through FileKit's decode/LF-normalize pipeline, which mangles raw
+    /// image bytes (a PNG's `0x89` → `0xC2 0x89`, CR/LF rewritten) and only ever decodes to the
+    /// raw-byte "static" placeholder. Falls back to the buffer when no original bytes exist.
+    private func sourceBytes() async -> [UInt8]? {
+        if let data = ctx.originalData, !data.isEmpty {
+            let len = min(data.count, Self.readCap)
+            return [UInt8](data.prefix(len))
+        }
         let len = min(await ctx.buffer.byteLength, Self.readCap)
-        guard len > 0, let bytes = try? await ctx.buffer.read(byteRange: 0..<len) else { return }
+        guard len > 0 else { return nil }
+        return try? await ctx.buffer.read(byteRange: 0..<len)
+    }
+
+    private func probeEligibility() async {
+        guard let bytes = await sourceBytes() else { return }
         let url = info().url
         let eligible = ImageDecoder.isImage(bytes, url: url)
 
@@ -139,8 +152,16 @@ final class HexImageController {
         guard isImage else { return }
         showingImage.toggle()
         ctx.surfaces.setImageToggle?(true, showingImage)
-        if showingImage { scheduleDecode() }   // ensure the freshest render when revealed
-        setOverlayVisible(showingImage, animated: true)
+        if showingImage {
+            // Decode the current bytes and reveal the overlay only once the real picture is
+            // ready — revealing first (as before) briefly faded in a stale/nil/static frame.
+            Task { [weak self] in
+                await self?.decodeNow()
+                self?.setOverlayVisible(true, animated: true)
+            }
+        } else {
+            setOverlayVisible(false, animated: true)
+        }
     }
 
     // MARK: Decode (debounced, off-main)
@@ -154,8 +175,7 @@ final class HexImageController {
     }
 
     private func decodeNow() async {
-        let len = min(await ctx.buffer.byteLength, Self.readCap)
-        guard len > 0, let bytes = try? await ctx.buffer.read(byteRange: 0..<len) else { return }
+        guard let bytes = await sourceBytes() else { return }
         // CGImage isn't Sendable, so decode in-context (bytes are capped at readCap). ImageIO's
         // own work is C-level and brief for typical assets; the read above already happened async.
         let result = ImageDecoder.decode(bytes)

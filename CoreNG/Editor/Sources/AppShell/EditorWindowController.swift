@@ -221,6 +221,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                 let profile = Profiler.profile(open: r)
                 let pol = resolvePolicy(for: profile)
                 policy = pol
+                // Images now route through the hex/text viewport tier (hex-first, with the
+                // rendered picture available as a HexImageFeature toggle overlay). Remember it so
+                // the viewport surface gets a byte-exact save passthrough of the original bytes.
+                let isImageDoc = profile.kind == .image
                 lap("profile+policy done")
 
                 lang = Language.forFileName(url.lastPathComponent) ?? Language.forExtension(url.pathExtension)
@@ -272,8 +276,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
                     builtSurface = ImageSurface(originalBytes: originalData, image: image, background: bg)
                     lap("image surface built (\(image == nil ? "decode failed" : "\(Int(image!.size.width))x\(Int(image!.size.height))"))")
                 } else {
-                    // Viewport branch: never reads 0..<byteLength
-                    builtSurface = ViewportSurface(buffer: r.buffer, policy: pol, language: lang, theme: currentTheme)
+                    // Viewport branch: never reads 0..<byteLength. For an image, hand the
+                    // untouched original bytes to the surface so ⌘S writes them back byte-exact
+                    // instead of the lossy decode/LF-normalize buffer (which would corrupt it).
+                    builtSurface = ViewportSurface(buffer: r.buffer, policy: pol, language: lang,
+                                                   theme: currentTheme,
+                                                   rawBytesForSave: isImageDoc ? r.originalData : nil)
                     lap("viewport surface built")
                 }
 
@@ -488,7 +496,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
             let buffer = openResult?.buffer ?? DocumentBuffer.empty()
             let editSession = EditSession(buffer: buffer)
             let search = SearchSession(buffer: buffer, session: editSession)
-            let ctx = appCtx.makeDocumentContext(buffer: buffer, editor: editSession, search: search)
+            // Expose the untouched original file bytes so the HexImageFeature preview decodes the
+            // TRUE picture (the `buffer` is FileKit's lossy decode/LF-normalize pipeline output).
+            let ctx = appCtx.makeDocumentContext(buffer: buffer, editor: editSession, search: search,
+                                                 originalData: openResult?.originalData)
             self.docContext = ctx
 
             // Restore an on-disk lock: a locked file reopened (fresh window or the untitled
