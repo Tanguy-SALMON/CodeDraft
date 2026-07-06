@@ -17,6 +17,13 @@ public struct IndexProgress {
 
 public actor DocumentBuffer {
     private var table: PieceTable
+
+    /// Monotonic mutation counter — bumped once per applied edit (typing mirror, feature edits,
+    /// undo/redo alike). A multi-step feature op captures it before its reads and passes it back
+    /// via `applyBatch(_:ifRevision:)` so a concurrent edit that shifted the buffer underneath it
+    /// is caught atomically. Reading/bumping a `UInt64` is O(1) and off every hot path.
+    public private(set) var revision: UInt64 = 0
+
     private var _isFullyIndexed: Bool
     private var indexTask: Task<Void, Never>?
     private var progressContinuations: [AsyncStream<IndexProgress>.Continuation] = []
@@ -185,22 +192,36 @@ public actor DocumentBuffer {
     public func insert(_ bytes: [UInt8], at byteOffset: Int) throws {
         prepareForEdit()
         try table.insert(bytes, at: byteOffset)
+        revision &+= 1
     }
 
     public func insert(_ string: String, at byteOffset: Int) throws {
         prepareForEdit()
         try table.insert(Array(string.utf8), at: byteOffset)
+        revision &+= 1
     }
 
     public func delete(_ byteRange: Range<Int>) throws {
         prepareForEdit()
         try table.delete(byteRange)
+        revision &+= 1
     }
 
     public func applyBatch(_ edits: [Edit]) throws {
         prepareForEdit()
         // Use single-pass batch apply (O(n_pieces + k_edits)) for efficiency.
         try table.applyBatchEdits(edits)
+        revision &+= 1
+    }
+
+    /// Apply `edits` only if the buffer is still at `expectedRevision`; otherwise reject with
+    /// `BufferError.staleRevision` and leave the buffer untouched. The check and the apply run
+    /// as one actor-isolated step, so no edit can slip in between them. Used by multi-await
+    /// feature ops (line ops, comment toggle, snippet insertion) whose ranges were computed
+    /// from an earlier snapshot; ordinary typing/undo pass through the unguarded overload.
+    public func applyBatch(_ edits: [Edit], ifRevision expectedRevision: UInt64) throws {
+        guard revision == expectedRevision else { throw BufferError.staleRevision }
+        try applyBatch(edits)
     }
 
     public func lineColumn(atByteOffset offset: Int) -> LineColumn {

@@ -177,10 +177,16 @@ final class LineOpsController {
     /// provenance/undo tagging, but that convenience always keeps selections unchanged — every
     /// op here needs to *move* the caret/selection, so we call `applyCompound` directly and
     /// yield the change batch ourselves, exactly as `applyEdit` does internally).
-    private func apply(_ parts: [EditCommand], label: String, finalSelections: [Selection]) async {
+    /// `revision`: the `ctx.buffer.revision` captured at the very start of the op, before any of
+    /// its geometry reads. The buffer applies the splices only if it's still at that revision, so
+    /// an edit that landed while this op was computing its ranges (fast typing, another feature)
+    /// aborts cleanly instead of splicing stale byte ranges into shifted content.
+    private func apply(_ parts: [EditCommand], label: String, finalSelections: [Selection],
+                       ifRevision revision: UInt64) async {
         guard !parts.isEmpty, !finalSelections.isEmpty else { return }
         do {
-            try await ctx.editor.applyCompound(parts, label: label, finalSelections: finalSelections)
+            try await ctx.editor.applyCompound(parts, label: label, finalSelections: finalSelections,
+                                               ifRevision: revision)
             for part in parts {
                 ctx.changes.yield(TextChange(range: part.range, insertedLength: part.insertedBytes.count,
                                              provenance: .programmatic(tag: "lineOps")))
@@ -188,6 +194,8 @@ final class LineOpsController {
         } catch is EditSessionError {
             // File lock rejected the edit at the session layer — tell the user why nothing moved.
             ctx.surfaces.showHUD?("lock.fill", "File is locked")
+        } catch BufferError.staleRevision {
+            // The buffer changed under us mid-compute — drop this op silently; the user can retry.
         } catch {
             // Non-fatal — leave the buffer untouched from the caller's perspective.
         }
@@ -299,6 +307,7 @@ final class LineOpsController {
     private func performMoveLine(up: Bool) async {
         let selections = ctx.editor.selections.items
         guard !selections.isEmpty else { return }
+        let rev = await ctx.buffer.revision
         let lineCount = await ctx.buffer.lineCount
         let bufLen = await ctx.buffer.byteLength
 
@@ -408,7 +417,7 @@ final class LineOpsController {
         guard !finalSels.isEmpty else { return }
         finalSels.sort { $0.range.lowerBound < $1.range.lowerBound }
 
-        await apply([cmd], label: "Move Line", finalSelections: finalSels)
+        await apply([cmd], label: "Move Line", finalSelections: finalSels, ifRevision: rev)
     }
 
     /// Shared shift rule for a selection range against one swap's edit range: a real intersection
@@ -428,6 +437,7 @@ final class LineOpsController {
 
     private func performSort() async {
         let selections = ctx.editor.selections.items
+        let rev = await ctx.buffer.revision
         let bufLen = await ctx.buffer.byteLength
         let lineCount = await ctx.buffer.lineCount
         let primary = selections.first ?? Selection(anchor: 0, head: 0)
@@ -456,7 +466,7 @@ final class LineOpsController {
                               timestamp: ContinuousClock.now)
         let selStart = targetRange.lowerBound
         let selEnd = selStart + insertedBytes.count
-        await apply([cmd], label: "Sort Lines", finalSelections: [Selection(anchor: selStart, head: selEnd)])
+        await apply([cmd], label: "Sort Lines", finalSelections: [Selection(anchor: selStart, head: selEnd)], ifRevision: rev)
     }
 
     // MARK: - Delete Duplicate Lines
@@ -464,6 +474,7 @@ final class LineOpsController {
     private func performDeleteDuplicateLine() async {
         let selections = ctx.editor.selections.items
         guard !selections.isEmpty else { return }
+        let rev = await ctx.buffer.revision
         let bufLen = await ctx.buffer.byteLength
         let lineCount = await ctx.buffer.lineCount
         guard bufLen > 0 else { return }
@@ -508,7 +519,7 @@ final class LineOpsController {
         }
 
         let sels = finalSelections(afterApplying: parts, startingFrom: selections)
-        await apply(parts, label: "Delete Duplicate Lines", finalSelections: sels)
+        await apply(parts, label: "Delete Duplicate Lines", finalSelections: sels, ifRevision: rev)
     }
 
     // MARK: - Duplicate Line
@@ -516,6 +527,7 @@ final class LineOpsController {
     private func performDuplicateLine() async {
         let selections = ctx.editor.selections.items
         guard !selections.isEmpty else { return }
+        let rev = await ctx.buffer.revision
         let lineCount = await ctx.buffer.lineCount
         let bufLen = await ctx.buffer.byteLength
 
@@ -547,7 +559,7 @@ final class LineOpsController {
         guard !parts.isEmpty else { return }
 
         let sels = finalSelections(afterApplying: parts, startingFrom: selections)
-        await apply(parts, label: "Duplicate Line", finalSelections: sels)
+        await apply(parts, label: "Duplicate Line", finalSelections: sels, ifRevision: rev)
     }
 
     // MARK: - Delete Line
@@ -555,6 +567,7 @@ final class LineOpsController {
     private func performDeleteLine() async {
         let selections = ctx.editor.selections.items
         guard !selections.isEmpty else { return }
+        let rev = await ctx.buffer.revision
         let lineCount = await ctx.buffer.lineCount
         let bufLen = await ctx.buffer.byteLength
 
@@ -571,7 +584,7 @@ final class LineOpsController {
         // original (arbitrary) column, since the whole line is gone.
         let caretSelections = lineRanges.map { Selection(anchor: $0.lowerBound, head: $0.lowerBound) }
         let sels = finalSelections(afterApplying: parts, startingFrom: caretSelections)
-        await apply(parts, label: "Delete Line", finalSelections: sels)
+        await apply(parts, label: "Delete Line", finalSelections: sels, ifRevision: rev)
     }
 
     // MARK: - Join Lines
@@ -579,6 +592,7 @@ final class LineOpsController {
     private func performJoinLines() async {
         let selections = ctx.editor.selections.items
         guard !selections.isEmpty else { return }
+        let rev = await ctx.buffer.revision
 
         if selections.contains(where: { !$0.range.isEmpty }) {
             var parts: [EditCommand] = []
@@ -592,7 +606,7 @@ final class LineOpsController {
             }
             guard !parts.isEmpty else { return }
             let sels = finalSelections(afterApplying: parts, startingFrom: selections)
-            await apply(parts, label: "Join Lines", finalSelections: sels)
+            await apply(parts, label: "Join Lines", finalSelections: sels, ifRevision: rev)
         } else {
             let lineCount = await ctx.buffer.lineCount
             let bufLen = await ctx.buffer.byteLength
@@ -612,7 +626,7 @@ final class LineOpsController {
             }
             guard !parts.isEmpty else { return }
             let sels = finalSelections(afterApplying: parts, startingFrom: selections)
-            await apply(parts, label: "Join Lines", finalSelections: sels)
+            await apply(parts, label: "Join Lines", finalSelections: sels, ifRevision: rev)
         }
     }
 
@@ -642,6 +656,7 @@ final class LineOpsController {
     // MARK: - Trim Trailing Whitespace
 
     private func performTrimTrailingWhitespace() async {
+        let rev = await ctx.buffer.revision
         let bufLen = await ctx.buffer.byteLength
         guard bufLen > 0,
               let bytes = try? await ctx.buffer.read(byteRange: 0 ..< bufLen),
@@ -666,7 +681,7 @@ final class LineOpsController {
 
         let selections = ctx.editor.selections.items
         let sels = finalSelections(afterApplying: parts, startingFrom: selections)
-        await apply(parts, label: "Trim Trailing Whitespace", finalSelections: sels)
+        await apply(parts, label: "Trim Trailing Whitespace", finalSelections: sels, ifRevision: rev)
     }
 }
 

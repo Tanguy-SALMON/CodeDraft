@@ -80,11 +80,12 @@ public final class TextChangeStream: Sendable {
 extension Editor {
     public func applyEdit(_ edits: [EditCommand], provenance: Provenance = .user,
                           undoName: String? = nil,
+                          ifRevision expectedRevision: UInt64? = nil,
                           emittingTo stream: TextChangeStream) async throws {
         let label = undoName ?? (provenance == .user ? "Edit" : "Programmatic Edit")
         let before = selections.items
         let after = before // keep selections unchanged for programmatic edits
-        try await applyCompound(edits, label: label, finalSelections: after)
+        try await applyCompound(edits, label: label, finalSelections: after, ifRevision: expectedRevision)
         for e in edits {
             stream.yield(TextChange(range: e.range, insertedLength: e.insertedBytes.count, provenance: provenance))
         }

@@ -222,13 +222,17 @@ public final class EditSession {
     }
 
     // PRP-06/PRP-07 seam: push N pre-built splices as ONE non-coalescable undo step.
-    public func applyCompound(_ parts: [EditCommand], label: String, finalSelections: [Selection]) async throws {
+    // `ifRevision`: when non-nil, the buffer applies the splices only if it hasn't changed
+    // since the caller captured `buffer.revision` — a multi-await feature op passes the
+    // revision it read up front so a concurrent edit can't make its ranges splice stale bytes.
+    public func applyCompound(_ parts: [EditCommand], label: String, finalSelections: [Selection],
+                              ifRevision expectedRevision: UInt64? = nil) async throws {
         guard !isReadOnly else { throw EditSessionError.readOnly }
         let before = selections.items
         let cmd = CompoundCommand(parts: parts, label: label,
                                   selectionsBefore: before, selectionsAfter: finalSelections,
                                   coalescable: false)
-        try await applyCompoundCmd(cmd, to: buffer)
+        try await applyCompoundCmd(cmd, to: buffer, ifRevision: expectedRevision)
         undo.push(cmd, coalescable: false)
         selections = SelectionSet(finalSelections)
         selectionDirty = false

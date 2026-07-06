@@ -104,6 +104,9 @@ public final class SnippetsFeature: AppFeature {
     private func applyInsertion(of snippet: Snippet, ctx: DocumentContext) async {
         let selections = ctx.editor.selections.items
         guard !selections.isEmpty else { return }
+        // Gate the apply on the revision captured before the per-selection reads below, so an
+        // edit landing mid-loop can't make the accumulated byte offsets splice stale content.
+        let rev = await ctx.buffer.revision
 
         var edits: [EditCommand] = []
         var finalSelections: [Selection] = []
@@ -135,11 +138,15 @@ public final class SnippetsFeature: AppFeature {
         }
 
         do {
-            try await ctx.editor.applyCompound(edits, label: "Insert Snippet", finalSelections: finalSelections)
+            try await ctx.editor.applyCompound(edits, label: "Insert Snippet",
+                                                finalSelections: finalSelections, ifRevision: rev)
             for edit in edits {
                 ctx.changes.yield(TextChange(range: edit.range, insertedLength: edit.insertedBytes.count, provenance: .user))
             }
+        } catch is EditSessionError {
+            ctx.surfaces.showHUD?("lock.fill", "File is locked")
         } catch {
+            // Includes BufferError.staleRevision — buffer changed mid-insert; drop silently.
             return
         }
     }

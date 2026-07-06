@@ -44,10 +44,15 @@ public struct CompoundCommand: Sendable {
 // coordinate space applyBatch resolves in a single pass — so the whole compound
 // (1 part for typing, N parts for a replace-all) is ONE buffer mutation, not N
 // actor hops. (Per-part looping made undo-after-replace-all O(n²).)
-func applyCompoundCmd(_ cmd: CompoundCommand, to buffer: DocumentBuffer) async throws {
+func applyCompoundCmd(_ cmd: CompoundCommand, to buffer: DocumentBuffer,
+                      ifRevision expectedRevision: UInt64? = nil) async throws {
     guard !cmd.parts.isEmpty else { return }
     let edits = cmd.parts.map { Edit(range: $0.range, replacement: $0.insertedBytes) }
-    try await buffer.applyBatch(edits)
+    if let expectedRevision {
+        try await buffer.applyBatch(edits, ifRevision: expectedRevision)
+    } else {
+        try await buffer.applyBatch(edits)
+    }
 }
 
 func undoCompoundCmd(_ cmd: CompoundCommand, to buffer: DocumentBuffer) async throws {

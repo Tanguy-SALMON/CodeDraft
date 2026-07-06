@@ -1,6 +1,7 @@
 import Foundation
 import HostKit
 import EditKit
+import BufferKit
 import HighlightKit
 
 // MARK: - CommentingFeature (toggle line-comment, ported from v1's EditorTextView+Commenting)
@@ -109,6 +110,10 @@ final class CommentingController {
     }
 
     private func apply(selection: Range<Int>, token: String) async {
+        // Capture the buffer revision before reading `source`; the apply below is gated on it,
+        // so if an edit lands between this read and the apply, `source` (and the whole-buffer
+        // range built from it) can't be spliced into shifted content — the op aborts instead.
+        let rev = await ctx.buffer.revision
         let byteLen = await ctx.buffer.byteLength
         guard byteLen > 0 else { return }
 
@@ -133,12 +138,21 @@ final class CommentingController {
             timestamp: ContinuousClock.now
         )
 
-        try? await ctx.editor.applyEdit(
-            [edit],
-            provenance: .programmatic(tag: "toggleComment"),
-            undoName: "Toggle Comment",
-            emittingTo: ctx.changes
-        )
+        do {
+            try await ctx.editor.applyEdit(
+                [edit],
+                provenance: .programmatic(tag: "toggleComment"),
+                undoName: "Toggle Comment",
+                ifRevision: rev,
+                emittingTo: ctx.changes
+            )
+        } catch BufferError.staleRevision {
+            // Buffer changed under us between the read and the apply — drop the op; user can retry.
+        } catch is EditSessionError {
+            ctx.surfaces.showHUD?("lock.fill", "File is locked")
+        } catch {
+            // Non-fatal.
+        }
     }
 }
 
