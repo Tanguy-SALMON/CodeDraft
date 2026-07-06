@@ -8,6 +8,7 @@ import HostKit
 import Features
 import SearchKit
 import EditKit
+import UniformTypeIdentifiers
 
 enum SaveReview { case save, discard, cancel }
 
@@ -1108,10 +1109,29 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         window?.isDocumentEdited = false
     }
 
+    /// Hard ceiling for how much of the buffer we sample when detecting an untitled draft's
+    /// language for the Save As panel — same bound the run/archive paths use.
+    private static let maxSaveAsSampleBytes = 1 << 18  // 256 KB
+
     private func saveAs() async throws {
         guard let w = window else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = fileURL?.lastPathComponent ?? "Untitled"
+        if let url = fileURL {
+            // Real file being re-saved elsewhere — keep today's behaviour untouched.
+            panel.nameFieldStringValue = url.lastPathComponent
+        } else {
+            // Untitled scratch: reuse the SAME language/extension detection that auto-archiving
+            // already settled on, so the user isn't retyping a name+extension by hand (and can't
+            // pick an extension that disagrees with the archived draft). Falls back gracefully to
+            // a bare "Untitled" if detection yields nothing.
+            let (bareName, detectedExt) = await suggestedSaveAsName()
+            panel.nameFieldStringValue = bareName
+            if let ext = detectedExt,
+               let type = UTType(filenameExtension: ext) {
+                // Lets the panel enforce/append the right extension automatically.
+                panel.allowedContentTypes = [type]
+            }
+        }
         let response = await withCheckedContinuation { cont in
             panel.beginSheetModal(for: w) { cont.resume(returning: $0) }
         }
@@ -1120,6 +1140,27 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSWind
         window?.title = url.lastPathComponent
         window?.representedURL = url
         try await saveDocument()
+    }
+
+    /// For an untitled scratch, sample the buffer, detect its language via the same
+    /// `DraftLanguageGuesser` used by auto-archiving, and derive a bare (extension-less)
+    /// name plus the canonical extension. Returns `("Untitled", nil)` whenever the buffer
+    /// is empty/oversized or detection is inconclusive — never crashes, never blocks save.
+    private func suggestedSaveAsName() async -> (name: String, ext: String?) {
+        let fallback = ("Untitled", String?.none)
+        guard let ctx = docContext else { return fallback }
+        let length = await ctx.buffer.byteLength
+        guard length > 0, length <= Self.maxSaveAsSampleBytes else { return fallback }
+        guard let text = try? await ctx.buffer.readString(byteRange: 0..<length),
+              text.contains(where: { !$0.isWhitespace }) else { return fallback }
+
+        let language = DraftLanguageGuesser.guess(content: text)
+        let ext = language.flatMap { DraftLanguageGuesser.fileExtension(for: $0) }
+
+        // A bare name (no extension) — the panel appends the extension from allowedContentTypes.
+        let slug = DraftNaming.slug(fromContent: text)
+        let name = slug.isEmpty ? "Untitled" : slug
+        return (name, ext)
     }
 
     @objc func toggleSoftWrap() {}

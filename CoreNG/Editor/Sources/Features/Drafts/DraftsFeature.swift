@@ -86,7 +86,7 @@ private final class DraftArchiver {
             // Guess the language once and cache it for the lifetime of this draft session.
             // DraftLanguageGuesser scans at most 8 KB, but we keep it off the repeat path.
             let language = DraftLanguageGuesser.guess(content: text)
-            let ext = language.flatMap { DraftArchiver.fileExtension(for: $0) }
+            let ext = language.flatMap { DraftLanguageGuesser.fileExtension(for: $0) }
             cachedFileExtension = ext
 
             let title = DraftNaming.slug(fromContent: text)
@@ -96,11 +96,19 @@ private final class DraftArchiver {
         try? store.write(text, to: url)
     }
 
-    // MARK: - Language → Extension Mapping
+}
 
-    /// Canonical file extension for each language name that `DraftLanguageGuesser` can return.
-    /// Returns `nil` when no language is detected — `DraftStore` will fall back to `"draft"`.
-    private static func fileExtension(for language: String) -> String? {
+// MARK: - Language → Extension Mapping
+
+extension DraftLanguageGuesser {
+
+    /// Canonical file extension for each language name that `DraftLanguageGuesser.guess`
+    /// can return. Returns `nil` when the language is unknown — callers fall back to their
+    /// own default (`DraftStore` uses `"draft"`, the save panel keeps its bare name).
+    ///
+    /// Shared by draft auto-archiving (`DraftArchiver`) and manual Save As so both settle on
+    /// the *same* extension for identical content.
+    public static func fileExtension(for language: String) -> String? {
         switch language {
         case "PHP":           return "php"
         case "HTML":          return "html"
