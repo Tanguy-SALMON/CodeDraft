@@ -1149,3 +1149,60 @@ row's two cards closer in height, reading cleaner.
 section, no new CSS/markup needed (could also consider `align-items: start` +
 `grid-auto-rows` if a masonry-style layout is wanted instead of reordering, but reordering is
 the simpler fix that matches what was asked).
+
+---
+
+## Where CodeDraft actually sits: positioning analysis (2026-07-06)
+
+Requested: score CodeDraft on two spectrums — text editor↔IDE, and note app↔code editor —
+against big reference apps (IntelliJ, VS Code, Notes/Obsidian, CotEditor). Honest self-assessment
+based on what's actually built (not aspirational), for context when scoping future features.
+
+### Spectrum 1 — Text Editor ↔ IDE (1 = dumb text box, 10 = full IDE)
+
+| Score | App | Why |
+|---|---|---|
+| 1 | TextEdit / Notepad | No syntax color, no language awareness at all. |
+| 3 | CotEditor (legacy, v1) / BBEdit | Syntax highlighting, find/replace, but no run/build integration, no LSP. |
+| **4** | **CodeDraft (CoreNG, today)** | Syntax highlighting (79 languages), multi-cursor, byte-level find/replace, project file tree (view-only — no new/rename/move yet), one-button Run (interpreter/shebang routing), Reformat, minimap with outline labels, hex/binary view. **No LSP/autocomplete, no debugger, no refactoring tools, no build-system integration, no git integration, no project-wide rename.** |
+| 5 | Sublime Text | Similar ceiling to CodeDraft today, but has a mature plugin ecosystem and project-wide search/replace across many files (CodeDraft's search is currently single-document + Draft Search, not project-wide grep). |
+| 7 | VS Code | LSP-based autocomplete/go-to-definition/hover-docs for most languages, integrated debugger, git panel, huge extension ecosystem, integrated terminal, build-task runner. |
+| 9 | Xcode | Full IDE for Apple platforms — compiler diagnostics inline, debugger, Interface Builder, profiling (Instruments), simulator integration. |
+| 10 | IntelliJ IDEA | Deepest static-analysis/refactoring of any mainstream editor (rename-across-project, extract-method, safe-delete), integrated debugger, build-tool + VCS + test-runner integration, structural search/replace. |
+
+**Verdict:** CodeDraft is a fast, code-aware text editor — clearly past "dumb text box," clearly
+short of "IDE." Its real ceiling right now is Sublime Text's tier: excellent single-file/single-
+project editing ergonomics, zero language-server intelligence. Closing the gap to VS Code would
+require the biggest lift in the codebase — an LSP client is a different scale of work than
+anything shipped so far (a new subsystem, not a feature).
+
+### Spectrum 2 — Note App ↔ Code Editor (1 = pure notes, 10 = pure code editor)
+
+| Score | App | Why |
+|---|---|---|
+| 1 | Apple Notes / Bear | Freeform writing, no files-on-disk concept, no code awareness. |
+| 3 | Obsidian | Markdown notes with a vault-of-files model and some code-block rendering, but not built to *edit and run* source files — code blocks are content, not files. |
+| 3 | Notion | Similar — documents first, code blocks are an embedded content type, not an edit surface. |
+| **5–6** | **CodeDraft — Draft mode** | This is CodeDraft's real differentiator: **draft mode applies note-app UX to actual source files.** Auto-save (no save prompts), auto-naming from content, auto-tagging, silent close, and ⌘K's typo-tolerant/semantic ensemble search are *note-app* conveniences — but every draft is a real file with real syntax highlighting, one-button Run, and Reformat. No other app on this list sits at this exact midpoint. |
+| 9 | Sublime Text / VS Code (opening a loose file) | Can open a scratch file with no project, but there's no auto-save/auto-name/auto-tag/semantic-search layer — you're still managing files yourself. |
+| 10 | CotEditor (legacy v1) / IntelliJ / Xcode | Fully file-and-project-oriented; no concept of a "draft" at all. |
+
+**Verdict:** on this axis CodeDraft isn't trying to be a better VS Code *or* a better Obsidian —
+it's the only thing actually sitting in the 5–6 zone: code files with note-app ergonomics. This
+lines up with why ⌘K Search Drafts was already called out as the flagship feature (see the
+"⌘K — Search Drafts" section of `DOCUMENTATION.html`) — the ensemble/semantic search only earns
+its keep *because* drafts have no folders or chosen names, which is a note-app problem, not a
+code-editor one.
+
+### Net positioning statement
+
+CodeDraft is not competing on the Text-Editor↔IDE axis (it will lose to VS Code/IntelliJ there
+by design — no LSP, no debugger, that's out of scope for "a small text editor," per standing
+direction). Its actual competitive space is the **Note↔Code midpoint**, where literally nothing
+else sits: Obsidian/Notion don't edit real source files, and VS Code/Sublime/CotEditor don't have
+note-app ergonomics. That midpoint — not IDE parity — is where future feature investment has the
+highest differentiation-per-line-of-code (⌘K, paste-to-draft, auto-tagging, smart naming all
+already lean into it; the picture/hex work and grid/minimap polish lean the other way, toward
+Spectrum 1, which is fine as craft/quality work but won't move CodeDraft's actual position).
+
+**Status:** analysis only, no code/feature implied — for positioning/roadmap context.
