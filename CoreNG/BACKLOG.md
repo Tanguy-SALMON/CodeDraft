@@ -833,7 +833,7 @@ estimate ~150–200 lines.
 
 ---
 
-## SearchKit completeness audit (2026-07-06)
+## SearchKit completeness audit (2026-07-06) — DONE (2026-07-06)
 
 Asked: "Check if SearchKit really contains all the search features? Try to understand better
 all that part."
@@ -858,7 +858,8 @@ is a stub that always returns `[]`. It's only reachable through the older
 If anything still calls the old path, `$1`-style replacements would silently produce empty
 capture groups.
 
-**Status:** not started — audit only, no code changed.
+**Status:** DONE (2026-07-06) — Fix A (find-bar history: up/down recall) commit `fddea0e`;
+Fix B (deleted dead `previewReplaceAll`/`fetchGroupBytes` path) commit `f72c0a9`.
 
 **Difficulty:** Gap 1 (wire `FindHistoryStore` into the plain find bar, add up/down recall +
 dropdown to `FindBarModel`/`FindBarController`) — 2/5, ~40-60 lines, no core touched. Gap 2
@@ -868,7 +869,7 @@ quick call-site check first.
 
 ---
 
-## Editor grid: line-height drift on font resize + doesn't scroll with content (2026-07-06)
+## Editor grid: line-height drift on font resize + doesn't scroll with content (2026-07-06) — DONE (2026-07-06)
 
 Reported: "Make the grid fit the text line height, even when we resize the font... when I
 scroll down, the grid does not move." (Grid color in light theme is already good — no
@@ -891,7 +892,7 @@ never shifts, so it visually detaches the instant you scroll.
 `CoreNG/Editor/Sources/Features/Grid/EditorGridFeature.swift` (`GridOverlayView.body`
 ~L239-279).
 
-**Status:** not started.
+**Status:** DONE (2026-07-06) — commit `6fdb823`.
 
 **Difficulty:** Bug 1 — 1/5 if it's just a missing notification post on some zoom path; up to
 2/5 (~40 lines) if the fallback formula itself needs to read real TextKit line-height metrics
@@ -901,7 +902,7 @@ accessor) threaded into the `Canvas` draw origin, redrawn on scroll.
 
 ---
 
-## Minimap click/drag resets horizontal scroll to zero (2026-07-06)
+## Minimap click/drag resets horizontal scroll to zero (2026-07-06) — DONE (2026-07-06)
 
 Reported: "When I click on the minimap, the text translates left — happens even with few
 lines," ruling out the previously-suspected theory that it was about line-count-dependent
@@ -917,7 +918,7 @@ zeroed on every minimap click/drag, regardless of file size.
 **Fix:** read `sv.contentView.bounds.origin.x` and preserve it instead of hardcoding `x: 0`, in
 both closures.
 
-**Status:** not started — root cause fully diagnosed, trivial fix, safe for a cheap worker.
+**Status:** DONE (2026-07-06) — commit `e575663`.
 
 **Difficulty:** 1/5 — one-line change × 2 call sites.
 
@@ -952,7 +953,8 @@ output) is **4.7 GB** and stale — safe to `rm -rf build/` immediately, unrelat
 question. `./CodeDraft.app` is 62 MB, `./CoreNG/CodeDraft.app` is 9.1 MB, no stray Xcode
 DerivedData or `CoreNG/.build` found.
 
-**Status:** not started (parity triage) / ready to run now (build cleanup, `rm -rf build/`).
+**Status:** build cleanup DONE (2026-07-06, `rm -rf build/`, 4.7 GB reclaimed) / parity triage
+not started.
 
 **Difficulty:** build cleanup — trivial, one command. Parity triage — ongoing, item-by-item
 (see `V1-RETIREMENT.md`), no single "difficulty" number applies.
@@ -1046,7 +1048,7 @@ never shows a real picture through this pipeline). Treat Bug 1 and Bug 2 as one 
 
 ---
 
-## Manual Save/Save As doesn't reuse the auto-detected extension (2026-07-06)
+## Manual Save/Save As doesn't reuse the auto-detected extension (2026-07-06) — DONE (2026-07-06)
 
 Reported: "Is there a way to set an extension automatically when I save a draft manually? The
 app should already know the extension it picked for auto-save — I should just type a name and
@@ -1060,7 +1062,7 @@ extension and no `allowedContentTypes`, so the two save paths are fully decouple
 user has to retype the whole name and extension by hand, and could pick a different one than
 auto-save already chose.
 
-**Status:** not started.
+**Status:** DONE (2026-07-06) — commit `5d2d39d`.
 
 **Difficulty:** 2/5, ~30-40 lines, no core touched (`AppShell` + `Features/Drafts` glue only):
 promote the extension-mapping helper out of `DraftArchiver` so both call sites can use it,
@@ -1070,7 +1072,7 @@ extension) so the panel appends/enforces it automatically.
 
 ---
 
-## Cmd+F should seed from selection, then clipboard, replacing the old query (2026-07-06)
+## Cmd+F should seed from selection, then clipboard, replacing the old query (2026-07-06) — DONE (2026-07-06)
 
 Reported: "When I search something, and want to search a second thing, Cmd+F should search the
 selected text first, or the last clipboard item if nothing's selected — replacing the previous
@@ -1082,7 +1084,7 @@ one exists (non-empty, single-line) and searches immediately. But when there's n
 just `return`s early — the field keeps whatever query was already there. There's no clipboard
 fallback at all today.
 
-**Status:** not started.
+**Status:** DONE (2026-07-06) — commit `f2298b0`.
 
 **Difficulty:** 1/5, ~8-12 lines — in `seedFromSelectionAndSearch()`, when the selection check
 fails, fall back to `NSPasteboard.general.string(forType: .string)` before giving up, and only
@@ -1091,7 +1093,7 @@ changes since `show(replace:)` already calls this on every Cmd+F.
 
 ---
 
-## DOCUMENTATION.html: remove "personal fork of CotEditor" footer credit (2026-07-06)
+## DOCUMENTATION.html: remove "personal fork of CotEditor" footer credit (2026-07-06) — DONE (2026-07-06)
 
 Reported: "Remove that from the footer" (the `CodeDraft — a personal fork of CotEditor. ·
 Back to home · Feature reference` line).
@@ -1100,13 +1102,13 @@ Back to home · Feature reference` line).
 "a personal fork of CotEditor" clause, keep the nav links (Back to home / Feature reference).
 Same line likely also exists in `index.html`'s footer — check both.
 
-**Status:** not started.
+**Status:** DONE (2026-07-06) — commit `ce20b01`.
 
 **Difficulty:** 1/5 — single-line HTML edit, no CSS/logic impact.
 
 ---
 
-## DOCUMENTATION.html: pair "Writing & editing" cards by text length (2026-07-06)
+## DOCUMENTATION.html: pair "Writing & editing" cards by text length (2026-07-06) — DONE (2026-07-06)
 
 Reported: "In Writing & editing of DOCUMENTATION, try to pair block by text size."
 
@@ -1117,7 +1119,7 @@ row is only as tall as its tallest card padded around a much shorter neighbor. R
 card markup so a short card pairs with another short card (and long with long) would make each
 row's two cards closer in height, reading cleaner.
 
-**Status:** not started.
+**Status:** DONE (2026-07-06) — commit `ce20b01`.
 
 **Difficulty:** 1/5 — pure reordering of existing `<div class="feat">` blocks within the
 section, no new CSS/markup needed (could also consider `align-items: start` +
