@@ -1018,7 +1018,16 @@ redecode 150ms later (`scheduleDecode`), so the fade-in briefly shows whatever s
 frame was last published before the real image lands — the classic "flash of wrong content"
 bug, not a rendering bug per se.
 
-**Status:** attempted 2026-07-06, stopped — riskier than scoped, see below. Not shipped.
+**Status:** DONE (2026-07-06) — commit `e1ea9c4`. First attempt stopped (blockers below); on
+a second pass with the owner's go-ahead the real fix shipped: added a read-only `originalData`
+accessor to the `HostKit` `DocumentContext` seam (populated from `OpenResult.originalData`),
+routed `.image` files through the hex/viewport tier so hex shows first, pointed
+`HexImageFeature`'s decode at `originalData` (true bytes, no static), and preserved byte-exact
+save by threading `originalData` into `ViewportSurface.saveSnapshot()` as `.rawBytes` for image
+docs — so ⌘S writes the untouched original, no corruption. Also reordered `toggle()` to decode
+before revealing (fixes the noise flash). Hex edits to an image aren't repacked on save (safely
+ignored) — repack is a separate future task, not a regression. Original blocker analysis kept
+below for the record.
 
 **Real difficulty (revised after attempting it): 3/5, multi-file, touches HostKit + save
 path — NOT the 2/5 routing tweak first estimated.** Two blockers found when tracing the actual
