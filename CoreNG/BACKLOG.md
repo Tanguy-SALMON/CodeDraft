@@ -1206,3 +1206,46 @@ already lean into it; the picture/hex work and grid/minimap polish lean the othe
 Spectrum 1, which is fine as craft/quality work but won't move CodeDraft's actual position).
 
 **Status:** analysis only, no code/feature implied — for positioning/roadmap context.
+
+---
+
+## Script Library — a collection of ready-to-use scripts (2026-07-07)
+
+Idea (owner, 2026-07-07): a module holding a **collection of ready-to-use scripts** the user can
+run on demand — e.g. `python3 ~/sweep.py`, plus other scripts living in the same root folder. A
+curated shelf of "my utility scripts," one click / one command to run, instead of hunting for the
+path each time.
+
+**What it is:** a browsable list of the user's own scripts (a designated folder, e.g.
+`~/.local/CodeDraft/Scripts/` or a user-chosen root), surfaced somewhere reachable — command
+palette (⌘K/⌘P), a panel, or the status-bar menu — where each entry runs the script with its
+right interpreter (shebang / extension) and shows the output. Think "Favorites" (PRP 12) but for
+*runnable scripts* rather than files to open: pin the scripts you reach for often, run them
+without leaving the editor.
+
+**Why it fits:** leans directly into the Note↔Code midpoint that's CodeDraft's real space (see
+"Where CodeDraft actually sits" above) — a light, personal, run-things-fast surface, not IDE
+build-system territory. It also composes cleanly with what already exists:
+- `SmartRunner` already resolves interpreter by shebang → extension → syntax name (PRP 23/29) —
+  the per-script "how do I run this" logic is done; this feature is the *library/registry + UI*
+  around it.
+- The seed-starter-runners + terminal-choice setting (PRP 23a) already establishes the pattern of
+  the app owning a small set of runnable things with a chosen terminal.
+- Favorites (PRP 12, status-bar menu, ⌘⇧B) already establishes the "pin things you use often to a
+  quick-access surface" UX to mirror.
+
+**Open questions to settle before building:**
+1. **Scope of the folder** — one fixed scripts root, or user-configurable? Does it recurse into
+   subfolders, or flat only (the "same root folder" framing suggests flat/one-level)?
+2. **Run target** — run in the chosen external terminal (Terminal/iTerm/Ghostty, per PRP 23a), or
+   capture output inline in a panel? Probably reuse the existing runner/terminal path first.
+3. **Surface** — command palette entries (auto-listed from the folder), a dedicated panel, or the
+   status-bar menu (next to Favorites)? Palette is the cheapest first cut.
+4. **Args** — fixed command only, or allow prompting for arguments before running?
+
+**Status:** idea captured, not scoped/started. Needs the questions above answered first.
+
+**Rough difficulty:** 2–3/5 for a first cut — most of the hard part (interpreter resolution,
+terminal launch) already exists in `SmartRunner` + the runner/terminal setting; the new work is a
+small folder-scan + registry + a listing surface (palette entries are the cheapest). Grows to
+3–4/5 if it gets its own panel UI, argument prompting, and pinning/reordering.
